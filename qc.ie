@@ -20,7 +20,7 @@ cfg : {
     "n": 100,            # tests in a run
     "nmax": None,        # the most a run may take when a coverage question is open; None: 10 * n
     "seed": None,        # an int; None: one from the clock
-    "size": 50,          # what examples grow to: caps the length of lists, tables, trees, traces
+    "size": 50,          # what examples grow to: the length of what is given no most
     "shrinks": 2000,     # the most attempts the shrinker makes; 0 turns it off
     "disc": 10,          # give up when more than disc * n examples were discarded
     "tries": 50,         # draws a filter makes before the example is discarded
@@ -57,6 +57,8 @@ _E : {
     "R": [],             # the range of each
     "m": 0,              # past the end of P: 0 draws at random, 1 gives the origin, 2 is an overrun
     "sz": 50,            # the size now (small and nested containers lower it)
+    "rs": 50,            # the size of the example
+    "ws": 50,            # the same, or that of a resize or small around the draw
     "dp": 0,             # depth of generators in progress
     "ls": False,         # listing every input
     "rd": False,         # a generator asked for the size
@@ -88,6 +90,8 @@ def _reset(p, size, mode):
     s["m"] : mode
     s["ls"] : False
     s["sz"] : size
+    s["rs"] : size
+    s["ws"] : size
     s["rd"] : False
     s["dp"] : 0
     s["S"] : []
@@ -249,7 +253,7 @@ def _ch(r, w):
 
 def _chn(r, w):
     """A block: one choice whose value is a vector, recorded as {"b": vector}. r is
-    [lo, hi, origin, fewest, most]."""
+    [lo, hi, origin, fewest, most], and w the most that a fresh one has."""
     s : _E
     j : s["i"]
     s["i"] : j + 1
@@ -263,7 +267,7 @@ def _chn(r, w):
         if len(v) > 0 and (min(v) < r[0] or max(v) > r[1]):
             v : v % (r[1] - r[0] + 1) + r[0]
     elif s["m"] = 0:
-        n : _unif(r[3], min(r[4], r[3] + 1000 * s["sz"]))
+        n : _unif(r[3], w)
         x : _block(n) if n > 0 else range(0)
         k : r[1] - r[0] + 1
         if _rnd() % 2 = 0:              # half the time, small values only
@@ -527,11 +531,16 @@ def _sizenow():
     _E["rd"] : True
     return _E["sz"]
 
+def _wholesize():
+    """The size, not lowered for being in a list: a range that grows with it gets to its end there too."""
+    _E["rd"] : True
+    return _E["ws"]
+
 def ints(lo:None, hi:None, origin:None):
     """An int from lo to hi, both included; shrinks towards the origin (0, or the end nearest it).
     lo may be a function of the size that gives [lo, hi] or [lo, hi, origin]."""
     if type(lo) = "function":
-        return Gen(lambda: _ch(_rng(_raised(lo(_sizenow())), "ints"), None), "int")
+        return Gen(lambda: _ch(_rng(_raised(lo(_wholesize())), "ints"), None), "int")
     r : [_MIN if _none(lo) else lo, _MAX if _none(hi) else hi]
     if not _none(origin):
         r : [r[0], r[1], origin]
@@ -547,7 +556,7 @@ def _near(r):
 
 def widening(lo, hi):
     """For ints: a range that grows from [lo, lo] to [lo, hi] with the size."""
-    return lambda s: [lo, lo + int((hi - lo) * min(1.0, s / max(1, _E["cf"]["size"])))]
+    return lambda s: [lo, hi if s >= _E["cf"]["size"] else lo + int((hi - lo) * (s / _E["cf"]["size"]))]
 
 def _odds(p):
     """The range of a bit that is 1 with probability p: what cannot be is not in it."""
@@ -640,35 +649,53 @@ def sized(f):
     _tofn(f, "sized's f")
     return Gen(lambda: _draw(_raised(f(_sizenow()))), "sized")
 
-def _at(size, g):
+def _at(size, g, whole):
+    """g at a size. whole is what a range that grows with the size goes by: see _wholesize."""
     s0 : _E["sz"]
+    w0 : _E["ws"]
     _E["sz"] : size
+    _E["ws"] : whole
     x : _draw(g)
     _E["sz"] : s0
+    _E["ws"] : w0
     return x
 
 def small(g):
     """g at half the size."""
-    return Gen(lambda: _at(_E["sz"] // 2, g), "small")
+    return Gen(lambda: _at(_E["sz"] // 2, g, _E["ws"] // 2), "small")
 
 def resize(size, g):
     """g at a size of your own."""
     if type(size) != "int" or size < 0:
         raise "qc: resize: a size is an int from 0"
-    return Gen(lambda: _at(size, g), "small")
+    return Gen(lambda: _at(size, g, size), "small")
 
 # ---- lists ----------------------------------------------------------------------------------------
 # A bit before each item says whether there is one: made 1 below lo, 0 at the cap, and between them with
 # the chance that makes every length from lo to the cap as likely. An item's span is its bit and its
-# choices, so taking the span away takes the item away and leaves the rest as they were. The cap is
-# lo + size; the bits are the same at every size, so choices recorded at one size replay at another.
-# Items are drawn at a smaller size, or lists of lists would grow as the square of it.
+# choices, so taking the span away takes the item away and leaves the rest as they were. The bits are the
+# same at every size, so choices recorded at one size replay at another. Items are drawn at a smaller size, or
+# lists of lists would grow as the square of it.
 
-def _more(n, lo, m):
+def _cap(lo, hi, unit:1):
+    """The longest there can be now. A most that is given is reached at the full size, however deep the list is; on
+    the way there, small ones are reached early. With none it is lo + the size."""
+    s : _E
+    if _none(hi):
+        return lo + unit * s["sz"]
+    full : s["cf"]["size"]
+    if s["rs"] >= full:
+        return hi
+    return max(min(hi, lo + unit * s["rs"]), lo + int((hi - lo) * (s["rs"] / full)))
+
+
+def _more(n, lo, m, hi):
     if n < lo:
         return _ch(_ON, None)
     if n < m:
         return _ch(_BIT, (m - n) / (1.0 + m - n))
+    if _none(hi):                       # the size ends it, not the generator: a listing would not be of all there are
+        _E["rd"] : True
     return _ch(_OFF, None)
 
 def _inner(s):
@@ -687,15 +714,13 @@ def _many(f, lo, hi, few:False):
     """Items by f. few: f may run out of distinct ones (qc.nomore), which ends the list if it is long enough."""
     s : _E
     sz : s["sz"]
-    m : lo + sz
-    if not _none(hi) and hi < m:
-        m : hi
+    m : _cap(lo, hi)
     sub : _inner(sz)
     xs : []
     n : 0
     while True:
         b : len(s["C"])
-        if _more(n, lo, m) = 0:
+        if _more(n, lo, m, hi) = 0:
             _end(b, "item")
             return xs
         s["sz"] : sub
@@ -746,13 +771,19 @@ def _still(vs):
             seen[t] : True
     return vs[0]
 
+def _fewest(n, lo, hi):
+    """The most there can be when there are n values. One that is only the size's stays so."""
+    if _none(hi):
+        return n if n <= lo + _E["sz"] else None
+    return min(hi, n)
+
 def _ulist(g, lo, hi):
     u : _uniq(g)
     if not _none(u["rem"]):
         n : len(u["rem"])
         if n < lo:
             raise "qc: lists: " + str(lo) + " distinct items, and only " + str(n) + " to draw"
-        hi : n if _none(hi) else min(hi, n)
+        hi : _fewest(n, lo, hi)
     r : [None]
     r[0] : _norm(_many(lambda: _udraw(u), lo, hi, True))
     return _still(r)
@@ -868,14 +899,14 @@ def _row(g, c):
 
 _KIND1 : {"int": 0, "float": 0.0, "bool": False, "char": char(0)}
 
-def bulk(lo, hi, least:0, most:1000000):
+def bulk(lo, hi, least:0, most:None):
     """A long list[int] of values from lo to hi, drawn in one go (a million in well under a second),
-    `least` to `most` of them, capped at 1000 times the size above `least`."""
+    `least` to `most` of them; `most` is 1000 times the size above `least` if it is left out."""
     r : _rng([lo, hi], "bulk")
     _span_of(least, most, "bulk")
     if type(hi - lo) != "int" or hi - lo > 4611686018427387903:
         raise "qc: bulk: the range is too wide"
-    return Gen(lambda: _chn([r[0], r[1], r[2], least, most], None), "bulk")
+    return Gen(lambda: _chn([r[0], r[1], r[2], least, _MAX if _none(most) else most], _cap(least, most, 1000)), "bulk")
 
 # ---- text -----------------------------------------------------------------------------------------
 
@@ -1085,9 +1116,10 @@ def dicts(keys, vals, lo:0, hi:None):
 def _dict(keys, vals, lo, hi):
     u : _uniq(keys)
     if not _none(u["rem"]):
-        hi : len(u["rem"]) if _none(hi) else min(hi, len(u["rem"]))
-        if hi < lo:
-            raise "qc: dicts: " + str(lo) + " distinct keys, and only " + str(hi) + " to draw"
+        n : len(u["rem"])
+        if n < lo:
+            raise "qc: dicts: " + str(lo) + " distinct keys, and only " + str(n) + " to draw"
+        hi : _fewest(n, lo, hi)
     d : {}
     for p in _many(lambda: _pair(u, vals), lo, hi, True):
         d[p["k"]] : p["v"]
@@ -1198,7 +1230,7 @@ def _table(cols, lo, hi, ks):
             n : len(u["rem"])
             if n < lo:
                 raise "qc: tables: " + str(lo) + " rows, and only " + str(n) + " distinct values to draw"
-            hi : n if _none(hi) else min(hi, n)
+            hi : _fewest(n, lo, hi)
     last : {}
     if redraw:
         used : {}
@@ -1348,16 +1380,16 @@ def recursive(leaf, extend, depth:4, p:0.6):
 def _rec(leaf, extend, d, p):
     if _ch(_BIT if d > 0 else _OFF, p) = 0:
         return _draw(leaf)
-    return _at(_E["sz"] // 2, _raised(extend(Gen(lambda: _rec(leaf, extend, d - 1, p), "rec"))))
+    return _at(_E["sz"] // 2, _raised(extend(Gen(lambda: _rec(leaf, extend, d - 1, p), "rec"))), _E["ws"])
 
 def trees(leaf, node, lo:2, hi:None):
-    """A tree of up to `size` nodes with lo to hi children each (lo, if hi is left out): node(kids) builds
-    a node from the list of its children, which are values already."""
+    """A tree of up to `size` nodes, the leaves not counted, with lo to hi children each (lo, if hi is left out):
+    node(kids) builds a node from the list of its children, which are values already."""
     _tofn(node, "trees's node")
     h : lo if _none(hi) else hi
     if type(lo) != "int" or type(h) != "int" or lo < 0 or h < lo or h < 1:
         raise "qc: trees: a node has lo to hi children, hi at least 1"
-    return Gen(lambda: _tree(leaf, node, lo, h, _ch([0, _E["sz"], 0], "u")), "tree")
+    return Gen(lambda: _tree(leaf, node, lo, h, _ch([0, _sizenow(), 0], "u")), "tree")
 
 def _tree(leaf, node, lo, hi, b):
     """b nodes, shared out among the children."""
@@ -1900,7 +1932,7 @@ def machine(cmds, start:None, stop:None, inv:None, steps:None):
       w                    its weight in the choice                  (1)
       errors               True: an error from run is an answer, given to post and next, not a failure
     start() resets the system and gives the first model (it may draw), or is that model; stop() runs after
-    every sequence; inv(model) must hold after every step; steps is a range for how many."""
+    every sequence; inv(model) must hold after every step; steps is a range for how many: fewer than its least only when no command can run."""
     if type(cmds) != "dict" or is_gen(cmds) or len(cmds.keys()) = 0:
         raise "qc: machine takes a dict of commands, not " + type(cmds)
     names : []
@@ -1924,7 +1956,7 @@ def machine(cmds, start:None, stop:None, inv:None, steps:None):
         _tofn(stop, "machine's stop")
     if not _none(inv):
         _tofn(inv, "machine's inv")
-    r : [0, _MAX] if _none(steps) else _rng(steps, "machine: steps")
+    r : [0, None] if _none(steps) else _rng(steps, "machine: steps")
     return Gen(lambda: _machine(names, cs, w, start, stop, inv, r[0], r[1]), "machine")
 
 def _machine(names, cs, w, start, stop, inv, lo, hi):
@@ -1933,7 +1965,7 @@ def _machine(names, cs, w, start, stop, inv, lo, hi):
             m : _called(start)
         else:
             m : _copy(start)
-        rows : _steps(names, cs, w, m, inv, lo, min(hi, lo + _E["sz"]))
+        rows : _steps(names, cs, w, m, inv, lo, _cap(lo, hi), hi)
     except as e:
         if not _none(stop):             # its own trouble must not hide what went wrong first
             try:
@@ -1978,7 +2010,7 @@ def _holds(r, what):
             return ok
     raise "qc: " + what + " gave " + _cut_to(show(r), 60) + ", not True or False"
 
-def _steps(names, cs, w, m, inv, lo, hi):
+def _steps(names, cs, w, m, inv, lo, cap, hi):
     s : _E
     rows : []
     nc : len(cs)
@@ -2000,7 +2032,7 @@ def _steps(names, cs, w, m, inv, lo, hi):
                 can.append(i)
             else:
                 dead.append(i)
-        go : _ch(_OFF, None) if len(can) = 0 else _more(n, lo, hi)
+        go : _ch(_OFF, None) if len(can) = 0 else _more(n, lo, cap, hi)
         if go = 0:
             _end(b, "step")
             return rows

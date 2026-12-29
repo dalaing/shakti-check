@@ -40,7 +40,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `n` | 100 | tests in a run |
 | `nmax` | `None` | the most a run may take while a coverage question is open; `None` is `10 * n` |
 | `seed` | `None` | an int; `None` takes one from the clock |
-| `size` | 50 | what examples grow to over a run: the most items in a list, rows in a table, nodes in a tree, steps in a machine, unless the generator is given a length |
+| `size` | 50 | what examples grow to over a run: see [Size](#size) |
 | `shrinks` | 2000 | the most attempts at shrinking; 0 turns it off |
 | `disc` | 10 | give up after more than `disc * n` discards |
 | `tries` | 50 | draws a filter makes before it discards the example |
@@ -92,6 +92,17 @@ neither is clear after `nmax` tests the run passes and the report says `undecide
 Rates are of examples drawn at random. The examples of a listing of all inputs are not drawn with the odds of
 the generator, so when there is a `cover` the run draws `n` more after the listing, and the counts are of those.
 
+### Size
+
+A run begins with small examples and grows them to the setting `size`. Where a generator is given no most, that is its least plus the size:
+of the items in a list or a str, the rows of a table, the nodes of a tree, the steps of a machine. In a list or a table it is
+smaller, so that nested values stay moderate. A most that is given does not depend on the size: at the full size it is reached,
+in nested lists too, and on the way there it grows with the run. So with the default size `lists(g)` has up to 50 items and
+`lists(g, 0, 200)` up to 200.
+
+"Every input tried" is said of a generator's own inputs only. When it is the size that ends a list, or a generator
+asks for the size, the run samples instead.
+
 ## Generators
 
 Each shrinks towards the value given last.
@@ -116,13 +127,13 @@ Each shrinks towards the value given last.
 | `lists(g, lo, hi, unique:False)` | a list of values of `g`; a vector or matrix when a literal of them would be. With `unique` no value comes twice (see [Distinct values](#distinct-values)). Towards the shortest |
 | `vectors(kind, lo, hi, of)` | a vector: `kind` is `"int"`, `"float"`, `"bool"` or `"char"`, even when empty |
 | `matrices(kind, rows, cols, of)` | a matrix; `rows` and `cols` are `[lo, hi]` or a number |
-| `bulk(lo, hi, least, most)` | a long `list[int]` as a single choice, for large data; quick to draw and to shrink |
+| `bulk(lo, hi, least, most)` | a long `list[int]` as a single choice, for large data; quick to draw and to shrink. Up to 1000 times the size if `most` is left out |
 | `dicts(keys, vals, lo, hi)` | a dict of `lo` to `hi` distinct keys |
 | `tables(cols, lo, hi, key)` | a table from a dict of generators, one for each column; `key` names columns whose combinations are distinct, whatever kinds of column they are |
 | `ascending(first, step)` | a column that starts at a value of `first` and grows by values of `step` |
 | `distinct(g)` | a column of distinct values |
 | `dependent(f)` | a column whose value is drawn from `f(row)`, the row a dict of the columns before it |
-| `trees(leaf, node, lo:2, hi)` | a tree of up to `size` nodes; `node(kids)` builds one from the list of its children. Towards a leaf |
+| `trees(leaf, node, lo:2, hi)` | a tree of up to `size` nodes, its leaves not counted; `node(kids)` builds one from the list of its children. Towards a leaf |
 | `recursive(leaf, extend, depth:4, p:0.6)` | a leaf, or a value of `extend(g)`, where `g` is the same generator a level down |
 | `atoms()` | an int, float, bool, char, str, date, time, datetime or `None` |
 | `errors(messages)` | an error value |
@@ -138,9 +149,9 @@ generator that is a function, list or dict:
 | `filtered(g, f)` | a value of `g` for which `f` holds; after `tries` failures the example is discarded |
 | `bound(g, f)` | a value of the generator `f(x)`, `x` a value of `g` |
 | `composite(f)` | a value that `f()` builds, drawing as it goes. A plain function does the same; this gives it the methods. If `f` gives a generator, that is drawn from too |
-| `sized(f)` | a value of the generator `f(size)` |
-| `small(g)` | `g` at half the size |
-| `resize(size, g)` | `g` at this size |
+| `sized(f)` | a value of the generator `f(size)`, with the size as it is there: smaller in a list |
+| `small(g)` | `g` at half the size, for whatever in it goes by the size |
+| `resize(size, g)` | `g` at this size, likewise |
 
 Drawing:
 
@@ -248,7 +259,7 @@ commands, so `qc.check(qc.machine(...), None)` is the whole test. `cmds` is a di
 
 `start()` empties the system and gives the first model (it may draw), or is that model, copied for each sequence.
 `stop()` runs after every sequence, whatever happened; an error in it is a failure, or a note if something had failed already. `inv(model)` must hold after every step. `steps` is a range for how
-many; left out, up to the size. The trace is in the result as `trace`: a dict for each step with `step cmd arg res model ok`.
+many; left out, up to the size. A sequence is shorter than its least only when no command can run. The trace is in the result as `trace`: a dict for each step with `step cmd arg res model ok`.
 `examples/stack.ie` and `examples/order.ie` are complete ones.
 
 ## Known findings

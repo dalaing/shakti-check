@@ -15,7 +15,7 @@ Python programmers know from Hypothesis where there was one.
 | choice sequence, clamped and strict replay | ported | `replay`, `strict`, the setting `clamp` |
 | spans; delete, zero, sort, descend, lower together, keep a sum or a difference, trade, drop runs | ported | the passes of the shrinker, `_PASSES` |
 | | added | passes for a length drawn as a choice of its own, a matrix's columns, blocks, and the three values nearest an origin |
-| small spaces listed, "every input tried" | changed | an odometer over the last sequence in place of a tree of what was seen. A generator that reads the size is never called exhausted |
+| small spaces listed, "every input tried" | changed | an odometer over the last sequence in place of a tree of what was seen. A generator that reads the size, or that the size cuts short, is never called exhausted |
 | size ramp, budgets, discards, giving up | ported | the default size is 50, for the interpreter's speed |
 | seeds, `again`, `recheck`, the rerun line | ported | the random numbers are made in the library, as Shakti has none, so a seed gives the same run on every machine |
 | labels, classify, collect, cover with confidence bounds | changed | a requirement fails by a test that may be made after every example, not by a 95% interval |
@@ -67,6 +67,8 @@ distribution, shrinking, stopping, outcomes, machines, reports, the library's ow
   end, as `recheck` runs it, and is flaky too if it passes.
 - **A discard cannot be caught.** `assume`, a filter that gives up and a draw past the end of a replay raise errors, which a property's own
   `try` or `outcome` may catch. The example is discarded all the same: otherwise the shrinker would take the missing draw for a failure.
+- **A length that is given is kept.** The size caps only what has no most of its own. A range that is given is reached at the full
+  size, however deep the generator is, which can make nested examples large: give small ones there.
 - **Size and replay.** The shrinker works at the full size, so the rerun line needs no more than the choices. When a failure
   comes only at the size it was drawn at, the line gives that size, as it does `choices`, `depth` and `tries` that are not
   the defaults.

@@ -63,7 +63,7 @@ T("main: or a suite", [o["code"] = 0, "1 of 1 properties ok" in o["out"]])
 T("given: a name is used once", h.child("import qc\nqc.given(\"a\", 1)(lambda x: True)\nqc.given(\"a\", 1)(lambda x: True)\n")["code"] != 0)
 
 # the same seed, in processes of their own, gives the same run to the letter
-P : "import qc\nqc.check(qc.lists(qc.values()), lambda x: len(x) < 4 or type(x[2]) != \"str\", seed:11)\n"
+P : "import qc\nqc.check(qc.lists(qc.values()), lambda x: len(x) < 4, seed:11)\n"
 a : h.child(P)
 b : h.child(P)
 T("a run is the same in every process", [a["out"] = b["out"], a["out"].startswith("FAIL")])

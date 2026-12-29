@@ -148,4 +148,58 @@ def pairs(t):
 g : mixes["ints and floats"]
 T("a key of two such columns", [qc.check(qc.tables({"a": g, "b": g}, 0, 6, key:["a", "b"]), pairs, n:300)["ok"], qc.check(qc.tables({"a": qc.ascending(g, qc.one_of([0, 0.0, 1])), "b": g}, 0, 6, key:["a", "b"]), pairs, n:300)["ok"]])
 T("and there are three distinct of 0, 0.0, 1, 1.0 and 2", [h.says(lambda: qc.example(qc.lists(qc.elements(["a", 0, 0.0, True, 1, 1.0]), 4, 4, unique:True)), "qc: lists: 4 distinct items, and only 3"), len(qc.example(qc.lists(qc.elements(["a", 0, 0.0, True, 1, 1.0]), 3, 3, unique:True))) = 3])
+
+# ---- a most that is given is reached, wherever it is given; and what the size cuts short is not all there is
+def top(g, f, n):
+    m : 0
+    for x in qc.sample(g, n):
+        m : max(m, f(x))
+    return m
+def longest(f):
+    def g(xs):
+        m : 0
+        for x in xs:
+            m : max(m, f(x))
+        return m
+    return g
+T("lists, strs, vectors, dicts, tables, matrices, blocks and machines reach the most they are given", [
+    top(qc.lists(qc.bools(), 0, 100), len, 300) > 80,
+    top(qc.lists(qc.ints(), 0, 100, unique:True), len, 300) > 80,
+    top(qc.lists(qc.ints(0, 99), unique:True, hi:100), len, 300) > 80,
+    top(qc.strs("ab", 0, 100), len, 300) > 80,
+    top(qc.vectors("int", 0, 100), len, 300) > 80,
+    top(qc.dicts(qc.ints(), 1, 0, 100), lambda d: len(d.keys()), 300) > 80,
+    top(qc.tables({"a": qc.ints()}, 0, 100), len, 300) > 80,
+    top(qc.matrices("int", [0, 100], 2), len, 300) > 80,
+    top(qc.bulk(0, 9, 0, 200000), len, 30) > 120000,
+    top(qc.machine({"a": {}}, steps:[0, 100]), len, 200) > 80])
+T("also in a list, a dict, a function, or another size", [
+    top(qc.lists(qc.lists(qc.bools(), 0, 40), 0, 5), longest(len), 300) > 30,
+    top(qc.lists({"s": qc.strs("ab", 0, 40)}, 0, 5), longest(lambda r: len(r["s"])), 300) > 30,
+    top(qc.lists(lambda: qc.draw(qc.tables({"a": 1}, 0, 40)), 0, 5), longest(len), 300) > 30,
+    top(qc.lists(qc.ints(qc.widening(0, 40)), 0, 5), longest(lambda x: x), 300) > 30,
+    top(qc.lists(qc.lists(qc.lists(1, 0, 20), 0, 2), 0, 2), longest(longest(len)), 300) > 13,
+    top(qc.recursive(qc.ints(qc.widening(0, 40)), lambda k: qc.lists(k, 1, 1), 2, 0.9), lambda x: x[0][0] if type(x) = "matrix[int]" else 0, 300) > 30,
+    top(qc.small(qc.lists(qc.bools(), 0, 100)), len, 300) > 80])
+T("on the way to it the lists grow", [top(qc.lists(1, 0, 1000), len, 20) > 500, qc.check(qc.lists(1, 0, 1000), lambda xs: qc.collect(len(xs) > 300), n:20)["ok"], qc.check(qc.lists(qc.ints(), 0, 1000), lambda xs: len(xs) < 300, shrinks:0)["size"] = 50])
+T("with no most, it is the size", [top(qc.lists(qc.bools()), len, 500) in range(41, 51), top(qc.lists(qc.lists(qc.bools())), longest(len), 100) in range(12, 16)])
+def listed(g, **kw):
+    seen : {}
+    def see(x):
+        seen[qc.show(x)] : True
+    r : qc.check(g, see, n:kw.get("n", 300), size:kw["size"])
+    return [r["stop"] = "exhausted", len(seen.keys())]
+T("size 2: five items at most are 63 lists, and all are tried", listed(qc.lists(qc.bools(), 0, 5), size:2, n:2000)[1] = 63 and listed(qc.lists(qc.bools(), 0, 5), size:2, n:2000)[0])
+T("what the size ends is never called every input", [
+    not listed(qc.lists(qc.bools()), size:2)[0],
+    not listed(qc.strs("a"), size:2)[0],
+    not listed(qc.tables({"a": qc.bools()}), size:2)[0],
+    not listed(qc.dicts(qc.ints(), 1), size:1)[0],
+    not listed(qc.dicts(qc.ints(0, 9), 1), size:1)[0],
+    not listed(qc.lists(qc.ints(0, 9), unique:True), size:1)[0],
+    not listed(qc.machine({"a": {}}), size:3)[0],
+    not listed(qc.trees(0, lambda k: k), size:2)[0],
+    not listed(qc.sized(lambda s: qc.ints(0, s)), size:2)[0],
+    not listed(qc.ints(qc.widening(0, 3)), size:2)[0]])
+T("and what it does not is", [listed(qc.lists(qc.ints(0, 2), unique:True), size:9)[0], listed(qc.dicts(qc.bools(), qc.bools()), size:9)[0], listed(qc.machine({"a": {}}, steps:[0, 3]), size:1)[0], listed(qc.recursive(qc.bools(), lambda k: [k], 2), size:1)[0]])
 h.done()
