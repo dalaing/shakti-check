@@ -187,6 +187,19 @@ print(qc.same(qc.replay(c, g), x), qc.minimal(g), qc.replay([1, 7, 1, 8, 0], g))
 True [0, 0] [7, 8]
 ```
 
+### Lists of numbers
+
+Shakti packs a list of numbers when it is written out: `[1, 0.5]` is a `list[float]`, and rows of one length are a matrix. What
+`lists` makes, and a column of a table, is packed in the same way, so `lists(one_of([ints(), floats()]))` gives floats as soon as one
+of its items is, and `lists([ints(), floats()])` a `matrix[float]`. Where the types matter give the items as dicts, `lists({"n": ints(), "x": floats()})`, or
+draw two columns.
+
+The values of a list of generators only travel together, and keep their types: the arguments of a property, and
+what `map`, `bind` or a command of a machine gets from `[ints(), floats()]`, are an int and a float.
+
+A list that you write is packed before the library sees it. `elements([1, 0.5])` and `one_of([1, 0.5])` have no int in them, and
+`frequency([[1, 0], [0.5, 3]])` gives `0.0` and `3.0`; `just` keeps an int there: `one_of([just(1), 0.5])`.
+
 ### Distinct values
 
 `unique`, `distinct`, `key` and the keys of `dicts` go by value: numbers that are equal are one, so `1`, `1.0`, `True` and

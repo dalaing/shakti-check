@@ -424,6 +424,28 @@ def _norm(xs):
             xs[0] : x
     return xs
 
+# A list that a user asked for is packed as the language packs a literal. Values that only travel together, the
+# arguments of a property above all, must each come out with the type they went in with. The language packs a list
+# of ints and floats when an item is set or a slice is taken, but not by append, nor in a call with *args.
+
+def _together(xs):
+    """Values of generators that were given as a list: packed when that changes none of them."""
+    if len(xs) = 0:
+        return xs
+    x : xs[0]
+    t : type(x)
+    v : t.startswith("list[")
+    if not v and t not in ["int", "float", "bool", "char"]:
+        return xs
+    n : len(x) if v else 0
+    for y in xs:
+        if type(y) != t:
+            return xs
+        if v:
+            if n = 0 or len(y) != n:
+                return xs
+    return _norm(xs)
+
 def _draw(g):
     t : type(g)
     if t = "dict":
@@ -443,7 +465,7 @@ def _draw(g):
         r : []
         for x in g:
             r.append(_draw(x))
-        return _norm(r)
+        return _together(r)
     return _copy(_raised(g))            # an error here is a mistake in making the generator
 
 def _span(l, f):
@@ -790,7 +812,7 @@ def lists(g, lo:0, hi:None, unique:False):
 # Values are distinct as numbers: 0, 0.0, -0.0 and False are one, inside a list too, because a list or column that
 # holds ints and floats makes floats of them all. Two ints past 2^53 can become one float in the same way;
 # that is seen only when the list is made, and then the example is discarded.
-def _still(vs):
+def _still(*vs):
     """Discard the example if rows that were distinct are no longer. vs: the columns that make a row's key."""
     f : False
     for v in vs:
@@ -804,7 +826,7 @@ def _still(vs):
             if t in seen:
                 _stop("qc.discard")
             seen[t] : True
-    return vs[0]
+    return None
 
 def _fewest(n, lo, hi):
     """The most there can be when there are n values. One that is only the size's stays so."""
@@ -819,9 +841,9 @@ def _ulist(g, lo, hi):
         if n < lo:
             raise "qc: lists: " + str(lo) + " distinct items, and only " + str(n) + " to draw"
         hi : _fewest(n, lo, hi)
-    r : [None]
-    r[0] : _norm(_many(lambda: _udraw(u), lo, hi, True))
-    return _still(r)
+    r : _norm(_many(lambda: _udraw(u), lo, hi, True))
+    _still(r)
+    return r
 
 # distinct values: from a finite set, by a place among those not used yet, so nothing is retried;
 # otherwise by drawing again. `rem` is a plain list, so items keep their types.
@@ -1291,14 +1313,12 @@ def _table(cols, lo, hi, ks):
             v.append(r[c])
         t[c] : _norm(v)
         if marks[c]["is"] = "uniq":
-            x : [None]
-            x[0] : t[c]
-            _still(x)
+            _still(t[c])
     if len(ks) > 0:
-        x : _times(None, len(ks))
-        for i in range(len(ks)):
-            x[i] : t[ks[i]]
-        _still(x)
+        x : []
+        for c in ks:
+            x.append(t[c])
+        _still(*x)
     return table(t)
 
 def _nilof(p, c):
@@ -1447,7 +1467,7 @@ def _tree(leaf, node, lo, hi, b):
         t : _span("tree", lambda: _kid(leaf, node, lo, hi, r, j = m - 1))
         r : r - t["k"]
         kids.append(t["v"])
-    return _made(node(_norm(kids)), "trees's node", "it is given children that are drawn already")
+    return _made(node(_together(kids)), "trees's node", "it is given children that are drawn already")
 
 def _kid(leaf, node, lo, hi, r, last):
     k : _ch([r, r, r] if last else [0, r, 0], "u")
@@ -1709,9 +1729,9 @@ def _bykey(d, strict):
         t : _text(k) if strict else _keytext(k)
         while t in r:                   # a dict can hold nan twice: they are compared in order
             t : t + "'"
-        x : ["", None]                  # filled in place: a list written out with an error in it is the error
-        x[0] : k
-        x[1] : v
+        x : []                          # not written out: an int beside a float would be one, and an error be all of it
+        x.append(k)
+        x.append(v)
         r[t] : x
     return r
 
@@ -2262,9 +2282,9 @@ def _apply(gen, prop):
     return {"call": prop, "names": ns if len(ns) = 1 and ns[0] != "\n" else ["x"], "how": "one"}
 
 def _byname(f, prop, x, ns):
-    a : _times(None, len(ns))
-    for i in range(len(ns)):
-        a[i] : x[ns[i]]
+    a : []
+    for k in ns:
+        a.append(x[k])
     return f(prop, a)
 
 def _names(f, gen):

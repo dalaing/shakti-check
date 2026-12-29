@@ -2,7 +2,7 @@
 # Each file of t/ is a script, run in a process of its own by the interpreter that SHAKTI names (`shakti` on
 # the PATH, if it is not set).
 
-files : ["core", "gens", "dist", "shrink", "stop", "outcomes", "machine", "report", "known", "self", "suite", "sound", "claims", "ends", "whole", "docs"]
+files : ["core", "gens", "dist", "shrink", "stop", "outcomes", "machine", "report", "known", "self", "suite", "sound", "args", "claims", "ends", "whole", "docs"]
 # a file that is not in the list would not be run, and nobody would know
 for f in listdir("t"):
     if f.endswith(".ie") and f not in ["h.ie", "every.ie", "bench.ie"] and f[:-3] not in files:
