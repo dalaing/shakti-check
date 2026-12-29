@@ -420,10 +420,14 @@ def _called(f):
         return _draw(r)
     return _made(r, "a function that draws", "draw from it with qc.draw")
 
+_ATOMS : {"int": True, "float": True, "bool": True, "char": True, "str": True, "NoneType": True, "date": True, "time": True, "datetime": True}
+
 def _copy(v, up:[], new:[]):
     """v with containers of its own, so that a property which changes its input changes nothing else.
     `up` are the dicts it is in and `new` their copies: one inside itself has a copy inside itself."""
     t : type(v)
+    if t in _ATOMS:
+        return v
     if t = "list":
         r : []
         for x in v:
@@ -2375,6 +2379,8 @@ def machine(cmds, start:None, stop:None, inv:None, steps:None):
       next(model, arg, res)  the model afterwards; None keeps it, for one changed in place
       w                    its weight in the choice                  (1)
       errors               True: an error from run is an answer, given to post and next, not a failure
+    run has the input to itself, and post and next have a copy, and one of the answer as it was when run gave it. So the
+    system and the model share neither, though each may keep or change what it has.
     start() resets the system and gives the first model (it may draw), or is that model; stop() runs after
     every sequence; inv(model) must hold after every step; steps is a range for how many. When no command can
     run the sequence ends there, and that is an error if it is short of the least of `steps`, or if no sequence of the run got further."""
@@ -2561,7 +2567,7 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
         f : c.get("run")
         if not _none(f):
             try:
-                o : f(a)
+                o : f(_copy(a))         # the system may keep it, or change it: nothing else has this one
             except as e:
                 o : e
             if type(o) = "error":
@@ -2569,6 +2575,7 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
                 if _ENG.get(t) or (type(c.get("errors")) != "bool" or not c.get("errors")):
                     _broken(rows, t if _ENG.get(t) else "qc.run " + t)
         row["res"] : _copy(o)
+        o : _copy(o)                    # as it is now, whatever the system does with its own later
         f : c.get("post")
         if not _none(f):
             try:

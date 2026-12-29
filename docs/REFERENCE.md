@@ -308,6 +308,10 @@ commands, so `qc.check(qc.machine(...), None)` is the whole test. `cmds` is a di
 | `w` | how likely it is to be chosen (1) |
 | `errors` | `True`: an error from `run` is its answer, given to `post` and `next`, not a failure. `eq` fails with an error that it is given, so ask `same`, or have `run` call `outcome` |
 
+The system and the model share nothing that `run` was given or gave, so each may keep it or change it. `run` has the input to itself.
+`post` and `next` are given another copy of it, one for the two of them, and a copy of the answer made as soon as `run` gave it. The trace has its own copies of input, answer and model.
+So an object in an answer does not change with the system: to look at one later, have a command that asks for it. The model that `start()` gives is used as it is; give one that is not a part of the system, unless `inv` is to look at the system through it.
+
 `start()` empties the system and gives the first model (it may draw), or is that model, copied for each sequence (an instance of a
 class field by field; if a field is a function that has hold of the instance, give a `start()`).
 `stop()` runs after every sequence, whatever happened; an error in it is a failure, or a note if something had failed already. `inv(model)` must hold after every step. `steps` is a range for how

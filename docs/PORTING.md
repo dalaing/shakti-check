@@ -101,6 +101,8 @@ that a listing said to be whole is (`t/whole.ie`).
 - **`eq` fails when it is given an error**, on either side or both. Two errors with one message were equal, and a misspelt helper used on both sides passed every
   input. Comparing refusals is asked for, by `outcome`. Errors inside a value are part of it, and compared by message; `same` and `diff` give an answer and no verdict, so they compare all errors so.
 - **A class is taken for a function that makes a value**, since it can be called, and refused where a verdict or a generator is wanted.
+- **A machine's system and model share no values.** `run` has a copy of the input, and `post` and `next` see the answer as it was when it was given. With one list for all, a system that lost
+  its input and emptied the caller's list passed, as the model saw the emptied one. The price is that an object which `run` gives is a copy too, and does not follow the system.
 - **A machine that is stuck is no pass.** A sequence that ends for want of a command that can run, short of the least that `steps` asks for, is an error of the machine, with its step, its model and the commands that
   refused. With no least, or 0, it may end there, as a machine can have an end state; but when no sequence of the run got past the first model the run fails, as nothing was tested. Until the ninth
   review both passed, as "every input tried". The report of a pass names the commands that never ran.

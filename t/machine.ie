@@ -76,6 +76,73 @@ def ln(t):
     lens.append(len(t))
 qc.check(qc.machine(Q, start:start, steps:[2, 5]), ln)
 T("steps: how many", [min(lens) = 2, max(lens) = 5])
+# the system and the model share nothing
+STORE : {"q": []}
+def empty():
+    STORE["q"] : []
+    return []
+batch : lambda m: qc.lists(qc.ints(0, 9), 1, 4)
+def drain(xs):
+    while len(xs) > 0:
+        xs.pop()
+def lose(xs):                           # stores nothing, and empties the caller's list
+    drain(xs)
+def take(xs):
+    STORE["q"].append(xs[:])
+    drain(xs)
+def keep(xs):
+    STORE["q"].append(xs)
+def spoil(x):
+    if len(STORE["q"]) > 0:
+        STORE["q"][0][0] : 99
+def longer(x):
+    if len(STORE["q"]) > 0:
+        STORE["q"][0].append(1)
+def stored(m, xs, r):
+    m.append(xs)
+def store(run, **more):
+    c : {"put": {"gen": batch, "run": run, "next": stored}}
+    for k, f in more:
+        c[k] : {"run": f}
+    return qc.check(qc.machine(c, start:empty, inv:lambda m: qc.eq(STORE["q"], m, "loose")), None, v:0, seed:7)
+def joined(m, xs, r):
+    for x in xs:
+        m.append(x)
+r : qc.check(qc.machine({"put": {"gen": batch, "run": lose, "next": joined}}, start:empty, inv:lambda m: qc.eq(STORE["q"], m, "loose")), None, v:0, seed:7)
+T("a system that loses its input and empties it", [r["err"] = "qc.inv qc.eq", len(r["trace"]) = 1, len(r["trace"][0]["arg"]) = 1])
+T("one that is right, and empties it", [store(take)["ok"], store(keep)["ok"]])
+for f in [spoil, longer]:
+    r : store(keep, bad:f)
+    T("one that later changes what it stored", [r["err"] = "qc.inv qc.eq", cmds_of(r) = ["put", "bad"], r["trace"][0]["arg"] = [0], r["trace"][1]["model"][0] = [0]])
+def view(x):
+    return STORE["q"]
+def grow(x):
+    STORE["q"].append(1)
+    return STORE["q"]
+sizes : {"grow": {"run": grow, "next": lambda m, a, r: catenate(m, [r])}, "more": {"run": lambda x: STORE["q"].append(1)}}
+def rising(t):                          # each answer kept in the model has the length it had
+    for s in t:
+        if s["cmd"] = "grow":
+            k : s["res"]
+            if len(s["model"][-1]) != len(k) or len(k) = 0:
+                return False
+    n : 0
+    for x in (t[-1]["model"] if len(t) > 0 else []):
+        if len(x) <= n:
+            return False
+        n : len(x)
+    return True
+T("an answer that the system goes on changing", qc.check(qc.machine(sizes, start:empty), rising, v:0, seed:7)["ok"])
+def spoils(m, a, r):
+    r.append(5)
+    m.append(1)
+T("nor does the model change the system's", qc.check(qc.machine({"view": {"run": view, "next": spoils}}, start:empty, inv:lambda m: len(STORE["q"]) = 0), None, v:0, seed:7)["ok"])
+def undo(xs):
+    drain(xs)
+    return False
+r : qc.check(qc.lists(qc.ints(0, 9), 2, 5), undo, v:0, seed:7)
+T("a property that empties its input: the report has it as it was drawn", [r["args"][0] = [0, 0], r["x"]["xs"] = [0, 0]])
+
 inc_ok : {"up": {"pre": lambda m: m < 2, "next": lambda m, a, r: m + 1}}
 r : qc.check(qc.machine({"never": {"pre": lambda m: False}}, start:0), ln)
 T("nothing can run: that is no pass", [not r["ok"], r["why"] = "stuck", r["n"] = 1, qc.report(r)[0].startswith("FAIL nothing ran after 1 test"), "no command ever ran" in r["err"], "\"never\"" in r["err"]])
