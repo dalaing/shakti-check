@@ -176,7 +176,10 @@ for n in names[1:]:
         kept : kept + 1
 T("a pass under one name forgets no other's failure", kept = len(names) - 1)
 sh("rm -rf '" + d + "'")
-r : qc.check(qc.ints(), lambda x: x < 5, name:"zz", db:path_join(d, "no", "such"))
+r : qc.check(qc.ints(), lambda x: x < 5, name:"zz", db:"/dev/null/such")
+s : qc.check(qc.ints(), lambda x: x < 5, name:"zz", db:path_join(d, "in", "one", "not", "there"))
+T("a directory below ones that are not there is made", [s["unsaved"] = "", qc.check(qc.ints(), lambda x: x < 5, name:"zz", db:path_join(d, "in", "one", "not", "there"))["saved"]])
+sh("rm -rf '" + d + "'")
 T("a directory that cannot be made: the failure is reported, and that it was not saved", [r["why"] = "falsified", r["args"] = [5], "not saved for the next run: " in "\n".join(qc.report(r))])
 
 # ---- comparisons

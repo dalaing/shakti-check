@@ -77,5 +77,6 @@ T("in a property a wrong call fails it: " + ", ".join(bad), len(bad) = 0)
 qc.cfg["tests"] : 5
 T("cfg: a name that is no setting", [h.says(lambda: qc.check(g, yes), "qc: there is no setting \"tests\", and qc.cfg has it"), h.says(lambda: qc.must(g, yes), "qc: there is no setting")])
 o : h.child("import qc\nqc.cfg : {\"n\": 5}\nr : qc.check(1, None)\n")
+T("main: its first argument is argv, by name too", h.child("import qc\nqc.main(argv:argv, tests:{\"a\": [1, None]}, db:None)\n")["code"] = 0)
 T("cfg: replaced by one that lacks some", [o["code"] != 0, "qc: " in o["out"], "one at a time" in o["out"]])
 h.done()

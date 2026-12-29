@@ -232,4 +232,25 @@ T("two classes are told by their methods", "methods: __init__, put" in qc.diff(B
 T("source of a matrix without rows", h.every(3, lambda s: qc.check(qc.matrices("float", [0, 1], [1, 4]), lambda m: qc.eq(eval(qc.source(m)), m), seed:s)["ok"]))
 M : 9223372036854775807
 T("widening: from one end of the ints to the other", [qc.check(qc.ints(qc.widening(-M - 1, M)), None, n:500)["ok"], qc.widening(-M - 1, M)(0) = [-M - 1, -M - 1], qc.widening(-M - 1, M)(50) = [-M - 1, M], qc.widening(-M, M)(25)[1] in range(-1025, 1025)])
+
+# a class can be called, so it does where a function makes a value
+class Pair:
+    def __init__(a):
+        self.a : a
+class Drawn2:
+    def __init__(m, a, r):
+        self.a : 1
+class Drawn:
+    def __init__():
+        self.a : qc.draw(qc.ints(5, 9))
+r : [qc.minimal(qc.ints(3, 9).map(Pair)), qc.minimal(qc.mapped(qc.ints(3, 9), Pair)), qc.minimal(qc.composite(Drawn)), qc.minimal(Drawn), qc.minimal([Drawn, 1])[0]]
+T("a class for a function that makes a value", [r[0].a = 3, r[1].a = 3, r[2].a = 5, r[3].a = 5, r[4].a = 5, qc.check(qc.trees(1, Pair, 1), lambda t: type(t) = "int", v:0)["x"]["t"].a = [1],
+    qc.check(Drawn, lambda d: d.a < 7, v:0)["x"]["d"].a = 7, qc.outcome(Pair, 4)["value"].a = 4])
+r : qc.check(qc.machine({"a": {"run": Pair, "post": lambda m, a, r: "a" in r and m.a >= 5}}, start:Drawn, steps:[1, 3]), None, v:0)
+T("and for a machine's start and run", [r["ok"], qc.check(qc.machine({"a": {"next": Drawn2}}, start:0, steps:[1, 1]), lambda t: t[0]["model"].a = 1, v:0)["ok"]])
+bad : []
+for f in [lambda: qc.ints().filter(Pair), lambda: qc.ints().bind(Pair), lambda: qc.sized(Pair), lambda: qc.dependent(Pair), lambda: qc.recursive(1, Pair), lambda: qc.check(1, Pair), lambda: qc.known("a", "b", Pair),
+          lambda: qc.machine({"a": {"pre": Pair}}), lambda: qc.machine({"a": {}}, inv:Pair), lambda: qc.given("a", 1)(Pair)]:
+    bad.append("not a class" in h.err(f))
+T("not where the answer is a verdict or a generator", qc._norm(bad))
 h.done()

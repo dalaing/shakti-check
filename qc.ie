@@ -465,6 +465,8 @@ def _draw(g):
             return _span(g["_l"], g["_d"])
         if "__class__" in g:
             return _copy(g)
+        if _isclass(g):
+            return _span("fn", lambda: _called(g))
         d : {}
         for k, x in g:
             d[k] : _draw(x)
@@ -620,9 +622,16 @@ def _sound(v):
         _raised(v[k])
     return v
 
-def _tofn(f, what):
-    if type(f) != "function":
+def _isclass(x):
+    """A class is a dict that can be called."""
+    return type(x) = "dict" and "__bases__" in x and "__class__" not in x
+
+def _tofn(f, what, makes:False):
+    """f is a function; where one makes a value, a class will do too."""
+    if type(f) != "function" and not (makes and _isclass(f)):
         _raised(f)
+        if _isclass(f):
+            raise "qc: " + what + " must be a function, not a class: a call of one gives an instance, and no answer or generator"
         raise "qc: " + what + " must be a function, not " + type(f)
     return f
 
@@ -728,7 +737,7 @@ def optional(g, p:0.8):
 
 def mapped(g, f):
     """f of a value of g."""
-    _tofn(f, "map's f")
+    _tofn(f, "map's f", True)
     return Gen(lambda: _made(f(_draw(g)), "map's f", "use bind"), "map")
 
 def bound(g, f):
@@ -1521,7 +1530,7 @@ def _rec(leaf, extend, d, p):
 def trees(leaf, node, lo:2, hi:None):
     """A tree of up to `size` nodes, the leaves not counted, with lo to hi children each (lo, if hi is left out):
     node(kids) builds a node from the list of its children, which are values already."""
-    _tofn(node, "trees's node")
+    _tofn(node, "trees's node", True)
     h : lo if _none(hi) else hi
     if type(lo) != "int" or type(h) != "int" or lo < 0 or h < lo or h < 1:
         raise "qc: trees: a node has lo to hi children, hi at least 1"
@@ -2180,7 +2189,7 @@ def machine(cmds, start:None, stop:None, inv:None, steps:None):
             if k not in _CMD:
                 raise "qc: machine: " + repr(n) + " has an unknown part " + repr(k)
             if k != "w" and k != "errors":
-                _tofn(c[k], "machine: the " + k + " of " + repr(n))
+                _tofn(c[k], "machine: the " + k + " of " + repr(n), k = "run" or k = "next")
         x : c.get("w", 1)
         if not (type(x) = "int" or type(x) = "float") or x <= 0:
             raise "qc: machine: the weight of " + repr(n) + " must be positive"
@@ -2196,7 +2205,7 @@ def machine(cmds, start:None, stop:None, inv:None, steps:None):
 
 def _machine(names, cs, w, start, stop, inv, lo, hi):
     try:
-        if type(start) = "function":
+        if type(start) = "function" or _isclass(start):
             m : _called(start)
         else:
             m : _copy(start)
@@ -2477,7 +2486,7 @@ def _apply(gen, prop):
         while len(ns) < len(gen):
             ns.append("x" + str(len(ns)))
         return {"call": lambda x: prop(*x), "names": ns, "how": "each"}
-    if type(gen) = "dict" and not is_gen(gen) and "__class__" not in gen:
+    if type(gen) = "dict" and not is_gen(gen) and "__class__" not in gen and not _isclass(gen):
         by : _names(prop, gen)
         if len(gen.keys()) = 0 and "\n" in _params(prop, 1):
             return {"call": lambda x: prop(), "names": [], "how": "each"}
@@ -2743,6 +2752,15 @@ def _dbread(f, name):
         raise "qc: the saved failure " + f + " is not one: delete it"
     return {"choices": p, "settings": st} if ok else None
 
+def _mkdirs(d):
+    """Make a directory and those above it. "", or an error."""
+    if d = "" or path_exists(d):
+        return ""
+    x : _mkdirs(path_dirname(d)) if path_dirname(d) != d else ""
+    if type(x) != "error":
+        x : mkdir(d)
+    return x if type(x) = "error" else ""
+
 def _dbwrite(c, f, res):
     """Save a failure, or with None forget it. The answer is "", or why it could not be done."""
     t : ""
@@ -2750,8 +2768,7 @@ def _dbwrite(c, f, res):
         t : json_dumps({"name": c["name"], "choices": res["choices"], "settings": res["settings"]}) + "\n"
     try:
         x : ""
-        if not path_exists(c["db"]):
-            x : mkdir(c["db"])
+        x : _mkdirs(c["db"])
         if type(x) != "error":
             x : write(f, t)
     except as e:
@@ -4332,13 +4349,13 @@ def _suite(tests, kw, over):
 _OPT : {"seed": "seed", "tests": "n", "size": "size", "verbose": "v", "secs": "secs", "shrinks": "shrinks"}
 
 def main(*a, **kw):
-    """main(args, tests, **settings): run a suite, or the properties that `given` has collected, and exit with the number that failed (at
-    most 255). args is the script's argv (a module cannot see it): it may set --seed, --tests, --size,
+    """main(argv, tests, **settings): run a suite, or the properties that `given` has collected, and exit with the number that failed (at
+    most 255). argv is the script's (a module cannot see it): it may set --seed, --tests, --size,
     --secs, --shrinks and --verbose, for every property, whatever its own settings say; and --only TEXT keeps the properties whose name has TEXT in it.
     count is how many properties there are to be, before --only: with any other number nothing is run."""
-    v : _bind("main(argv, tests, and settings by name)", ["args", "tests"], 0, a, kw)
+    v : _bind("main(argv, tests, and settings by name)", ["argv", "tests"], 0, a, kw)
     _sound(v)
-    args : v["args"]
+    args : v["argv"]
     kw : {}
     count : None
     for k, x in v["kw"]:

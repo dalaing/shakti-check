@@ -69,7 +69,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `secs` | `None` | stop drawing after so many seconds, though not before one example has run |
 | `same` | `True` | a shrunk example must fail with the same message, setting aside the numbers in it, lists of numbers, and any str of the input that it quotes. When a simpler input fails in another way the report says so |
 | `clamp` | `True` | a replayed choice out of its range is moved into it; `False` discards |
-| `db` | `".qc"` | the directory for the failures of named checks; `None` for none |
+| `db` | `".qc"` | the directory for the failures of named checks, made when there is one to save, with those above it; `None` for none |
 | `name` | `None` | the name a failure is saved under, with the settings it needs: a file for each name, however alike two are. `suite` and `main` name each entry |
 | `rows` | 20 | rows of a table that a report shows |
 | `v` | 1 | 0 prints nothing; 2 has `suite` print the labels of passes too |
@@ -168,6 +168,9 @@ Each shrinks towards the value given last.
 | `errors(messages)` | an error value |
 | `values(depth:3)` | a value of any type but a function, an error or an instance of a class: atoms, vectors, matrices, tables with columns of atoms, and lists and dicts of any of them |
 | `like(x)` | values shaped like `x`: its type, a dict's keys, a table's columns, an instance's class and fields |
+
+Where a function makes a value, in `map`, `composite` and `trees`, and as a machine's `start`, `run` or `next`, a class will do: `qc.ints().map(Point)`. So will one that draws in an
+`__init__` without arguments, as a generator. Where the answer is a verdict or a generator it is refused, as a call of a class gives neither.
 
 A generator `g` from this library has methods: `g.map(f)`, `g.filter(f)`, `g.bind(f)`. The same as functions, for a
 generator that is a function, list or dict:
