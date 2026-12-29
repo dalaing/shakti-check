@@ -15,7 +15,7 @@ def diffline(a, b):
             print("  line " + str(i + 1) + " expects " + r)
             return None
 
-for f in ["reverse", "tree", "stack", "order", "asof", "programs", "suite"]:
+for f in ["reverse", "tree", "stack", "order", "asof", "programs", "suite", "oms"]:
     o : h.script(path_join("examples", f + ".ie"))
     want : read(path_join("examples", f + ".out"))
     if o["out"] != want:
@@ -40,7 +40,7 @@ def blocks(path):
             b["text"] : b["text"] + l + "\n"
     return out
 PRE : "import qc\nqc.cfg[\"seed\"] : 7\nqc.cfg[\"db\"] : None\n"
-for d in ["README.md", path_join("docs", "REFERENCE.md")]:
+for d in ["README.md", path_join("docs", "REFERENCE.md"), path_join("docs", "COOKBOOK.md")]:
     bs : blocks(d)
     k : 0
     for i in range(len(bs)):
