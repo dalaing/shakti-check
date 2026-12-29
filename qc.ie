@@ -727,6 +727,25 @@ def lists(g, lo:0, hi:None, unique:False):
         return Gen(lambda: _norm(_many(lambda: _draw(g), lo, hi)), "list")
     return Gen(lambda: _ulist(g, lo, hi), "list")
 
+# Values are distinct as numbers: 0, 0.0, -0.0 and False are one, inside a list too, because a list or column that
+# holds ints and floats makes floats of them all. Two ints past 2^53 can become one float in the same way;
+# that is seen only when the list is made, and then the example is discarded.
+def _still(vs):
+    """Discard the example if rows that were distinct are no longer. vs: the columns that make a row's key."""
+    f : False
+    for v in vs:
+        f : f or type(v) = "list[float]" or type(v) = "matrix[float]"
+    if f:
+        seen : {}
+        for i in range(len(vs[0])):
+            t : ""
+            for v in vs:
+                t : t + _keytext(v[i]) + "\n"
+            if t in seen:
+                _stop("qc.discard")
+            seen[t] : True
+    return vs[0]
+
 def _ulist(g, lo, hi):
     u : _uniq(g)
     if not _none(u["rem"]):
@@ -734,14 +753,14 @@ def _ulist(g, lo, hi):
         if n < lo:
             raise "qc: lists: " + str(lo) + " distinct items, and only " + str(n) + " to draw"
         hi : n if _none(hi) else min(hi, n)
-    return _norm(_many(lambda: _udraw(u), lo, hi, True))
+    r : [None]
+    r[0] : _norm(_many(lambda: _udraw(u), lo, hi, True))
+    return _still(r)
 
 # distinct values: from a finite set, by a place among those not used yet, so nothing is retried;
 # otherwise by drawing again. `rem` is a plain list, so items keep their types.
 
-def _uniq(g, text:None):
-    """text says what makes two values one: by default type and value."""
-    f : _text if _none(text) else text
+def _uniq(g):
     c : None
     if is_gen(g) and not _none(g["_c"]):
         h : g["_c"]
@@ -751,11 +770,11 @@ def _uniq(g, text:None):
         r : []
         seen : {}
         for x in c:
-            t : f(x)
+            t : _keytext(x)
             if t not in seen:
                 seen[t] : True
                 r.append(x)
-    return {"g": g, "rem": r, "used": {}, "text": f, "undo": None}
+    return {"g": g, "rem": r, "used": {}, "undo": None}
 
 def _text(x):
     return type(x) + show(x)
@@ -774,11 +793,10 @@ def _udraw(u):
         u["undo"] : r
         u["rem"] : n
         return _copy(x)
-    f : u["text"]
     for k in range(_E["cf"]["tries"]):
         b : _beg()
         x : _draw(u["g"])
-        t : f(x)
+        t : _keytext(x)
         if not u["used"].get(t, False):
             u["used"][t] : True
             u["undo"] : t
@@ -1065,7 +1083,7 @@ def dicts(keys, vals, lo:0, hi:None):
     return Gen(lambda: _dict(keys, vals, lo, hi), "dict")
 
 def _dict(keys, vals, lo, hi):
-    u : _uniq(keys, _keytext)
+    u : _uniq(keys)
     if not _none(u["rem"]):
         hi : len(u["rem"]) if _none(hi) else min(hi, len(u["rem"]))
         if hi < lo:
@@ -1076,15 +1094,37 @@ def _dict(keys, vals, lo, hi):
     return d
 
 def _keytext(k):
-    """What a dict takes for one key: 1, 1.0 and True are."""
+    """What makes two values one: numbers by value, 1, 1.0 and True being one as they are for a dict, and lists
+    and the like by what is in them."""
     t : type(k)
-    if not _num(t):
-        return t + show(k)
-    if t != "float":
-        return str(int(k))
-    if k = floor(k) and abs(k) < 9.2e18:
-        return str(int(k))
-    return show(k)
+    if t = "int":
+        return str(k)
+    if _num(t):
+        if t != "float":
+            return str(int(k))
+        if k = floor(k) and abs(k) < 9.2e18:
+            return str(int(k))
+        return show(k)
+    if t = "str" or t = "list[int]":
+        return show(k)
+    if _seq(t):
+        p : []
+        for x in k:
+            p.append(_keytext(x))
+        return "[" + ", ".join(p) + "]"
+    if t = "dict" or t = "table":
+        p : []
+        for i, x in (k if t = "dict" else _cols(k)):
+            if i != "__class__":
+                p.append(_keytext(i) + ": " + _keytext(x))
+        return t + "{" + ", ".join(p) + "}"
+    return t + show(k)
+
+def _cols(t):
+    d : {}
+    for c in t.keys():
+        d[c] : t[c]
+    return d
 
 def _pair(u, vals):
     k : _udraw(u)
@@ -1176,6 +1216,15 @@ def _table(cols, lo, hi, ks):
         for r in rows:
             v.append(r[c])
         t[c] : _norm(v)
+        if marks[c]["is"] = "uniq":
+            x : [None]
+            x[0] : t[c]
+            _still(x)
+    if len(ks) > 0:
+        x : _times(None, len(ks))
+        for i in range(len(ks)):
+            x[i] : t[ks[i]]
+        _still(x)
     return table(t)
 
 def _nilof(p, c):
@@ -1258,7 +1307,7 @@ def _newrow(cols, marks, st, ks, last, used):
         r : _rowof(cols, marks, st, [], last)
         t : ""
         for c in ks:
-            t : t + _text(r[c]) + "\n"
+            t : t + _keytext(r[c]) + "\n"
         if t not in used:
             used[t] : True
             _end(b, "try")

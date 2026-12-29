@@ -113,11 +113,11 @@ Each shrinks towards the value given last.
 | `optional(g, p:0.8)` | a value of `g` with probability `p`, else `None`; `None` |
 | `specials(xs, g)` | a value of `g`, or now and then one of `xs` |
 | `just(x)` | `x`, even if it is a function or looks like a generator |
-| `lists(g, lo, hi, unique:False)` | a list of values of `g`; a vector or matrix when a literal of them would be. With `unique` no value comes twice, even if `g` can give it in two ways. Towards the shortest |
+| `lists(g, lo, hi, unique:False)` | a list of values of `g`; a vector or matrix when a literal of them would be. With `unique` no value comes twice (see [Distinct values](#distinct-values)). Towards the shortest |
 | `vectors(kind, lo, hi, of)` | a vector: `kind` is `"int"`, `"float"`, `"bool"` or `"char"`, even when empty |
 | `matrices(kind, rows, cols, of)` | a matrix; `rows` and `cols` are `[lo, hi]` or a number |
 | `bulk(lo, hi, least, most)` | a long `list[int]` as a single choice, for large data; quick to draw and to shrink |
-| `dicts(keys, vals, lo, hi)` | a dict of `lo` to `hi` keys, distinct as a dict sees them: `1`, `1.0` and `True` are one |
+| `dicts(keys, vals, lo, hi)` | a dict of `lo` to `hi` distinct keys |
 | `tables(cols, lo, hi, key)` | a table from a dict of generators, one for each column; `key` names columns whose combinations are distinct, whatever kinds of column they are |
 | `ascending(first, step)` | a column that starts at a value of `first` and grows by values of `step` |
 | `distinct(g)` | a column of distinct values |
@@ -166,6 +166,12 @@ print(qc.same(qc.replay(c, g), x), qc.minimal(g), qc.replay([1, 7, 1, 8, 0], g))
 ```text
 True [0, 0] [7, 8]
 ```
+
+### Distinct values
+
+`unique`, `distinct`, `key` and the keys of `dicts` go by value: numbers that are equal are one, so `1`, `1.0`, `True` and
+`char(1)` are, and `0.0` and `-0.0`, in a list as well as alone. A str and a char are not. A generator that has fewer distinct
+values than are asked for is refused if its values can be counted, and otherwise the example is discarded.
 
 ### Tables
 

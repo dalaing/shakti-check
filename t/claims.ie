@@ -118,4 +118,34 @@ b : P(1)
 b.get : lambda: 3
 T("another class, a field more, a method of its own", [qc.diff(P(1), Other(1))[0]["why"] = "class", qc.diff(a, P(1))[0]["path"] = ".more", qc.diff(P(1), a)[0]["why"] = "missing", not qc.same(b, P(1)), qc.same(P(1), P(1))])
 T("the place of a difference is given", qc.diff([P({"k": 1})], [P({"k": 2})])[0]["path"] = "[0].px[\"k\"]")
+
+# ---- distinct values are distinct as numbers, wherever they are asked for
+def differ(xs):
+    for i in range(len(xs)):
+        for j in range(i):
+            if xs[i] = xs[j]:
+                return False
+    return True
+mixes : {
+    "ints and floats": qc.one_of([qc.ints(0, 3), qc.floats(0.0, 3.0)]),
+    "ints, bools and chars": qc.one_of([qc.ints(0, 3), qc.bools(), qc.elements([char(0), char(1), char(2)])]),
+    "both zeros": qc.one_of([qc.elements([0.0, -0.0, 1.0]), qc.floats(-1.0, 1.0)]),
+    "lists of them": qc.lists(qc.one_of([qc.ints(0, 1), qc.floats(0.0, 1.0)]), 1, 2),
+    "two ints that are one float": qc.one_of([qc.just(9007199254740993), qc.just(9007199254740992), qc.just(1.5), qc.just(2.5)])
+}
+for m, g in mixes:
+    T("distinct: " + m, [
+        qc.check(qc.lists(g, 0, 4, unique:True), differ, n:300)["ok"],
+        qc.check(qc.dicts(g, 1, 0, 4), lambda d: differ(d.keys()), n:300)["ok"],
+        qc.check(qc.tables({"a": qc.distinct(g)}, 0, 4), lambda t: differ(t.a), n:300)["ok"],
+        qc.check(qc.tables({"a": g}, 0, 4, key:"a"), lambda t: differ(t.a), n:300)["ok"],
+        qc.check(qc.tables({"b": 1, "a": qc.dependent(lambda r: g)}, 0, 4, key:"a"), lambda t: differ(t.a), n:300)["ok"]])
+def pairs(t):
+    r : []
+    for i in range(len(t)):
+        r.append([t.a[i], t.b[i]])
+    return differ(r)
+g : mixes["ints and floats"]
+T("a key of two such columns", [qc.check(qc.tables({"a": g, "b": g}, 0, 6, key:["a", "b"]), pairs, n:300)["ok"], qc.check(qc.tables({"a": qc.ascending(g, qc.one_of([0, 0.0, 1])), "b": g}, 0, 6, key:["a", "b"]), pairs, n:300)["ok"]])
+T("and there are three distinct of 0, 0.0, 1, 1.0 and 2", [h.says(lambda: qc.example(qc.lists(qc.elements(["a", 0, 0.0, True, 1, 1.0]), 4, 4, unique:True)), "qc: lists: 4 distinct items, and only 3"), len(qc.example(qc.lists(qc.elements(["a", 0, 0.0, True, 1, 1.0]), 3, 3, unique:True))) = 3])
 h.done()
