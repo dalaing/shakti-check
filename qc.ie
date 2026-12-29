@@ -595,6 +595,8 @@ def small(g):
 
 def resize(size, g):
     """g at a size of your own."""
+    if type(size) != "int" or size < 0:
+        raise "qc: resize: a size is an int from 0"
     return Gen(lambda: _at(size, g), "small")
 
 # ---- lists ----------------------------------------------------------------------------------------
@@ -811,6 +813,9 @@ def floats(lo:None, hi:None, special:False):
     if _none(lo) and _none(hi):
         f : lambda: _dbl(-1022, 970)
     else:
+        for x in [lo, hi]:
+            if type(x) not in ["NoneType", "int", "float"]:
+                raise "qc: floats: a range is two numbers, not " + type(x)
         a : -1.7e308 if _none(lo) else float(lo)
         b : 1.7e308 if _none(hi) else float(hi)
         if not (a <= b):

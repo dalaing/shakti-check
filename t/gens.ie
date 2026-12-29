@@ -161,5 +161,28 @@ for v in qc.sample(qc.values(), 600):
     kinds[type(v)] : True
 want : ["int", "float", "bool", "str", "NoneType", "list", "list[int]", "list[float]", "list[bool]", "dict", "table", "matrix[int]"]
 T("values: every kind comes up", len(filter(lambda k: k not in kinds, want)) = 0)
+T("specials: among the draws", [777 in qc.sample(qc.specials([777], qc.ints(0, 9)), 200), 3 in qc.sample(qc.specials([777], qc.ints(0, 9)), 200)])
+T("widening: grows with the size", [qc.widening(0, 100)(0) = [0, 0], qc.widening(0, 100)(50) = [0, 100], qc.widening(0, 100)(25) = [0, 50]])
+T("tries: how often a filter draws", [qc.check(qc.ints(0, 99999).filter(lambda x: x % 5 = 0), lambda x: True, tries:1)["disc"]["discard"] > 100, qc.check(qc.ints(0, 99999).filter(lambda x: x % 5 = 0), lambda x: True)["disc"].keys() = []])
+T("mistakes are refused", [
+    h.says(lambda: qc.dates(1, 2), "qc: dates"),
+    h.says(lambda: qc.floats("a", 2), "qc: floats"),
+    h.says(lambda: qc.floats(2, 1), "qc: floats"),
+    h.says(lambda: qc.vectors("text"), "qc: vectors"),
+    h.says(lambda: qc.matrices("str"), "qc: matrices"),
+    h.says(lambda: qc.strs(5), "qc: strs"),
+    h.says(lambda: qc.strs(""), "qc: strs"),
+    h.says(lambda: qc.trees(1, 5), "qc: trees"),
+    h.says(lambda: qc.recursive(1, 5), "qc: recursive"),
+    h.says(lambda: qc.dicts(qc.ints(), qc.ints(), 3, 1), "qc: dicts"),
+    h.says(lambda: qc.draw(qc.dicts(qc.bools(), qc.ints(), 3, 3)), "qc: dicts"),
+    h.says(lambda: qc.tables({"a": qc.ints()}, 3, 1), "qc: tables"),
+    h.says(lambda: qc.dependent(5), "qc: dependent"),
+    h.says(lambda: qc.draw(qc.tables({"a": qc.ascending(0, qc.ints(-3, -1))}, 3, 3)), "qc: ascending"),
+    h.says(lambda: qc.resize(-1, 5), "qc: resize"),
+    h.says(lambda: qc.check(1, None, n:0), "qc: n is"),
+    h.says(lambda: qc.check(1, None, db:False), "qc: db"),
+    h.says(lambda: qc.known("a", "b", 5), "qc: known")
+])
 T("tables: a column that is no generator is refused", h.says(lambda: qc.tables(5), "qc: tables"))
 h.done()
