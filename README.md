@@ -210,7 +210,7 @@ On an Apple M2 that was busy with other work, Shakti 0.17.0, tests a second of a
 | `qc.strs()` | 2,600 |
 | `qc.lists(qc.ints())`, up to 50 items | 1,700 |
 | a machine of two commands, up to 50 steps | 1,000 |
-| `qc.values()` | 1,000 |
+| `qc.values()` | 600 |
 | `qc.tables` of two columns, up to 50 rows | 340 |
 
 `t/bench.ie` measures them again. Shrinking takes from ten to a few hundred attempts, each about the price of a test.

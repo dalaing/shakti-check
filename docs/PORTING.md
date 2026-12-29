@@ -70,12 +70,17 @@ distribution, shrinking, stopping, outcomes, machines, reports, the library's ow
 - **A length that is given is kept.** The size caps only what has no most of its own. A range that is given is reached at the full
   size, however deep the generator is, which can make nested examples large: give small ones there.
 - **Size and replay.** The shrinker works at the full size, so the rerun line needs no more than the choices. When a failure
-  comes only at the size it was drawn at, the line gives that size, as it does `choices`, `depth` and `tries` that are not
-  the defaults.
+  comes only at the size it was drawn at, the line gives that size. It gives `choices`, `depth` and `tries` too, where they are not
+  what `qc.cfg` has or not what the library comes with.
+- **Distinct means distinct by value**, whatever asks for it: `1`, `1.0` and `True` are one, as they are for a dict, because a
+  list of ints and floats is packed into floats. An example whose values become equal when packed is discarded.
+- **The command line comes first**, then an entry's own settings, then those given to `main`, then `qc.cfg`.
+- **`seed` in a check is refused**, as it would restart the stream the examples come from.
 - **`draw` outside a check is refused**, and `example` is there for that. Another import of `qc` cannot know that a check
   is running, so this is what stops an unjoined module's function from drawing where nothing is recorded.
 - **Coverage** fails on evidence of a million to one, by a likelihood ratio (a uniform mixture over the rates) that holds at every
-  look. Rates are measured on random examples only, never on a listing.
+  look. Rates are measured on random examples at the full size, never on a listing or on the small examples a run begins with,
+  so the run stops growing its examples from the first `cover` on.
 - **A saved failure** has the settings that decide what an example is, and a file name made from the whole name.
 - **An error in a state machine's `run` is a failure**, unless the command says that errors are answers. An error
   in `next` is a mistake in the test, and is reported as an error in a generator.
