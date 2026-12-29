@@ -380,7 +380,7 @@ def _end(b, l, x:0):
     if _E["sp"]:
         _push(_E["S"], [b, len(_E["C"]), _lbl(l), _E["dp"], x])
         if _E["tr"]:
-            _tracespan([b, len(_E["C"]), l, _E["dp"], int(x)])
+            _wrote(["span", [b, len(_E["C"]), l, _E["dp"], int(x)]])
 
 def _raised(r):
     """What a user's function gave, or an argument: an error value there is a mistake, not a value, so it raises,
@@ -2713,6 +2713,8 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
         at : len(s["C"])
         if len(dead) > 0:
             s["V"][at] : dead
+            if s["tr"]:
+                _wrote(["dead", at, dead])
         old : s["ls"] and at < len(s["P"])
         if len(can) = 1:
             h : can[0]
@@ -2732,7 +2734,7 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
             s["C"][at] : j
             k : j
             if s["tr"]:
-                _trace()
+                _wrote(["fix", at, j])
         c : cs[k]
         ran[names[k]] : True
         a : None
@@ -2804,7 +2806,7 @@ def _one(gen, app):
         return _example(gen, app)
     _began()
     r : _example(gen, app)
-    _ended()
+    _ended(r)
     return r
 
 def _example(gen, app):
@@ -3026,6 +3028,7 @@ def _check(gen, prop, kw):
     c : _conf(kw)
     if _E["run"]:
         raise "qc: a check inside a check"
+    _asking()
     app : _apply(gen, prop)
     if c["v"] > 0:
         _forewarn(c)
@@ -3389,7 +3392,10 @@ def _run(gen, prop, app, c):
         res["settings"] : _kept(c, res["size"])
         if not _none(f):
             res["unsaved"] : _dbwrite(c, f, res)
+        _C["failed"] : True
+        _asking()
         _inputs(gen, app, res)
+        _rest()
     elif gaveup:
         res["why"] : "gaveup"
     elif _stuck(ms) != "":
@@ -4629,14 +4635,18 @@ def _p_lengths():
 
 def _fatal(c):
     """In a child that shrinks a death: about to run a candidate that is no question of the shrinker's, is it known to kill?
-    If not, it is written down, since it may."""
+    If not, it is written down, since it may. When it does, the choice can be lower, and the passes that come next are quicker at
+    that than one at a time, so the next child starts with them."""
     if _C["do"] != "shrink":
         return False
     if show(c) in _S["fatal"]:
         return True
+    at : _S["from"]
     _S["na"] : _S["na"] + 1
+    _S["from"] : (at + 1) % len(_PASSES)
     _testing(c)
     _S["na"] : _S["na"] - 1
+    _S["from"] : at
     return False
 
 def _p_columns():
@@ -4671,9 +4681,6 @@ def _p_columns():
 
 _PASSES : [_p_blocks, _p_discarded, _p_plain, _p_delete, _p_columns, _p_lengths, _p_simplest, _p_descend, _p_sort, _p_same, _p_each,
            _p_pairs, _p_trade, _p_runs, _p_steps, _p_items]
-# The same for a death, where the one-lower of a length is a question too, to be asked when it is as low as it goes.
-_LAST : [_p_blocks, _p_discarded, _p_plain, _p_delete, _p_columns, _p_simplest, _p_descend, _p_sort, _p_same, _p_each,
-         _p_pairs, _p_trade, _p_runs, _p_steps, _p_items, _p_lengths]
 
 # ---- reports -------------------------------------------------------------------------------------------------
 
@@ -4832,14 +4839,14 @@ def rerun(choices):
 # If it ends there, the parent finds out why with more children, one after another:
 #
 #   run      the properties from the one numbered i on, each with a seed that is written down first
-#   find     that property alone, with the same seed; every example is written down before it runs: the last is
-#            the one that killed it
-#   pin      that example alone, each choice and span written down as it is made: it must die again
-#   shrink   the shrinker's candidates, one after another, each written down before it runs. Those that come back are no
-#            use. The one that kills the child is pinned, becomes the current one, and the next child goes on from it
+#   find     that property alone, with the same seed; from the last example that the run was known to reach, each is written
+#            down before it runs: the last is the one that killed it
+#   pin      one example alone, each choice and span written down as it is made: it must die again
+#   shrink   the shrinker's candidates, one after another, written down in the same way. Those that come back are no
+#            use. The one that kills the child becomes the current one, and the next child goes on from it
 #   last     the smallest, as recheck would run it, with its inputs, notes and steps written down for the report
 #
-# So a run in which nothing dies costs one start of the script more, and a death a few for each step of shrinking.
+# So a run in which nothing dies costs one start of the script more, and a death one for each step of shrinking, and a few.
 # A child is told what to do by a file, in the directory that the variable QC_CHILD names; and what it writes is
 # plain data, so the parent never has a value of the user's that could harm it.
 
@@ -4847,22 +4854,30 @@ _C : {
     "do": "",            # in a child: what it is for, once it has come to its suite
     "dir": "",           # the directory between parent and child
     "job": None,         # what the parent wants
-    "past": [],          # the answers of the suites before, in this script
-    "k": 0,              # the examples begun
-    "t": 0.0,            # when the parent was last told that one was running
+    "past": [],          # the answers of the suites before, in this script, and the last failure after each
+    "k": 0,              # the examples begun, of this property
+    "n": 0,              # those that count as tests
+    "from": 0,           # in find: the example to begin at with writing them down
+    "told": 0,           # the example that the parent was last told of,
+    "t": 0.0,            # and when
     "per": 1.0,          # how often it is told, in a run
-    "most": 0,           # how often the parent may look and find the same one running
-    "sn": [],            # the spans of a traced example, with their names
+    "lazy": False,       # is this one of which it may not have been told?
+    "step": 1.0,         # the time between two looks of the parent
+    "most": 0,           # how often it may look and find the same one running
+    "slow": 0.0,         # the time that writing down took in this example
+    "failed": False,     # has this property set the last failure?
     "app": None,         # how to name the inputs
     "rows": 20
 }
+_OFTEN : 1000            # after so many examples the parent is told of one, however quick they are
 
 # What starts a child, in a shell. $1 is the directory, $2 the interpreter, $3 the seconds between two looks at the file
-# `beat`, $4 a mark, or "" for a child whose output nobody is to see. In `beat` the child says whether an example is running,
-# at how many looks in a row it may be found the same (0 for any), and which it is. The child is stopped, with the
-# processes below it, when that is too many, and when the parent is gone.
-_RUN : """d=$1 exe=$2 step=$3 mark=$4
-shift 4
+# `beat`, $4 a mark, $5 what is done with the output: "show" it, "keep" what the child writes down there, or "drop" it. In `beat`
+# the child says whether user code is running (run), or not (idle), or waits while something is written down (hold); at how many looks in a row
+# it may be found the same, 0 for any; and which it is. The child is stopped, with the processes below it, when that is
+# too many, and when the parent is gone.
+_RUN : """d=$1 exe=$2 step=$3 mark=$4 out=$5
+shift 5
 pp=$PPID
 fell() {
     read -r p < "$d/pid" || return
@@ -4880,9 +4895,14 @@ watch() {
         wait $s || { sleep 1 & s=$!; wait $s; }
         kill -0 "$pp" || { fell; rm -rf "${d%/*}"; exit; }
         what= most= k=
-        read -r what most k < "$d/beat"
-        if [ "$what $most $k" = "$was" ]; then n=$((n + 1)); else n=0 was="$what $most $k"; fi
-        if [ "$what" = run ] && [ "$most" -gt 0 ] && [ "$n" -ge "$most" ]; then echo > "$d/time"; fell; exit; fi
+        read -r what most k rest < "$d/beat"
+        case $what in
+        hold) ;;
+        run)
+            if [ "$k" = "$was" ]; then n=$((n + 1)); else n=0 was=$k; fi
+            if [ "$most" -gt 0 ] && [ "$n" -ge "$most" ]; then echo > "$d/time"; fell; exit; fi ;;
+        *) n=0 was= ;;
+        esac
     done
 }
 child() {
@@ -4890,17 +4910,22 @@ child() {
 }
 export QC_CHILD="$d"
 watch >/dev/null 2>&1 </dev/null & w=$!
-if [ "$mark" = "" ]; then
-    ulimit -c 0
-    child "$@" >/dev/null 2>&1
-else
-    { child "$@"; echo "$mark end"; } | LC_ALL=C awk -v m="$mark" '
+[ $out = show ] || ulimit -c 0
+case $out in
+drop) child "$@" >/dev/null 2>&1 ;;
+keep) { child "$@" 2>/dev/null; echo; echo "$mark end"; } | LC_ALL=C awk -v m="$mark" '
+        index($0, m) != 1 { next }
+        $2 == "end" { exit }
+        $2 == "new" { n = 0; next }
+        { t[++n] = substr($0, length(m) + 2) }
+        END { for (i = 1; i <= n; i++) print t[i] }' > "$d/trace" ;;
+show) { child "$@"; echo "$mark end"; } | LC_ALL=C awk -v m="$mark" '
         { i = index($0, m " end") }
         i { if (on && i > 1) print substr($0, 1, i - 1); exit }
         on { print; fflush(); next }
-        index($0, m " go") { on = 1 }'
-fi
-{ kill $w; wait $w; } 2>/dev/null
+        index($0, m " go") { on = 1 }' ;;
+esac
+{ kill $w; wait $w; kill -0 "$pp" || rm -rf "${d%/*}"; } 2>/dev/null
 exit 0
 """
 
@@ -4920,71 +4945,98 @@ def _got(name):
 
 # in the child, before and after an example
 
+def _beat(what):
+    c : _C
+    _put_("beat", what + " " + str(c["most"]) + " " + str(c["k"]) + " " + str(c["n"]) + "\n")
+    c["t"] : clock()
+    c["told"] : c["k"]
+    return None
+
 def _began():
     c : _C
-    c["k"] : c["k"] + 1
-    if c["do"] = "run":                 # often enough for the limit, and not for each: a file takes longer than most examples
-        t : clock()
-        if t - c["t"] > c["per"]:
-            c["t"] : t
-            _put_("beat", "run " + str(c["most"]) + " " + str(c["k"]) + "\n")
+    k : c["k"] + 1
+    c["k"] : k
+    if c["do"] = "find" and k >= c["from"] + _OFTEN:    # it was dead by now
+        _put_("end", "1")
+        exit(0)
+    # A file takes longer than most examples, so a run tells of one now and then: often enough for the limit, and for find. Not
+    # so the shrinker, which may take its time between two.
+    c["lazy"] : (c["do"] = "run" or c["do"] = "find" and k < c["from"]) and not _E["sp"]
+    if c["lazy"]:
+        if k - c["told"] >= _OFTEN or clock() - c["t"] > c["per"]:
+            _beat("run")
         return None
     if c["do"] = "find":
         s : _E
         g : {}
-        for k in ["k", "c", "at", "x", "y"]:
-            g[k] : _G[k]
+        for x in ["k", "c", "at", "x", "y"]:
+            g[x] : _G[x]
         keep : {}
-        for k in _KEEP:
-            keep[k] : s["cf"][k]
-        r : {"k": c["k"], "g": g, "p": s["P"], "mode": s["m"], "size": s["rs"], "keep": keep, "sp": s["sp"], "err": ""}
+        for x in _KEEP:
+            keep[x] : s["cf"][x]
+        r : {"k": k, "n": c["n"], "g": g, "p": s["P"], "mode": s["m"], "size": s["rs"], "keep": keep, "sp": s["sp"], "err": ""}
         if s["sp"]:
             r["err"] : _S["kind"]["err"]
         _put_("rec", json_dumps(r))
-    _put_("beat", "run " + str(c["most"]) + " " + str(c["k"]) + "\n")
+    c["slow"] : 0.0
+    _beat("run")
     return None
 
-def _ended():
+def _ended(r):
     c : _C
-    if c["do"] != "run":
-        _put_("beat", "idle\n")
-        return None
-    t : clock()
-    if t - c["t"] > c["per"]:
-        c["t"] : t
-        _put_("beat", "run " + str(c["most"]) + " " + str(c["k"]) + ".\n")
+    s : _E
+    if r["st"] = "pass" and not s["sp"] and (s["m"] = 0 or s["ls"]):
+        c["n"] : c["n"] + 1
+    if not c["lazy"]:
+        _beat("idle")
+        c["t"] : -1.0e9
+    return None
+
+def _asking():
+    """User code is about to run outside an example: a property asked for its parameters, or an input drawn once more."""
+    if _C["do"] != "":
+        _put_("beat", "run " + str(_C["most"]) + " " + str(_C["k"]) + "+ " + str(_C["n"]) + "\n")
+        _C["t"] : -1.0e9
     return None
 
 def _rest():
     """The examples are over for now: what follows may take as long as it likes."""
-    if _C["do"] = "run":
+    if _C["do"] != "":
+        _beat("idle")
         _C["t"] : -1.0e9
-        _put_("beat", "idle\n")
     return None
 
 def _testing(c):
-    _put_("rec", json_dumps({"p": c, "na": _S["na"], "from": _S["from"]}))
+    _put_("rec", json_dumps({"p": c, "na": _S["na"], "from": _S["from"], "gear": _S["gear"]}))
+    print("\n" + _C["job"]["mark"] + " new")
     return None
 
-# The choices of a traced example go to files of 64, so that a long one does not write them all again for each.
+# A traced example is written down line by line on the output, which is the one file that can be added to. (What the
+# property prints there is told from it by the mark.) That takes longer than to draw it, and an example has its limit without that.
+
+def _wrote(x):
+    c : _C
+    if c["do"] = "last":
+        return None
+    t : clock()
+    print("\n" + c["job"]["mark"] + " " + json_dumps(x))
+    _slowed(clock() - t)
+    return None
+
+def _slowed(t):
+    """So long was not the example's: when that comes to a look of the parent's or more, it may look so many times more."""
+    c : _C
+    was : int(c["slow"] / c["step"])
+    c["slow"] : c["slow"] + t
+    n : int(c["slow"] / c["step"]) - was
+    if n > 0 and c["most"] > 0:
+        _put_("beat", "run " + str(c["most"] + was + n) + " " + str(c["k"]) + "\n")
+    return None
 
 def _trace():
     s : _E
-    m : (len(s["C"]) - 1) // 64
-    r : []
-    for x in s["R"][64 * m:]:
-        r.append(json_dumps(x))
-    v : {}
-    for k, x in s["V"]:
-        v[str(k)] : x
-    _put_("c" + str(m), "{\"C\": " + json_dumps(s["C"][64 * m:]) + ", \"R\": [" + ", ".join(r) + "], \"V\": " + json_dumps(v) + "}")
-    return None
-
-def _tracespan(x):
-    a : _C["sn"]
-    _push(a, json_dumps(x))
-    m : (len(a) - 1) // 64
-    _put_("s" + str(m), "[" + ", ".join(a[64 * m:]) + "]")
+    if _C["do"] != "last":
+        _wrote(["at", s["C"][len(s["C"]) - 1], s["R"][len(s["R"]) - 1]])
     return None
 
 def _traced():
@@ -4993,34 +5045,37 @@ def _traced():
     rs : []
     ss : []
     v : {}
-    m : 0
-    while True:
-        x : _got("c" + str(m))
-        if _none(x):
-            break
-        for y in _prefix(x["C"]):
-            _push(c, y)
-        for y in x["R"]:
-            _push(rs, y)
-        for k, y in x["V"]:
-            v[int(k)] : y
-        m : m + 1
-    m : 0
-    while True:
-        x : _got("s" + str(m))
-        if _none(x):
-            break
-        for y in x:
-            _push(ss, y)
-        m : m + 1
+    for l in _raised(read(_C["dir"] + "/trace")).split("\n"):
+        if l = "":
+            continue
+        x : _raised(json_loads(l))
+        if x[0] = "at":
+            _push(c, x[1] if type(x[1]) = "int" else _prefix([x[1]])[0])
+            _push(rs, x[2])
+        elif x[0] = "span":
+            _push(ss, x[1])
+        elif x[0] = "fix":
+            c[x[1]] : x[2]
+        else:
+            v[x[1]] : x[2]
     return {"C": _norm(c), "R": rs, "S": ss, "V": v}
 
 # what the last child writes for the report, as text
 
+def _tells(name, f):
+    """Write down what f gives, a list of lines. The example waits, and that is not of its time."""
+    _put_("beat", "hold 0 " + str(_C["k"]) + "\n")
+    _put_(name, json_dumps({"t": "\n".join(f())}))
+    _put_("beat", "run " + str(_C["most"]) + " " + str(_C["k"]) + "\n")
+    return None
+
 def _tellargs(x):
+    if _C["do"] = "last":
+        _tells("args", lambda: _argrows(x))
+    return None
+
+def _argrows(x):
     a : _C["app"]
-    if _C["do"] != "last" or _none(a):
-        return None
     ns : a["names"]
     d : {}
     if a["how"] = "each":
@@ -5034,22 +5089,23 @@ def _tellargs(x):
     for k, v in d:
         for l in _lines(str(k), v, _C["rows"]):
             out.append(l)
-    _put_("args", json_dumps({"t": "\n".join(out)}))
-    return None
+    return out
 
 def _tellnotes():
-    if _C["do"] != "last":
-        return None
+    if _C["do"] = "last":
+        _tells("notes", lambda: _noterows(_E["N"]))
+    return None
+
+def _noterows(ns):
     out : []
-    for x in _E["N"]:
+    for x in ns:
         for l in _lines("note", x, _C["rows"]):
             out.append(l)
-    _put_("notes", json_dumps({"t": "\n".join(out)}))
-    return None
+    return out
 
 def _tellsteps(rows):
     if _C["do"] = "last":
-        _put_("steps", json_dumps({"t": "\n".join(_steprows(rows, _C["rows"]))}))
+        _tells("steps", lambda: _steprows(rows, _C["rows"]))
     return None
 
 def _steprows(trace, most):
@@ -5088,8 +5144,29 @@ def _paced(do, lim, step):
     c : _C
     c["do"] : do
     c["t"] : -1.0e9
+    c["told"] : 0
+    c["k"] : 0
+    c["n"] : 0
+    c["failed"] : False
+    c["step"] : step
     c["per"] : 1.0 if _none(lim) else min(1.0, lim / 4)
-    c["most"] : 0 if _none(lim) else 1 + int(ceil((lim + (c["per"] if do = "run" else 0)) / step))
+    c["most"] : 0 if _none(lim) else 1 + int(ceil((lim + (c["per"] if do in ["run", "find"] else 0)) / step))
+    return None
+
+def _lastly(n, choices, st):
+    """The last failure, for another process: its property by name."""
+    return {"name": str(n), "choices": choices, "settings": st}
+
+def _recall(tests, x):
+    """The last failure that another process had."""
+    if _none(x):
+        return None
+    for n, t in tests:
+        if str(n) = x["name"]:
+            _LF["gen"] : t[0]
+            _LF["prop"] : t[1]
+            _LF["choices"] : _prefix(x["choices"])
+            _LF["settings"] : x["settings"]
     return None
 
 def _child(tests, kw, over, v, j):
@@ -5121,12 +5198,13 @@ def _child(tests, kw, over, v, j):
             _paced("run", lim, j["step"])
             _put_("at", json_dumps({"i": i, "seed": sd}))
             q : _entry(n, tests[n], kw, o, v)
+            _rest()
             c["do"] : ""
             row : _said(n, q, v)
-            _put_("done" + str(i), json_dumps({"row": row, "hits": q["r"].get("known", {})}))
-        if v > 0:
-            for l in _strays():
-                print(l)
+            x : {"row": row, "hits": q["r"].get("known", {}), "last": None}
+            if c["failed"]:
+                x["last"] : _lastly(n, _LF["choices"], _LF["settings"])
+            _put_("done" + str(i), json_dumps(x))
     else:
         q : {"x": None, "y": None, "k": {}}
         n : names[j["i"]]
@@ -5136,6 +5214,8 @@ def _child(tests, kw, over, v, j):
         s : _conf(q["k"])
         _paced(j["do"], s["limit"], j["step"])
         if j["do"] = "find":
+            c["from"] : j["from"]
+            q["k"]["secs"] : None       # it takes longer than the run did, and has its end in examples
             _report(_check(t[0], t[1], q["k"]), s)
         else:
             _alone(t[0], t[1], s, j)
@@ -5146,19 +5226,22 @@ def _alone(gen, prop, c, j):
     """One example, or the shrinker's."""
     for k, x in j["keep"]:
         c[k] : x
+    _asking()
     app : _apply(gen, prop)
+    _rest()
     e : _E
     _Q["count"] : {}
     _Q["need"] : {}
     e["cf"] : c
     e["run"] : True
     _C["rows"] : c["rows"]
-    if j["do"] = "shrink":
-        return _shrinkon(gen, app["call"], c, j)
-    if j["do"] = "pin":
-        e["sp"] : True
-    else:
+    if j["do"] = "last":
         _C["app"] : app
+    else:
+        e["sp"] : True
+    if j["do"] = "shrink":
+        e["tr"] : True
+        return _shrinkon(gen, app["call"], c, j)
     if "g" in j:
         for k, x in j["g"]:
             _G[k] : x
@@ -5171,6 +5254,42 @@ def _alone(gen, prop, c, j):
     e["tr"] : True
     _one(gen, app["call"])
     e["tr"] : False
+    return None
+
+def _onward(prev, gear):
+    """The passes find how far a choice will go by doubling what they move it by, which a new process has forgotten. So the last
+    step, when it moved some choices, is made again from here: twice as far as before, or half that and so on."""
+    s : _S
+    if _none(prev) or len(prev) != len(s["c"]):
+        return None
+    ix : []
+    room : _MAX
+    for i in range(len(prev)):
+        a : prev[i]
+        b : s["c"][i]
+        if type(a) != "int" or type(b) != "int":
+            if show(a) != show(b):
+                return None
+        elif a != b:
+            r : s["r"][i]
+            d : _gap(0, abs(b - a))
+            end : r[1] if b > a else r[0]
+            if a > r[2] and b < a or a < r[2] and b > a:
+                end : r[2]              # not past the origin
+            if d = _MAX or end = b or (end > b) != (b > a):
+                return None
+            room : min(room, _gap(0, abs(end - b)) // d)
+            ix.append(i)
+    k : max(1, 2 * gear)
+    while len(ix) > 0 and k >= 1 and not _spent():
+        if k <= room:
+            c : s["c"][:]
+            for i in ix:
+                c[i] : c[i] + k * (c[i] - prev[i])
+            s["gear"] : k
+            _test(c)
+        k : k // 2
+    s["gear"] : 0
     return None
 
 def _shrinkon(gen, call, c, j):
@@ -5209,10 +5328,13 @@ def _shrinkon(gen, call, c, j):
     s["chains"] : None
     s["who"] : None
     s["gos"] : None
-    for i in range(len(_LAST)):
-        s["from"] : (j["from"] + i) % len(_LAST)
+    s["from"] : j["from"]
+    s["gear"] : 0
+    _onward(None if _none(j["prev"]) else _prefix(j["prev"]), j["gear"])
+    for i in range(len(_PASSES)):
+        s["from"] : (j["from"] + i) % len(_PASSES)
         if not _spent():
-            _LAST[s["from"]]()
+            _PASSES[s["from"]]()
     _put_("left", json_dumps({"na": s["na"], "stuck": s["idle"] > _IDLE + 10 * s["max"]}))
     return None
 
@@ -5267,7 +5389,7 @@ def _start(p, do, i, job, lim):
     a : ""
     for x in p["argv"]:
         a : a + " " + _shq(x)
-    _sh("set -- " + _shq(_C["dir"]) + " " + _shq(p["exe"]) + " " + f"{p['base']['step']:.3f}" + " '" + (p["base"]["mark"] if do = "run" else "") + "'" + a + "; . " + _shq(p["dir"] + "/run.sh"))
+    _sh("set -- " + _shq(_C["dir"]) + " " + _shq(p["exe"]) + " " + f"{p['base']['step']:.3f}" + " " + p["base"]["mark"] + " " + {"run": "show", "pin": "keep", "shrink": "keep"}.get(do, "drop") + a + "; . " + _shq(p["dir"] + "/run.sh"))
     f : _C["dir"] + "/"
     t : read(f + "rc") if path_exists(f + "rc") else "none"
     if not path_exists(f + "go"):
@@ -5302,22 +5424,34 @@ def _guarded(tests, kw, over, v, args):
     if not _none(j):
         m : len(_C["past"])
         if m < len(j["past"]):          # a suite that the parent has done
-            _C["past"].append(j["past"][m])
-            return j["past"][m]
+            x : j["past"][m]
+            _C["past"].append(x)
+            _recall(tests, x["last"])
+            return _rowsof(x["rows"])
         return _child(tests, kw, over, v, j)
     if not path_exists(args[0]):
         raise "qc: crash runs the script again, and argv[0] is not its path: " + show(args[0])
     exe : _open_()
-    p : {"dir": _C["dir"], "at": 0, "exe": exe, "argv": args, "names": tests.keys(), "tests": tests, "kw": kw, "over": over,
+    p : {"dir": _C["dir"], "at": 0, "last": None, "exe": exe, "argv": args, "names": tests.keys(), "tests": tests, "kw": kw, "over": over,
          "base": {"argv": args, "count": len(tests.keys()), "past": _C["past"], "mark": "qc" + str(int(clock() * 1000000)), "step": 1.0}}
     try:
         out : _parent(p, v)
+        if v > 0:
+            for l in _strays():
+                print(l)
     except as e:
         _shut(p["dir"])
         raise e
     _shut(p["dir"])
-    _C["past"].append(out)
+    _C["past"].append({"rows": out, "last": p["last"]})
+    _recall(tests, p["last"])
     return out
+
+def _rowsof(rows):
+    """Rows that json has had: 0.0 comes back from it as 0."""
+    for r in rows:
+        r["secs"] : r["secs"] + 0.0
+    return rows
 
 def _plan(p, i):
     """What a property is to be run with, and what is expected of it."""
@@ -5344,7 +5478,9 @@ def _parent(p, v):
             x : _got("done" + str(i))
             if _none(x):
                 break
-            rows.append(x["row"])
+            rows.append(_rowsof([x["row"]])[0])
+            if not _none(x["last"]):
+                p["last"] : x["last"]
             for a, b in x["hits"]:
                 _K["hits"][a] : _K["hits"].get(a, 0) + b
             i : i + 1
@@ -5360,6 +5496,9 @@ def _parent(p, v):
         if h[0] = "time":
             h[1] : x["c"]["limit"]
         r : _autopsy(p, i, at["seed"], h, x["c"])
+        if not _none(r["choices"]):
+            c : x["c"]
+            p["last"] : _lastly(p["names"][i], r["choices"], {"size": r["size"], "choices": c["choices"], "depth": c["depth"], "tries": c["tries"]})
         x["q"]["r"] : r
         x["q"]["lines"] : _report(r, x["c"])
         rows.append(_said(p["names"][i], x["q"], v))
@@ -5373,19 +5512,25 @@ def _autopsy(p, i, sd, h, c):
     res : {"ok": False, "why": "died", "stop": "fail", "n": 0, "shrinks": 0, "attempts": 0, "seed": sd,
            "x": None, "args": None, "err": "", "notes": [], "trace": None, "diff": None, "cover": [], "unran": [],
            "choices": None, "size": c["size"], "settings": {}, "hist": [], "disc": {}, "known": {},
-           "stale": False, "flaky": False, "saved": False, "hint": "", "unfinished": "", "unsaved": "", "died": _how(h), "secs": 0.0, "told": [], "odd": ""}
-    h1 : _start(p, "find", i, {"seed": sd}, lim)
+           "stale": False, "flaky": False, "saved": False, "hint": "", "unfinished": "", "unsaved": "", "died": _how(h), "secs": 0.0, "told": [], "odd": "", "least": False}
+    # the run told of an example at every _OFTEN of them, so it died at that one or among the next so many
+    t : path_exists(_C["dir"] + "/beat")
+    t : _raised(read(_C["dir"] + "/beat")).strip().split(" ") if t else []
+    k : int(re_sub("[+]$", "", t[2])) if len(t) > 3 else 0
+    res["n"] : int(t[3]) if len(t) > 3 else 0
+    h1 : _start(p, "find", i, {"seed": sd, "from": k}, lim)
     if not _alikedeath(h, h1, c["same"]):
         res["flaky"] : True
+        res["least"] : True
         res["odd"] : "flaky: run alone with the same seed, it " + ("does not die" if _none(h1) else "ends otherwise: " + _how(h1))
         res["secs"] : clock() - t0
         return res
     rec : _got("rec")
     if _none(rec):
-        res["odd"] : "it was before the first example"
+        res["odd"] : "it was before the first example, as the property was asked for its parameters"
         res["secs"] : clock() - t0
         return res
-    res["n"] : rec["k"] - 1
+    res["n"] : rec["n"]
     f : _dbfile(c)
     p0 : None if _none(f) else _dbread(f, c["name"])
     if not _none(p0):
@@ -5436,64 +5581,83 @@ def _autopsy(p, i, sd, h, c):
     return res
 
 def _whittle(p, i, sd, h, c, keep, best, res):
-    """Shrink a death."""
+    """Shrink a death. That a candidate also dies alone is seen at the end, and only if it does not is it asked of each: what an
+    earlier candidate did to the process may be what killed it."""
     t0 : clock()
+    sure : best
+    each : False
     lim : c["limit"]
     secs : c["secs"]
     if _none(secs) and h[0] = "time":
-        secs : 20 * lim                 # each step takes the limit, twice
+        secs : 20 * lim                 # each step takes the limit
     na : 0
     at : 0
     seen : []
     lost : 0
+    prev : None                         # the one before, and how many times over the last step was made
+    gear : 0
     while c["shrinks"] > 0:
         left : None if _none(secs) else secs - (clock() - t0)
+        end : ""
         if not _none(left) and left <= 0:
-            res["unfinished"] : "shrinking stopped when it had taken " + _seconds(secs) + ("; the setting secs says how long it may" if _none(c["secs"]) else ", the setting secs; a larger one may find a simpler input")
-            break
-        if na >= c["shrinks"]:
-            res["unfinished"] : "shrinking stopped at its limit of " + str(na) + " attempts; a larger setting shrinks may find a simpler input"
-            break
-        v : {}
-        for k, x in best["V"]:
-            v[str(k)] : x
-        b : {"C": best["C"], "R": best["R"], "S": best["S"], "V": v}
-        h1 : _start(p, "shrink", i, {"seed": sd, "keep": keep, "size": res["size"], "na": na, "from": at, "seen": seen, "secs": left, "best": b}, lim)
-        if _none(h1):
-            x : _got("left")
-            na : x["na"]
-            if x["stuck"]:
-                res["unfinished"] : "shrinking went round in circles and was stopped: a fault in qc"
-                break
-            if na < c["shrinks"] and (_none(secs) or clock() - t0 <= secs):
-                break
-            continue
-        x : _got("rec")
-        if _none(x):                    # before any candidate: nothing more can be learnt this way
-            res["unfinished"] : "shrinking stopped: a process ended before its first attempt, " + _how(h1)
-            break
-        na : x["na"]
-        at : x["from"]
-        q : _prefix(x["p"])
-        ok : False
-        if _alikedeath(h, h1, c["same"]):
-            # alone: what an earlier candidate did to the process may be what killed it
-            h1 : _start(p, "pin", i, {"seed": sd, "keep": keep, "p": q, "size": res["size"], "mode": 2}, lim)
+            end : "shrinking stopped when it had taken " + _seconds(secs) + ("; the setting secs says how long it may" if _none(c["secs"]) else ", the setting secs; a larger one may find a simpler input")
+        elif na >= c["shrinks"]:
+            end : "shrinking stopped at its limit of " + str(na) + " attempts; a larger setting shrinks may find a simpler input"
+        elif lost >= 50:
+            end : "shrinking stopped: 50 attempts in a row ended the process, and none was simpler or did so alone"
+        else:
+            v : {}
+            for k, x in best["V"]:
+                v[str(k)] : x
+            b : {"C": best["C"], "R": best["R"], "S": best["S"], "V": v}
+            h1 : _start(p, "shrink", i, {"seed": sd, "keep": keep, "size": res["size"], "na": na, "from": at, "seen": seen, "secs": left, "best": b, "prev": prev, "gear": gear}, lim)
+            x : _got("left" if _none(h1) else "rec")
+            if _none(x):                # before any candidate: nothing more can be learnt this way
+                end : "shrinking stopped: a process ended before its first attempt, " + _how(h1)
+            else:
+                na : x["na"]
+        if end = "" and not _none(h1):
+            at : x["from"]
+            q : _prefix(x["p"])
             ok : _alikedeath(h, h1, c["same"])
-        if ok:
-            o : _traced()
-            if _less(o["C"], o["R"], best["C"], best["R"]):
+            o : _traced() if ok else None
+            if ok and each:
+                h1 : _start(p, "pin", i, {"seed": sd, "keep": keep, "p": q, "size": res["size"], "mode": 2}, lim)
+                ok : _alikedeath(h, h1, c["same"])
+            less : False
+            if ok:
+                less : _less(o["C"], o["R"], best["C"], best["R"])
+            gear : x["gear"] if less else 0
+            prev : best["C"] if less else None
+            if less:
                 best : o
                 res["shrinks"] : res["shrinks"] + 1
-                res["hist"].append({"attempt": na, "pass": "", "choices": len(o["C"])})
                 seen : []
                 lost : 0
+            else:
+                lost : lost + 1
+                seen.append([show(q), ok])
+            continue
+        if end = "":                    # once round and nothing dead, or out of time or attempts
+            if x["stuck"]:
+                end : "shrinking went round in circles and was stopped: a fault in qc"
+            elif na >= c["shrinks"] or not _none(secs) and clock() - t0 > secs:
                 continue
-        lost : lost + 1
-        seen.append([show(q), ok])
-        if lost >= 50:
-            res["unfinished"] : "shrinking stopped: 50 attempts in a row ended the process, and none was simpler or did so alone"
+        if each or res["shrinks"] = 0:
+            res["unfinished"] : end
             break
+        h1 : _start(p, "pin", i, {"seed": sd, "keep": keep, "p": best["C"], "size": res["size"], "mode": 2}, lim)
+        if _alikedeath(h, h1, c["same"]):
+            res["unfinished"] : end
+            break
+        best : sure
+        each : True
+        prev : None
+        gear : 0
+        res["shrinks"] : 0
+        seen : []
+        lost : 0
+        at : 0
     res["attempts"] : na
     res["choices"] : best["C"]
     return None
@@ -5514,7 +5678,7 @@ def _forewarn(c):
     return None
 
 def _obituary(r, c, after, sd):
-    out : ["FAIL died" + after + ", " + str(r["shrinks"]) + (" shrink (" if r["shrinks"] = 1 else " shrinks (") + str(r["attempts"]) + (" attempt, " if r["attempts"] = 1 else " attempts, ") + ("saved by an earlier run" if r["saved"] else sd) + ")"]
+    out : ["FAIL died" + (after if not r["least"] else after.replace(" after ", " after at least "))  + ", " + str(r["shrinks"]) + (" shrink (" if r["shrinks"] = 1 else " shrinks (") + str(r["attempts"]) + (" attempt, " if r["attempts"] = 1 else " attempts, ") + ("saved by an earlier run" if r["saved"] else sd) + ")"]
     for l in r["told"]:
         out.append(l)
     out.append({"s": "it killed the interpreter: ", "e": "it ended the process: ", "n": "it was stopped: "}[r["died"][0]] + r["died"])

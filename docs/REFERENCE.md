@@ -66,7 +66,7 @@ qc.main(argv, {
 ```text
 ok   the root of a square: 99 tests, every input tried (seed 7)
 FAIL a call that ends the script
-     FAIL died after 1 test, 2 shrinks (29 attempts, seed 7)
+     FAIL died after 1 test, 2 shrinks (30 attempts, seed 7)
      x: 21
      it ended the process: exit(0)
      rerun: qc.recheck(gen, prop, [21])
@@ -81,21 +81,25 @@ ok   one that comes after: 100 tests (seed 7)
 
 What to know of it:
 
-- **The script is run again**, from its top, once for the whole suite, and for each death some more times: two or three for each step of shrinking. It must come to the same suite with the same properties each time, so
+- **The script is run again**, from its top, once for the whole suite, and for each death some five times more, and once for each step of shrinking. It must come to the same suite with the same properties each time, so
   what it does before that should be quick, and harmless when repeated. What it prints before the suite is shown once. What properties print is shown for the first run of the suite, and not when a death is looked into. The
   script finds nothing on its input there.
+- **What a property does to the script's own values is gone afterwards**, as it was done in another process: a list that properties add to is empty after the suite, and one that dies starts the next with the values that the script gave them. Write to a file what is to be kept.
+  The rows, `last_failure`, `again` and `mask_hits` are as they are without `crash`; after a death, `again` ends the script as the property did.
+- **It takes time when something dies**: a process for each step, about 0.1 s when little else runs and up to half a second on a busy machine, with 5 to 30 steps for most inputs. Lists of lists, or a long input, may take 100 steps. `secs` or `shrinks` limits it, and `shrinks:0` has the input as it was found.
 - **For one property**, or in a script that has more to do, `r : qc.suite({"name": [gen, prop]}, crash:True, argv:argv)` gives its rows and goes on. `check`, `must` and `recheck` run where they are called, and do not take `crash`.
-- **`limit`** is in seconds of the clock on the wall, 10 unless set, for one example: drawing it and running the property. `None` is no limit. On a machine with much else to do, or for examples that take seconds, give more. An example is never stopped
+- **`limit`** is in seconds of the clock on the wall, 10 unless set, for one example: drawing it and running the property, but not what the library does before, after or to write it down. A property that is asked for its parameters, which runs one that takes any (`*xs, **kw`), has the same limit. `None` is no limit. On a machine with much else to do, or for examples that take seconds, give more. An example is never stopped
   sooner, and most often within two seconds after. When one is stopped, so are the processes that it started, but for any that have let go of their parent.
 - **Shrinking keeps to one end**: an input that ends the process with another signal or status is not taken, unless `same` is `False`, and one that fails without ending it never is. Signals 10 and 11 (7 and 11 on Linux) count as one, a bad use of memory. It is done within `shrinks` and `secs`. For
-  one that never returns each step takes the `limit` twice, so without `secs` it is given 20 times the `limit`.
-- **It must happen again to be believed.** Each step is taken only when the input ends a new process that runs nothing else. One that depends on what ran before it, or on chance, is reported as `flaky`, with what is known: the seed, and the input that was running if the same seed ends it again.
+  one that never returns each step takes the `limit`, so without `secs` it is given 20 times the `limit`.
+  It is the same shrinker, started again after each step, so it may end at another input than for an ordinary failure, now and then a longer one.
+- **It must happen again to be believed.** The input that is reported has ended a new process that ran nothing else. One that depends on what ran before it, or on chance, is reported as `flaky`, with what is known: the seed, and the input that was running if the same seed ends it again.
 - **How it ended** is what a shell says, so an `exit` with a status above 128 is told as a signal.
 - **A death while another failure is being shrunk** is what the report is about, and says so. With `shrinks:0` you see the other one.
 - **A crash that you know of**: `xcrash:"F17"` in the settings of the property, or in `given`. It is ok while the property ends its process or never returns, and not when it fails in the ordinary way, or passes. Without `crash` such a property is not run, and is not ok. `xfail` does not cover a death.
 - **The input is shown** as text that was written down before the property ran. When the generator itself is what crashes there is no input to show, only the choices.
 - Without `crash`, a saved input that ended an earlier run is tried first all the same, and ends this one too; a line that says so comes before it.
-- It needs `sh`, `ps`, `awk` and `mkdir`, as macOS and Linux have them, and an interpreter that may start processes; without, the script stops and says so. The time it adds to a run in which nothing dies is one start of the script, about 0.1 s, and a few milliseconds for each property.
+- It needs `sh`, `ps`, `awk`, `mkdir`, `rm` and `sleep`, and on Linux `readlink`, as the systems have them, and an interpreter that may start processes; without, the script stops and says so. The time it adds to a run in which nothing dies is one start of the script, about 0.1 s, and a few milliseconds for each property.
 
 Without `crash`, the status of a script does not tell a suite that ended from one that called `exit(0)` on the way. The last line does, `12 of 12 properties ok`: `shakti suite.ie > out.txt && tail -1 out.txt | grep -q "properties ok"`.
 

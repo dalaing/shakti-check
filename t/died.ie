@@ -85,8 +85,18 @@ sh("sh '" + D + "/r.sh' '" + D + "' '" + exe + "'")
 o : {"out": read(path_join(D, "out"))}
 T("a joined module, paths with blanks and quotes, and nothing left behind", catenate([o["out"].endswith("of 1 properties ok\n1\n")], has(o, "xs: [0, 8]")))
 
+o : h.child(START + "qc.unmask(\"nosuch\")\nr : qc.suite({\"dies\": [1, lambda x: exit(3)]}, crash:True, argv:argv)\n")
+T("an id that no mask has is told of, though the last property dies", has(o, "unmask: no mask has the id \"nosuch\""))
+o : h.child(START + "r : qc.suite({\"slip\": [1, None, {\"m\": 5}], \"fine\": [1, None]}, crash:True, argv:argv)\nprint(\"types\", type(r[0][\"secs\"]), type(r[1][\"secs\"]))\n")
+T("the rows are as they are without crash", has(o, "types float float"))
+AGAIN : "x : qc.last_failure()\nprint(\"last\", x[\"choices\"], x[\"prop\"](3), x[\"prop\"](90))\n"
+o : h.child(START + "r : qc.suite({\"w\": [qc.ints(0, 100), lambda x: x < 50], \"fine\": [1, None]}, crash:True, argv:argv)\n" + AGAIN + "y : qc.again()\nr : qc.suite({\"z\": [1, None]}, crash:True, argv:argv)\n" + AGAIN.replace("(\"last", "(\"then"))
+T("the last failure is there afterwards, and again runs it", has(o, "last [50] True False\nFAIL falsified\nx: 50\n", "then [50] True False"))
+o : h.child(START + "r : qc.suite({\"d\": [qc.ints(0, 100), lambda x: exit(3) if x > 20 else True]}, crash:True, argv:argv)\nprint(\"last\", qc.last_failure()[\"choices\"])\n")
+T("so is one that died", has(o, "last [21]"))
+
 # deaths with no example to blame
-o : run(GOOD + "qc[\"_strays\"] : lambda: exit(9)\n")
+o : run(GOOD + "f : qc._put_\nqc[\"_put_\"] : lambda n, t: exit(9) if n = \"end\" else f(n, t)\n")
 T("a death after the last property fails the run", catenate([o["code"] = 1], has(o, "ok   before", "FAIL (between properties)", "the interpreter died with no property running, after \"before\": exit(9)", "1 of 2 properties ok")))
 o : run("@qc.given(\"probed\", 1)\ndef _(*xs):\n    exit(4)\n" + LAST)
 T("one that dies as it is asked for its parameters", catenate([o["code"] = 1], has(o, "FAIL probed", "exit(4)", "ok   after")))
