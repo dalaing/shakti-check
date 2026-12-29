@@ -1,0 +1,137 @@
+# State machines: a real system beside a model of it.
+import h
+qc : h.qc
+T : h.t
+h.start("machine")
+
+def cmds_of(r):
+    c : []
+    for x in r["trace"]:
+        c.append(x["cmd"])
+    return c
+def args_of(r):
+    c : []
+    for x in r["trace"]:
+        c.append(x["arg"])
+    return c
+
+# a queue that loses its order once it holds three
+box : {"xs": [], "bug": True, "stops": 0, "starts": 0}
+def start():
+    box["xs"] : []
+    box["starts"] : box["starts"] + 1
+    return []
+def stop():
+    box["stops"] : box["stops"] + 1
+def put(x):
+    box["xs"].append(x)
+def get(_):
+    xs : box["xs"]
+    if box["bug"] and len(xs) > 2:
+        r : xs[-1]
+        box["xs"] : xs[:-1]
+        return r
+    box["xs"] : xs[1:]
+    return xs[0]
+def put_next(m, a, r):
+    m.append(a)
+Q : {
+    "put": {"gen": lambda m: qc.ints(0, 9), "run": put, "next": put_next},
+    "get": {"pre": lambda m: len(m) > 0, "run": get, "post": lambda m, a, r: r = m[0], "next": lambda m, a, r: m[1:]},
+    "size": {"run": lambda _: len(box["xs"]), "post": lambda m, a, r: r = len(m)}
+}
+queue : qc.machine(Q, start:start, stop:stop)
+bad : []
+found : 0
+for s in range(1, 21):
+    r : qc.check(queue, None, seed:s)
+    if not r["ok"]:
+        found : found + 1
+        a : args_of(r)
+        if not (cmds_of(r) = ["put", "put", "put", "get"] and r["err"] = "qc.post"):
+            bad.append([s, cmds_of(r)])
+        # two of the three must differ, by as little as can be
+        elif not (a[0] + a[1] + a[2] = 1):
+            bad.append([s, a[0], a[1], a[2]])
+if len(bad) > 0:
+    print("  ", bad)
+T("a bug is found, and cut to the four steps it needs", [found >= 18, len(bad) = 0])
+T("a machine alone is a property: r is falsified, not a generator's error", r["why"] = "falsified")
+T("stop runs once for each start, failures included", [box["stops"] = box["starts"], box["starts"] > 100])
+T("the trace: one row a step, the last the one that failed", [r["trace"][-1]["ok"] = False, r["trace"][0]["ok"], qc.same(r["trace"][-1]["model"], None), r["trace"][1]["step"] = 1, len(r["trace"][2]["model"]) = 3, len(r["trace"][0]["model"]) = 1])
+box["bug"] : False
+T("with the bug gone, the same choices pass", qc.again()["ok"])
+r : qc.check(queue, None)
+T("and so does a whole run", [r["ok"], r["n"] = 100])
+
+# the value of the machine is its trace, for a property to look at
+def tr(t):
+    for x in t:
+        if x["cmd"] = "get" and x["step"] = 0:
+            return False
+    return True
+T("pre holds a command back", qc.check(queue, tr)["ok"])
+lens : []
+def ln(t):
+    lens.append(len(t))
+qc.check(qc.machine(Q, start:start, steps:[2, 5]), ln)
+T("steps: how many", [min(lens) = 2, max(lens) = 5])
+r : qc.check(qc.machine({"never": {"pre": lambda m: False}}, start:0), ln)
+T("nothing can run: the trace is empty", [r["ok"], r["n"] = 1])
+
+# models that are values, changed in place, and drawn
+inc : {"up": {"next": lambda m, a, r: m + 1}, "down": {"next": lambda m, a, r: m - 1}}
+r : qc.check(qc.machine(inc, start:0, inv:lambda m: m < 3), None)
+T("inv: checked after every step", [r["err"] = "qc.inv", cmds_of(r) = ["up", "up", "up"]])
+r : qc.check(qc.machine(inc, start:lambda: qc.draw(qc.ints(0, 10)), inv:lambda m: m < 13), None)
+T("start may draw", [r["err"] = "qc.inv", len(r["trace"]) in range(3, 14)])
+m0 : {"n": 0}
+def bump(m, a, r):
+    m["n"] : m["n"] + 1
+T("a model given as a value is copied for each sequence", [qc.check(qc.machine({"b": {"next": bump}}, start:m0), None)["ok"], m0["n"] = 0])
+
+# errors
+def bang(a):
+    if a > 4:
+        raise "bang " + str(a)
+    return a
+r : qc.check(qc.machine({"b": {"gen": lambda m: qc.ints(0, 9), "run": bang}}), None)
+T("an error in run is a failure", [r["err"] = "qc.run bang 5", args_of(r) = [5], r["why"] = "falsified"])
+r : qc.check(qc.machine({"b": {"gen": lambda m: qc.ints(0, 9), "run": lambda a: a // 0}}), None)
+T("so is an error value", r["err"] = "qc.run division by zero")
+def told(m, a, r):
+    return (type(r) = "error") = (a > 4)
+r : qc.check(qc.machine({"b": {"gen": lambda m: qc.ints(0, 9), "run": bang, "post": told, "errors": True}}), None)
+T("errors:True gives it to post as the answer", r["ok"])
+r : qc.check(qc.machine({"b": {"post": lambda m, a, r: qc.eq(1, 2)}}), None)
+T("eq in post shows the difference", [r["err"].startswith("qc.post qc.eq"), len(r["diff"]) = 1])
+r : qc.check(qc.machine({"b": {"post": lambda m, a, r: 5}}), None)
+T("post that gives no verdict is a mistake", r["err"] = "qc.post qc: post gave 5, not True or False")
+r : qc.check(qc.machine({"b": {"next": lambda m, a, r: m + "a"}}, start:0), None)
+T("an error in next is one in the generator", [r["why"] = "error", not r["ok"]])
+T("mistakes are refused", [h.says(lambda: qc.machine([1]), "qc: machine takes a dict"), h.says(lambda: qc.machine({"a": {"runs": put}}), "qc: machine: \"a\" has an unknown part"), h.says(lambda: qc.machine({"a": {"run": 3}}), "qc: machine: the run of"), h.says(lambda: qc.machine({"a": {"w": 0}}), "qc: machine: the weight")])
+
+# weights, and what is listed
+n : {"a": 0, "b": 0}
+def cnt(t):
+    for x in t:
+        n[x["cmd"]] : n[x["cmd"]] + 1
+qc.check(qc.machine({"a": {"w": 9}, "b": {}}, steps:[10, 10]), cnt, n:500)
+T("w: nine to one", [n["a"] > 8 * n["b"], n["a"] < 10 * n["b"]])
+sq : {}
+def keep(t):
+    k : ""
+    for x in t:
+        k : k + x["cmd"]
+    sq[k] : sq.get(k, 0) + 1
+r : qc.check(qc.machine({"a": {}, "b": {"pre": lambda m: m > 0}, "c": {"next": lambda m, a, r: m + 1}}, start:0, steps:[0, 3]), keep, n:200)
+most : 0
+for k, v in sq:
+    most : max(most, v)
+T("a small machine is listed, each sequence once", [r["stop"] = "exhausted", most = 1, "cb" in sq, "ab" not in sq, len(sq.keys()) = r["n"]])
+
+# a delete that turns a later command's number into one that cannot run is put right in the record
+r : qc.check(qc.machine({"open": {"pre": lambda m: m = 0, "next": lambda m, a, r: 1}, "close": {"pre": lambda m: m = 1, "next": lambda m, a, r: 0}, "tick": {}}, start:0), lambda t: len(t) < 4)
+c : r["choices"]
+T("the choices reported are those that ran", [qc.recheck(qc.machine({"open": {"pre": lambda m: m = 0, "next": lambda m, a, r: 1}, "close": {"pre": lambda m: m = 1, "next": lambda m, a, r: 0}, "tick": {}}, start:0), lambda t: len(t) < 4, c)["stale"] = False, len(r["args"][0]) = 4])
+h.done()

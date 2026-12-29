@@ -493,10 +493,15 @@ def widening(lo, hi):
     """For ints: a range that grows from [lo, lo] to [lo, hi] with the size."""
     return lambda s: [lo, lo + int((hi - lo) * min(1.0, s / max(1, _E["cf"]["size"])))]
 
+def _odds(p):
+    """The range of a bit that is 1 with probability p: what cannot be is not in it."""
+    return _OFF if p <= 0 else _ON if p >= 1 else _BIT
+
 def bools(p:0.5):
     """False or True, True with probability p; False is simpler."""
     p : float(p)
-    return Gen(lambda: _ch(_BIT, p) = 1, "bool", lambda: [False, True])
+    r : _odds(p)
+    return Gen(lambda: _ch(r, p) = 1, "bool", lambda: [False, True][r[0]:r[1] + 1])
 
 def elements(xs):
     """One of the items of xs, a list, vector or str; the first is simplest."""
@@ -529,18 +534,20 @@ def frequency(ps):
             raise "qc: frequency takes a list of [weight, generator]"
         if p[0] < 0:
             raise "qc: frequency: a weight is negative"
-        w.append(float(p[0]))
-        gs.append(p[1])
-    w : _norm(w)
-    if sum(w) = 0:
+        if p[0] > 0:                    # one of weight 0 is not there, for the shrinker and the listing too
+            w.append(float(p[0]))
+            gs.append(p[1])
+    if len(w) = 0:
         raise "qc: frequency: every weight is 0"
+    w : _norm(w)
     r : [0, len(gs) - 1, 0]
     return Gen(lambda: _draw(gs[_ch(r, w)]), "one")
 
 def optional(g, p:0.8):
     """None, or a value of g with probability p."""
     p : float(p)
-    return Gen(lambda: _draw(g) if _ch(_BIT, p) = 1 else None, "opt")
+    r : _odds(p)
+    return Gen(lambda: _draw(g) if _ch(r, p) = 1 else None, "opt")
 
 def mapped(g, f):
     """f of a value of g."""
@@ -1144,12 +1151,17 @@ def _tree(leaf, node, lo, hi, b):
     m : _ch([l, hi, l], "u")
     kids : []
     for j in range(m):
-        b0 : _beg()
-        k : _ch([r, r, r] if j = m - 1 else [0, r, 0], "u")
-        r : r - k
-        kids.append(_span("tree", lambda: _tree(leaf, node, lo, hi, k)))
-        _end(b0, "kid")
+        # a child's span begins with its share, as the whole tree's does, so that either can stand for the other
+        t : _span("tree", lambda: _kid(leaf, node, lo, hi, r, j = m - 1))
+        r : r - t["k"]
+        kids.append(t["v"])
     return _raised(node(_norm(kids)))
+
+def _kid(leaf, node, lo, hi, r, last):
+    k : _ch([r, r, r] if last else [0, r, 0], "u")
+    t : {"k": k}
+    t["v"] : _tree(leaf, node, lo, hi, k)       # in place: a dict written out with an error in it is the error
+    return t
 
 # ---- values of every kind --------------------------------------------------------------------------
 
@@ -1796,32 +1808,32 @@ def _one(gen, app):
     return {"st": "fail", "err": t, "ph": ph, "C": s["C"], "N": s["N"], "T": s["T"], "D": s["D"]}
 
 def _params(f, k):
-    """The names of f's first k parameters. A call that lacks an argument says which, and does not run the
-    body, so f is called with none, then one, and so on. A parameter with a default ends it."""
+    """The names of f's first k parameters, without running it: a call that lacks an argument says which, and
+    one with a keyword that f has not is refused. A parameter with a default ends the list."""
     ns : []
     a : []
     _E["probe"] : True
-    for i in range(k):
+    for i in range(k + 1):
         try:
-            x : f(*a)
+            x : f(*a, qc_probe:None)
         except as e:
-            x : None
+            x : e
         t : str(x) if type(x) = "error" else ""
         if not t.startswith("Error: missing argument '"):
             break
         ns.append(t[25:-1])
         a.append(None)
-    if len(ns) < k:                     # too few parameters? the body does not run then either
-        while len(a) < k:
-            a.append(None)
-        try:
-            x : f(*a)
-        except as e:
-            x : None
-        if type(x) = "error" and str(x) = "Error: too many arguments":
+    while len(a) < k:
+        a.append(None)
+    try:
+        x : f(*a, qc_probe:None)
+    except as e:
+        x : e
+    if type(x) = "error":
+        if str(x) = "Error: too many arguments":
             ns.append("\n")
     _E["probe"] : False
-    return ns
+    return ns[:k] if "\n" not in ns else ns
 
 def _apply(gen, prop):
     """How to call prop on a value of gen, and the names to report its inputs by."""
@@ -2798,7 +2810,7 @@ def _most(f):
     return lo
 
 def _p_each():
-    """One choice at a time: its origin; nearer it by halves; then the far side of it."""
+    """One choice at a time: its origin; nearer it by halves; the values next to it; then its far side."""
     s : _S
     s["pass"] : "each"
     j : 0
@@ -2807,21 +2819,24 @@ def _p_each():
             o : s["r"][j][2]
             if s["c"][j] != o and not _try(_set1(s["c"], j, o)):
                 _halve(j)
+                _nearest(j)
                 _other(j)
         j : j + 1
     return None
 
 def _mid(a, b):
-    """Half way from a to b, without overflow."""
+    """Half way from a to b, rounded towards a; a sum past the ints would be a float."""
     d : b - a
-    return a + int(d // 2) if type(d) = "int" else a // 2 + b // 2
+    if type(d) != "int":
+        return a // 2 + b // 2
+    return a + d // 2 if d > 0 else a + (d + 1) // 2
 
 def _halve(j):
     s : _S
     a : s["r"][j][2]
     b : s["c"][j]
     while not _spent() and j < len(s["c"]):
-        m : _mid(a, b) if b > a else 0 - _mid(0 - a, 0 - b)
+        m : _mid(a, b)
         if m = a or m = b:
             return None
         n : len(s["c"])
@@ -2831,6 +2846,23 @@ def _halve(j):
             b : m
         else:
             a : m
+    return None
+
+def _nearest(j):
+    """What fails need not go on failing further out, so halving can pass by the three nearest values."""
+    s : _S
+    n : s["ns"]
+    k : 1
+    while k < 4 and s["ns"] = n and j < len(s["c"]) and not _spent():
+        if not _isint(j):
+            return None
+        d : _far(s["c"][j], s["r"][j][2])
+        if d[0] <= k:
+            return None
+        v : _at_dist(j, -1 if d[1] = 1 else 1, k)
+        if not _none(v):
+            _try(_set1(s["c"], j, v))
+        k : k + 1
     return None
 
 def _at_dist(j, sd, k):
@@ -2993,6 +3025,32 @@ def _p_runs():
         k : k - 1
     return None
 
+def _p_lengths():
+    """A choice that says how many others there are, one lower, with as many dropped: a length drawn on its own."""
+    s : _S
+    s["pass"] : "length"
+    i : 0
+    while i < len(s["c"]) - 1 and not _spent():
+        hit : False
+        if _isint(i):
+            v : s["c"][i]
+            o : s["r"][i][2]
+            if v != o and len(s["r"][i]) = 3:
+                n : len(s["c"])
+                c : _set1(s["c"], i, v - 1 if v > o else v + 1)
+                # not one of the shrinker's questions (it knows this fails to fail), but how many it takes
+                s["na"] : s["na"] + 1
+                _attempt(c, 2)
+                k : n - len(_E["C"])
+                if k > 0 and _E["i"] = len(_E["C"]):
+                    j : i + 1
+                    while j + k <= n and not hit and not _spent():
+                        hit : _try(_cut(c, j, j + k))
+                        j : j + k if (j - i - 1) % k = 0 and n > 200 else j + 1
+        if not hit:
+            i : i + 1
+    return None
+
 def _p_columns():
     """A matrix less one column: the width lowered, and that cell dropped from each row."""
     s : _S
@@ -3023,7 +3081,7 @@ def _p_columns():
             j : j + 1
     return None
 
-_PASSES : [_p_blocks, _p_discarded, _p_delete, _p_columns, _p_simplest, _p_descend, _p_sort, _p_same, _p_each,
+_PASSES : [_p_blocks, _p_discarded, _p_delete, _p_columns, _p_lengths, _p_simplest, _p_descend, _p_sort, _p_same, _p_each,
            _p_pairs, _p_trade, _p_runs]
 
 # ---- reports -------------------------------------------------------------------------------------------------

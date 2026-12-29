@@ -1,0 +1,122 @@
+# The library tested by itself: laws of its own parts.
+import h
+qc : h.qc
+T : h.t
+h.start("self")
+
+def law(name, gen, prop, **kw):
+    kw["v"] : 0
+    r : qc._check(gen, prop, kw)
+    if not r["ok"]:
+        print("\n".join(qc.report(r)))
+    T(name, r["ok"])
+
+V : qc.values()
+law("same: every value is the same as itself", V, lambda v: qc.same(v, v), n:300)
+law("same: goes both ways", [V, V], lambda a, b: qc.same(a, b) = qc.same(b, a), n:300)
+law("same implies loose", [V, V], lambda a, b: not qc.same(a, b) or qc.same(a, b, "loose"), n:300)
+law("source: there and back", V, lambda v: qc.eq(eval(qc.source(v)), v), n:300)
+law("show: things that differ are shown differently, but for functions", [qc.atoms(), qc.atoms()], lambda a, b: qc.same(a, b) = (type(a) + qc.show(a) = type(b) + qc.show(b)), n:300)
+
+R : qc.composite(lambda: rng())
+def rng():
+    a : qc.draw(qc.ints())
+    b : qc.draw(qc.ints())
+    lo : min(a, b)
+    hi : max(a, b)
+    return [lo, hi, qc.draw(qc.ints(lo, hi))]
+def small():
+    lo : qc.draw(qc.ints(-6, 6))
+    hi : qc.draw(qc.ints(lo, 8))
+    return [lo, hi, qc.draw(qc.ints(lo, hi))]
+def once(r):
+    """_after goes through a range once each, never further from the origin than it goes next."""
+    seen : range(0)
+    v : r[2]
+    while type(v) = "int":
+        if len(seen) > 0:
+            qc.assume(True)
+            if abs(v - r[2]) < abs(seen[-1] - r[2]) or v in seen:
+                return False
+        seen.append(v)
+        v : qc._after(r, v, range(0))
+    return len(seen) = r[1] - r[0] + 1 and min(seen) = r[0] and max(seen) = r[1]
+law("the listing of a range has every value once, nearest first", small, once, n:300)
+def between(a, b):
+    m : qc._mid(a, b)
+    return type(m) = "int" and min(a, b) <= m and m <= max(a, b) and (a = b or m != b)
+law("half way is between, whatever the ints", [qc.ints(), qc.ints()], between, n:500)
+def order(a, b, c):
+    r : [[-9223372036854775807 - 1, 9223372036854775807, 0]] 
+    rs : []
+    for i in range(3):
+        rs.append(r[0])
+    ab : qc._less(a, rs, b, rs)
+    ba : qc._less(b, rs, a, rs)
+    if a = b:
+        return not ab and not ba
+    if ab = ba:
+        return False
+    return not (ab and qc._less(b, rs, c, rs)) or qc._less(a, rs, c, rs)
+W : qc.vectors("int", 3, 3)
+law("simpler is a total order of choices", [W, W, W], order, n:400)
+law("and shorter is simpler", [qc.vectors("int", 0, 5), qc.vectors("int", 6, 9)], lambda a, b: qc._less(a, tiled(len(a)), b, tiled(len(b))))
+def tiled(n):
+    r : []
+    for i in range(n):
+        r.append([0 - 9, 9, 0])
+    return r
+def drawn(r):
+    qc._E["sz"] : 50
+    x : qc._mixed(r[0], r[1], r[2])
+    return type(x) = "int" and x >= r[0] and x <= r[1]
+law("the usual draw is in its range", R, drawn, n:500)
+def text(a, b):
+    c : qc._digits(a) < qc._digits(b)
+    return c = (a < b)
+law("numbers as sort keys", [qc.ints(0, 9223372036854775807), qc.ints(0, 9223372036854775807)], text, n:300)
+
+# whatever fails, its shrunk example fails, is no less simple than the first, and is the same from the same seed
+def odd(n, k):
+    """A property as arbitrary as can be, but a function of its input."""
+    return lambda xs: (sum(xs) * n + len(xs)) % k != 0 or len(xs) < 2
+bad : []
+for s in range(1, 41):
+    g : qc.lists(qc.ints(-20, 20))
+    p : odd(1 + s % 5, 2 + s % 7)
+    a : qc.check(g, p, seed:s)
+    b : qc.check(g, p, seed:s)
+    if a["ok"]:
+        continue
+    x : a["args"][0]
+    if p(x) or not qc.same(a["args"], b["args"]) or qc.recheck(g, p, a["choices"])["ok"] or a["flaky"]:
+        bad.append(s)
+T("arbitrary properties: the result fails, and again from its choices and its seed", len(bad) = 0)
+
+# the least there is, found by trying everything, against what the shrinker finds
+worse : 0
+runs : 0
+for s in range(1, 41):
+    g : qc.lists(qc.ints(0, 6), 0, 4)
+    p : odd(1 + s % 5, 3 + s % 5)
+    a : qc.check(g, p, seed:s)
+    if a["ok"]:
+        continue
+    runs : runs + 1
+    c : a["choices"]
+    b : qc.check(g, p, n:4000, seed:s, shrinks:0)      # 2801 inputs, simplest first by its listing
+    best : c
+    for i in range(7):
+        for j in range(7):
+            x : [i, j]
+            if not p(x) and len(a["args"][0]) >= 2:
+                y : [1, i, 1, j, 0]
+                r5 : tiled(5)
+                if qc._less(y, r5, best, r5):
+                    best : y
+    if qc.show(best) != qc.show(c):
+        worse : worse + 1
+        print("  ", s, c, best)
+T("the shrinker finds the least there is, for all but a few of 40 arbitrary properties", [worse <= 4, runs > 30])
+print("  the least there is: " + str(runs - worse) + " of " + str(runs))
+h.done()

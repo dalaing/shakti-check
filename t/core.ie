@@ -117,6 +117,15 @@ T("check: verdicts that do not", [not qc.check(1, lambda x: [True, False])["ok"]
 T("check: no property: generating must not fail", [qc.check(qc.ints(), None)["ok"], qc.check(lambda: boom(1), None)["why"] = "error"])
 T("check: a property that is not a function is refused", h.says(lambda: qc.check(1, 5), "qc: the property must be a function"))
 T("check: a property with too few parameters is refused", h.says(lambda: qc.check([1, 2], lambda x: True), "qc: the property takes fewer"))
+ran : {"k": 0}
+def counts(a, b:2, *r):
+    ran["k"] : ran["k"] + 1
+    return type(a) = "int"
+qc.check(qc.ints(0, 3), counts)
+T("check: a property runs on the examples and no other time", ran["k"] = 4)
+def less(a, b:7):
+    return b < a
+T("check: a parameter with a default takes a generator too", qc.check([qc.ints(5, 9), qc.ints(0, 3)], less)["ok"])
 T("check: one with too many fails, and says why", qc.check([1, 2], lambda x, y, z: True)["err"] = "missing argument 'z'")
 T("check: an unknown setting is refused", h.says(lambda: qc.check(1, None, sede:3), "qc: there is no setting \"sede\""))
 T("check: inside a check is refused", qc.check(1, lambda x: qc.check(1, None))["err"] = "qc: a check inside a check")

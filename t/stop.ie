@@ -1,0 +1,116 @@
+# When a run stops, and how small spaces are listed.
+import h
+qc : h.qc
+T : h.t
+h.start("stop")
+
+def seen_by(gen, **kw):
+    """Every input a passing run tries, in order, and the result."""
+    xs : []
+    def go(x):
+        xs.append(qc.show(x))
+        return True
+    kw["v"] : 0
+    r : qc._check(gen, go, kw)
+    return {"xs": xs, "r": r}
+
+s : seen_by(qc.ints(-2, 3))
+T("a small space is listed, nearest the origin first", [s["xs"] = ["0", "1", "-1", "2", "-2", "3"], s["r"]["stop"] = "exhausted", s["r"]["n"] = 6])
+s : seen_by({"a": qc.bools(), "b": qc.ints(0, 2)})
+T("a record of them", [s["r"]["n"] = 6, len(group(s["xs"])) = 6, s["xs"][0] = "{\"a\": False, \"b\": 0}", s["xs"][1] = "{\"a\": False, \"b\": 1}"])
+s : seen_by(qc.lists(qc.bools(), 0, 3))
+T("lists: all 15, the shorter ones first", [s["r"]["stop"] = "exhausted", s["r"]["n"] = 15, len(group(s["xs"])) = 15, s["xs"][0] = "[]"])
+s : seen_by(qc.ints(0, 9).filter(lambda x: x % 2 = 0))
+T("filtered: what is left, once each", [s["r"]["stop"] = "exhausted" or s["r"]["stop"] = "n", "3" not in s["xs"]])
+s : seen_by(5)
+T("a constant: one test", [s["r"]["n"] = 1, s["r"]["stop"] = "exhausted"])
+s : seen_by(qc.ints(0, 99))
+T("as many as n: still listed", [s["r"]["n"] = 100, s["r"]["stop"] = "exhausted"])
+s : seen_by(qc.ints(0, 100))
+T("one more: sampled", [s["r"]["n"] = 100, s["r"]["stop"] = "n", s["xs"][0] = "0"])
+s : seen_by(qc.ints(0, 100), n:101)
+T("unless n is raised", s["r"]["stop"] = "exhausted")
+s : seen_by(qc.sized(lambda z: qc.ints(0, z // 10)))
+T("a generator that reads the size has more inputs than the full size shows, so none is claimed", s["r"]["stop"] = "n")
+n : {"k": 0}
+def turns():
+    n["k"] : n["k"] + 1
+    return qc.draw(qc.ints(0, 2 + n["k"] % 2)) + int(qc.draw(qc.bools()))
+T("ranges that move by themselves: no claim either", seen_by(turns)["r"]["stop"] = "n")
+w : qc.check(qc.ints(-50, 49), lambda x: x > -49 or x < -49)
+T("listing finds the one input that fails", [w["args"] = [-49], w["n"] = 98])
+T("what is never drawn is not listed", [seen_by(qc.bools(1.0))["xs"] = ["True"], seen_by(qc.optional(3, 0.0))["xs"] = ["None"]])
+T("at weights of 0 there is nothing to list", seen_by(qc.frequency([[1, 1], [0, 2]]))["xs"] = ["1"])
+
+# coverage goes on until it is settled
+def cv(lab, pct, f):
+    def go(x):
+        qc.cover(lab, pct, f(x))
+        return True
+    return go
+big : qc.ints(0, 999)
+r : qc.check(big, cv("low", 20, lambda x: x < 500), n:100)
+T("cover: plainly met", [r["ok"], r["stop"] = "n", r["cover"][0]["label"] = "low", r["cover"][0]["need"] = 20.0])
+r : qc.check(big, cv("never", 5, lambda x: False), n:100)
+T("cover: plainly not", [not r["ok"], r["why"] = "cover", r["n"] = 100, r["cover"][0]["n"] = 0])
+half : qc.elements(range(1000))
+r : qc.check(half, cv("half", 50, lambda x: x < 530), n:100, seed:1)
+T("cover: too close to tell from 100, so it goes on", [r["n"] > 100, r["n"] <= 1000, r["stop"] = "cover" or r["stop"] = "nmax"])
+r : qc.check(half, cv("half", 50, lambda x: x < 530), n:100, nmax:150)
+T("cover: nmax ends it, undecided, and that passes", [r["n"] <= 150, r["ok"]])
+r : qc.check(half, cv("half", 50, lambda x: x < 530), n:100, nmax:100)
+T("cover: nmax n: never past n", r["n"] = 100)
+wrong : 0
+for s in range(1, 41):
+    r : qc.check(half, cv("c", 10, lambda x: x < 150), n:100, seed:s)
+    if not r["ok"]:
+        wrong : wrong + 1
+T("cover: 15% where 10% is asked is hardly ever refused", wrong <= 1)
+wrong : 0
+for s in range(1, 21):
+    r : qc.check(half, cv("c", 10, lambda x: x < 30), n:100, seed:s)
+    if r["ok"]:
+        wrong : wrong + 1
+T("cover: and 3% hardly ever let by", wrong <= 1)
+
+def lab(x):
+    qc.classify("even", x % 2 = 0)
+    qc.collect(x // 500)
+    qc.label("all")
+r : qc.check(half, lab)
+d : {}
+for c in r["cover"]:
+    d[c["label"]] : c["n"]
+T("label, classify, collect: counted", [d["all"] = 100, d["0"] + d["1"] = 100, d["even"] > 30, d["even"] < 70])
+def lab2(x):
+    qc.label("n")
+    qc.label("n")
+    qc.assume(x > 200)
+T("a label counts once an example, and not when it is discarded", qc.check(half, lab2)["cover"][0]["n"] = 100)
+T("a label that is no str is refused", qc.check(1, lambda x: qc.label(3))["err"].startswith("qc: a label"))
+
+# discards
+r : qc.check(half, lambda x: qc.assume(x < 700), n:50)
+T("assume: discards are counted, the tests still made", [r["ok"], r["n"] = 50, r["disc"]["discard"] > 5])
+r : qc.check(qc.ints(0, 1000000), lambda x: qc.assume(False), n:20)
+T("assume: never: gives up at disc * n", [r["why"] = "gaveup", r["disc"]["discard"] = 201])
+r : qc.check(qc.ints(0, 1000000), lambda x: qc.assume(False), n:20, disc:2)
+T("disc sets how many", r["disc"]["discard"] = 41)
+r : qc.check(qc.ints(0, 3), lambda x: qc.assume(False))
+T("all of a small space discarded: that is giving up too", [r["why"] = "gaveup", r["disc"]["discard"] = 4])
+
+# time
+def slow(x):
+    t : clock()
+    while clock() - t < 0.02:
+        pass
+r : qc.check(qc.ints(), slow, n:10000, secs:0.3)
+T("secs: a run ends when its time is up", [r["ok"], r["stop"] = "secs", r["n"] >= 5, r["n"] <= 16])
+
+# sizes ramp up
+ls : []
+def grow(xs):
+    ls.append(len(xs))
+qc.check(qc.lists(qc.ints()), grow, n:200)
+T("examples grow over a run", [max(ls[1:30]) <= 8, max(ls[150:]) > 20])
+h.done()

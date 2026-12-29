@@ -1,0 +1,66 @@
+# Masks for known findings.
+import h
+qc : h.qc
+T : h.t
+h.start("known")
+
+# a division that is wrong for negative operands (truncates), and one that is wrong at 7
+def div(a, b):
+    if a = 7:
+        return 99
+    r : abs(a) // abs(b)
+    return r if (a < 0) = (b < 0) else 0 - r
+def model(a, b):
+    return a // b
+def agree(a, b):
+    qc.assume(b != 0)
+    got : qc.outcome(lambda: div(a, b))
+    want : qc.outcome(lambda: model(a, b))
+    if qc.same(got, want):
+        return True
+    if type(qc.excuse("div", [a, b], got)) = "str":
+        return True
+    return qc.eq(got, want)
+two : [qc.ints(-9, 9), qc.ints(-9, 9)]
+r : qc.check(two, agree)
+T("without masks: the simplest of the two bugs", [not r["ok"], r["diff"][0]["path"] = "[\"value\"]"])
+qc.known("D1", "div", lambda c: (c[0] < 0) != (c[1] < 0), lambda c, got: got["ok"] and got["value"] = model(c[0], c[1]) + 1)
+r : qc.check(two, agree, n:400)
+T("a mask lets the run go on to the next bug", [not r["ok"], r["args"][0] = 7])
+qc.known("D2", ["div", "mod"], lambda c: c[0] = 7)
+r : qc.check(two, agree, n:400)
+T("with both, it passes", r["ok"])
+T("the hits are counted", [r["known"]["D1"] > 10, r["known"]["D2"] > 5, qc.mask_hits()["D1"] >= r["known"]["D1"]])
+l : {}
+for c in r["cover"]:
+    l[c["label"]] : c["n"]
+T("and shown with the labels", [l["known D1"] = r["known"]["D1"], "known D2" in l])
+T("a mask is for its own family", qc.check(1, lambda x: type(qc.excuse("sub", [7, 1], 0)) = "NoneType")["ok"])
+T("tolerate: another wrong answer for the same input is not excused", qc.check(1, lambda x: type(qc.excuse("div", [-3, 2], {"ok": True, "value": 50})) = "NoneType")["ok"])
+qc.unmask("D2")
+r : qc.check(two, agree, n:400)
+T("unmask: the bug shows again", [not r["ok"], r["args"][0] = 7])
+qc.remask()
+T("remask", qc.check(two, agree, n:400)["ok"])
+qc.unmask("all")
+T("unmask all", not qc.check(two, agree, n:400)["ok"])
+qc.remask()
+o : h.child("""import qc
+qc.known("A", "f", lambda c: True)
+qc.known("B", "f", lambda c: c = 1)
+qc.check(1, lambda x: type(qc.excuse("f", x, 0)) = "str")
+print(qc.mask_hits())
+""")
+T("the first that matches", o["out"].endswith("{\"A\": 1, \"B\": 0}\n"))
+sh_ : h.child("""import qc
+qc._K["off"]["A"] : True
+qc.known("A", "f", lambda c: True)
+qc.check(1, lambda x: type(qc.excuse("f", x, 0)) = "NoneType", v:0)["ok"]
+print(qc._raised(True))
+""")
+T("a mask that is off when it is made is off", sh_["code"] = 0)
+def bad(c):
+    raise "mask " + str(c)
+qc.known("M", "bad", bad)
+T("an error in a mask is not hidden", qc.check(1, lambda x: qc.excuse("bad", 5, 0))["err"] = "mask 5")
+h.done()

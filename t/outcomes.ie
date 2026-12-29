@@ -1,0 +1,73 @@
+# What a property may say, and what its failure leaves in the result: eq, close, diff, notes, errors.
+import h
+qc : h.qc
+T : h.t
+h.start("outcomes")
+nan : 1e308 * 10 - 1e308 * 10
+inf : 1e308 * 10
+
+def why(a, b, how:"same"):
+    r : []
+    for d in qc.diff(a, b, how):
+        r.append([d["path"], d["why"]])
+    return r
+
+# same
+T("same: equal things are", [qc.same(1, 1), qc.same("a", "a"), qc.same([1, "a", None], [1, "a", None]), qc.same({"a": [1, 2]}, {"a": [1, 2]}), qc.same(None, None), qc.same([[1, 2], [3]], [[1, 2], [3]])])
+T("same: nan is nan", [qc.same(nan, nan), qc.same([1.0, nan], [1.0, nan]), qc.same({"a": nan}, {"a": nan}), qc.same([nan, "a"], [nan, "a"])])
+T("same: types count", [not qc.same(1, 1.0), not qc.same(True, 1), not qc.same([1, 2], [1.0, 2.0]), not qc.same([], range(0)), not qc.same("a", 0x61)])
+T("same: and the sign of zero", [not qc.same(0.0, -0.0), qc.same(-0.0, -0.0)])
+T("same: every digit of a float in a list", [not qc.same([0.1 + 0.2], [0.3]), not qc.same([[0.1 + 0.2, 1.0]], [[0.3, 1.0]])])
+T("same: an error value by its message", [qc.same(1 // 0, 1 // 0), not qc.same(1 // 0, 1 % 0), not qc.same(1 // 0, 1)])
+T("same: the order of a dict's keys", [not qc.same({"a": 1, "b": 2}, {"b": 2, "a": 1}), qc.same({"a": 1, "b": 2}, {"b": 2, "a": 1}, "loose")])
+T("same: tables", [qc.same(table(a:[1, 2]), table(a:[1, 2])), not qc.same(table(a:[1, 2]), table(b:[1, 2])), not qc.same(table(a:[1, 2]), table(a:[1, 3])), not qc.same(table(a:[1]), table(a:[1, 2]))])
+T("loose: numbers and lists by value", [qc.same(1, 1.0, "loose"), qc.same(True, 1, "loose"), qc.same([1, 2], [1.0, 2.0], "loose"), qc.same([], range(0), "loose"), qc.same(0.0, -0.0, "loose"), not qc.same(1, 1.5, "loose"), not qc.same(1, "1", "loose"), qc.same(nan, nan, "loose"), not qc.same(nan, 1.0, "loose")])
+T("loose: ints a float cannot tell apart are apart", not qc.same(9007199254740993, 9007199254740992, "loose"))
+T("near: relative and absolute", [qc.same(1.0, 1.0 + 1e-12, [1e-9, 0.0]), not qc.same(1.0, 1.001, [1e-9, 0.0]), qc.same(0.0, 1e-12, [1e-9, 1e-9]), not qc.same(0.0, 1e-12, [1e-9, 0.0]), not qc.same(inf, 1e308, [1.0, 0.0]), qc.same(inf, inf, [1e-9, 0.0])])
+
+# diff
+T("diff: nothing when same", qc.diff([1, 2], [1, 2]) = [])
+T("diff: where", [qc.same(why([1, 2, 3], [1, 5, 3]), [["[1]", "value"]]), qc.same(why({"a": {"b": 1}}, {"a": {"b": 2}}), [["[\"a\"][\"b\"]", "value"]]), qc.same(why(1, 2), [["value", "value"]])])
+T("diff: counts, then what both have", qc.same(why([1, 2], [1, 3, 4]), [["value", "count"], ["[1]", "value"]]))
+T("diff: keys on one side", qc.same(why({"a": 1}, {"b": 1}), [["[\"a\"]", "missing"], ["[\"b\"]", "missing"]]))
+T("diff: types", qc.same(why([1, "a"], [1, 2.5]), [["value", "type"]]))
+T("diff: a table's cell", qc.same(why(table(a:[1, 2], b:["x", "y"]), table(a:[1, 3], b:["x", "y"])), [[".a[1]", "value"]]))
+T("diff: at most 50", len(qc.diff(range(100), range(100) + 1)) = 50)
+T("show: a float's every digit, in a list too", [qc.show([0.1 + 0.2]) = "[" + repr(0.1 + 0.2) + "]", eval(qc.show({"a": [0.1]}))["a"][0] = 0.1])
+
+# in a property
+r : qc.check(qc.lists(qc.ints(0, 9)), lambda xs: qc.eq(xs, sorted(xs)))
+T("eq: fails with the difference", [r["why"] = "falsified", r["err"] = "qc.eq", r["args"][0] = [1, 0], r["diff"][0]["path"] = "[0]", r["diff"][0]["a"] = "1", r["diff"][0]["b"] = "0"])
+T("eq: passes with True", qc.eq([1, 2], [1, 2]))
+T("close", [qc.close(0.1 + 0.2, 0.3), qc.close([1.0, 2.0], [1, 2]), h.err(lambda: qc.close(1.0, 1.1)) = "qc.eq", qc.close(0.0, 1e-10, abs_:1e-9)])
+def noted(xs):
+    qc.note("the sum")
+    qc.note(sum(xs))
+    return sum(xs) < 10
+r : qc.check(qc.lists(qc.ints(0, 9)), noted)
+T("note: those of the example reported, no others", qc.same(r["notes"], ["the sum", sum(r["args"][0])]))
+def alias(xs):
+    qc.note(xs)
+    xs.append(99)
+    return len(xs) < 3
+T("note: as it was then", qc.check(qc.lists(qc.ints(0, 9)), alias)["notes"][0] = [0, 0])
+
+def lost(x):
+    y : x // 0
+    return True
+T("an error value kept and never looked at is no failure", qc.check(1, lost)["ok"])
+T("one that is the answer is", qc.check(1, lambda x: x // 0)["err"] = "division by zero")
+def caught(x):
+    try:
+        raise "mine"
+    except as e:
+        return str(e) = "Error: mine"
+T("an error the property catches is its own affair", qc.check(1, caught)["ok"])
+T("discard, from anywhere", qc.check(1, lambda x: qc.discard())["disc"]["discard"] = 1)
+T("outcome: an answer, an error value, a raise", [qc.same(qc.outcome(lambda x: x + 1, 2), {"ok": True, "value": 3}), qc.same(qc.outcome(lambda: 1 // 0), {"ok": False, "error": "division by zero"}), qc.outcome(lambda: noted("a"))["ok"] = False])
+def agree(a, b):
+    return qc.eq(qc.outcome(lambda: a // b), qc.outcome(lambda: (a - a % b) // b))
+r : qc.check([qc.ints(0, 9), qc.ints(0, 3)], agree)
+T("outcome: errors compared as answers are", [r["args"] = [0, 0], r["diff"][0]["a"] = "\"division by zero\"", r["diff"][0]["b"] = "\"modulo by zero\""])
+T("each result says all there is to say", sorted(r.keys()) = sorted(["ok", "why", "stop", "n", "shrinks", "attempts", "seed", "x", "args", "err", "notes", "trace", "diff", "cover", "choices", "size", "hist", "disc", "known", "stale", "flaky", "secs"]))
+h.done()

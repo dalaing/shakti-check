@@ -1,0 +1,90 @@
+# The report, word for word, and the lines that rerun a failure.
+import h
+qc : h.qc
+T : h.t
+h.start("report")
+
+def rep(r):
+    return "\n".join(qc.report(r))
+def is_(name, r, want):
+    got : rep(r)
+    if got != want:
+        print("  got:")
+        print(got)
+        print("  want:")
+        print(want)
+    T(name, got = want)
+
+is_("a pass", qc.check(qc.ints(), lambda x: True), "ok 100 tests (seed 7)")
+is_("one test", qc.check(1, lambda x: True), "ok 1 test, every input tried (seed 7)")
+r : qc.check(qc.ints(0, 1000), lambda x: x < 51)
+is_("a failure", r, "FAIL falsified after " + str(r["n"]) + (" test, " if r["n"] = 1 else " tests, ") + str(r["shrinks"]) + " shrinks (" + str(r["attempts"]) + """ attempts, seed 7)
+x: 51
+rerun: qc.again()  or  qc.recheck(gen, prop, [51])""")
+is_("a rerun", qc.again(), """FAIL falsified
+x: 51
+rerun: qc.again()  or  qc.recheck(gen, prop, [51])""")
+qc.cfg["rerun"] : False
+two : [qc.lists(qc.ints(0, 9)), qc.strs()]
+def f(xs, s):
+    qc.note("seen")
+    qc.note({"n": len(xs)})
+    raise "went wrong"
+def body(r):
+    return "\n".join(qc.report(r)[1:])
+T("inputs by name, the error, the notes", body(qc.check(two, f)) = """xs: []
+s: ""
+went wrong
+note: "seen"
+note: {"n": 0}""")
+T("a difference", body(qc.check(qc.lists(qc.ints(0, 9)), lambda v: qc.eq(v, sorted(v)))) = """v: [1, 0]
+qc.eq
+  where  why    a  b
+  [0]    value  1  0
+  [1]    value  0  1""")
+T("a table, laid out", body(qc.check(qc.tables({"id": qc.ints(0, 9), "s": qc.strs()}), lambda t: len(t) < 2)) = """t: a table, 2 rows
+  id  s
+  0   ""
+  0   \"\"""")
+T("a long one, cut", body(qc.check(qc.tables({"id": qc.ints(0, 9)}, 6, 6), lambda t: False, rows:2)).startswith("t: a table, 6 rows\n  id\n  0")) 
+m : qc.machine({"add": {"gen": lambda m: qc.ints(0, 9), "run": lambda a: a, "next": lambda m, a, r: m + a}}, start:0, inv:lambda m: m < 5)
+T("a trace", body(qc.check(m, None)) = """qc.inv
+  step  cmd  arg  res  model
+  0     add  5    5    5      <-""")
+r : qc.check(qc.ints(0, 1000000), lambda x: qc.assume(False))
+is_("giving up", r, "FAIL gave up after 0 tests; discarded: discard 1001 (seed 7)")
+def cv(x):
+    qc.cover("low", 90, x < 500)
+    qc.label("any")
+r : qc.check(qc.elements(range(1000)), cv)
+n : r["cover"][0]["n"]
+is_("coverage", r, "FAIL coverage not met after 100 tests (seed 7)\n  label  n    %       needs\n  low    " + str(n) + "   " + str(n) + ".00   90.00  <- too few\n  any    100  100.00")
+def boom():
+    raise "no"
+T("an error in a generator", qc.report(qc.check(boom, None))[0].startswith("FAIL error in a generator after 0 tests"))
+k : {"n": 0}
+def fickle(x):
+    k["n"] : k["n"] + 1
+    return k["n"] != 5
+T("a failure that did not come again", "flaky: the same choices" in rep(qc.check(qc.ints(), fickle)))
+qc.cfg["rerun"] : True
+T("stale choices", "stale: the generator" in rep(qc.recheck(qc.ints(0, 5), lambda x: False, [9])))
+sg : qc.ints(lambda s: [s // 2, s])
+r : qc.check(sg, lambda x: x < 5 or x > 9)
+T("the size, when the failure needs it", qc.report(r)[-1].endswith(", size:" + str(r["size"]) + ")"))
+
+# what check prints is the report, and v:0 prints nothing
+o : h.child("import qc\nr : qc.check(qc.ints(0, 9), lambda x: x < 5, seed:3)\nqc.check(1, None, v:0)\nprint(\"end\")\n")
+T("check prints it", [o["code"] = 0, o["out"].startswith("FAIL falsified after "), o["out"].endswith("[5])\nend\n")])
+
+# the rerun line works in a process of its own
+r : qc.check(qc.lists(qc.ints(0, 99)), lambda x: sum(x) < 50, v:0)
+line : qc.report(r)[-1]
+call : line[line.find("qc.recheck"):]
+o : h.child("import qc\ngen : qc.lists(qc.ints(0, 99))\nprop : lambda x: sum(x) < 50\n" + call + "\n")
+T("the rerun line, pasted into a script, fails the same way", [o["out"].startswith("FAIL falsified\nx: [50]"), r["args"][0] = [50]])
+r : qc.check(qc.bulk(0, 9), lambda x: 7 not in x, v:0)
+line : qc.report(r)[-1]
+o : h.child("import qc\ngen : qc.bulk(0, 9)\nprop : lambda x: 7 not in x\n" + line[line.find("qc.recheck"):] + "\n")
+T("with a block among the choices too", o["out"].startswith("FAIL falsified\nx: [7]"))
+h.done()

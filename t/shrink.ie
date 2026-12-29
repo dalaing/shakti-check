@@ -1,0 +1,154 @@
+# Shrinking: properties that fail, and the counterexample each must be cut down to, from every seed.
+import h
+qc : h.qc
+T : h.t
+h.start("shrink")
+
+def to(name, gen, prop, want, seeds:10, n:300):
+    """From each seed that finds a failure (most must) the counterexample is want, the arguments as show has them."""
+    bad : []
+    found : 0
+    worst : 0
+    for s in range(1, seeds + 1):
+        r : qc.check(gen, prop, seed:s, n:n)
+        if r["why"] = "falsified":
+            found : found + 1
+            worst : max(worst, r["attempts"])
+            p : []
+            for x in r["args"]:
+                p.append(qc.show(x))
+            got : "; ".join(p)
+            if got != want:
+                bad.append(str(s) + ": " + got[:200])
+    if len(bad) > 0 or 2 * found < seeds:
+        print("  " + name + ": found " + str(found) + ", want " + want + ", got", bad)
+    T(name, [len(bad) = 0, 2 * found >= seeds, worst < 2000])
+
+L : qc.lists(qc.ints(0, 99))
+def tot(xss):
+    n : 0
+    for x in xss:
+        n : n + len(x)
+    return n
+def nodes(t):
+    if type(t) = "int":
+        return 0
+    n : 1
+    for x in t:
+        n : n + nodes(x)
+    return n
+def big(t):
+    """Does any leaf pass 50?"""
+    if type(t) = "int":
+        return t > 50
+    for x in t:
+        ok : big(x)
+        if ok:
+            return True
+    return False
+
+def after(xs, a, b):
+    """Is there an a in xs, and a b somewhere after it?"""
+    seen : False
+    for x in xs:
+        if seen and x = b:
+            return True
+        seen : seen or x = a
+    return False
+
+# one number
+to("the least that fails", qc.ints(0, 1000), lambda x: x <= 50, "51")
+to("in the whole range", qc.ints(), lambda x: x < 1000000, "1000000")
+to("on the other side of the origin", qc.ints(-99, 99), lambda x: x >= -7, "-8")
+to("either side: the near one", qc.ints(), lambda x: abs(x) < 10, "10")
+to("around another origin", qc.ints(0, 100, 60), lambda x: abs(x - 60) < 5, "65")
+to("a range that does not hold 0", qc.ints(-90, -10), lambda x: x > -20, "-20")
+to("the greatest int", qc.ints(), lambda x: x < 9223372036854775807, "9223372036854775807", 10, 2000)
+to("the least int", qc.ints(), lambda x: x > -9223372036854775807 - 1, "-9223372036854775808", 10, 2000)
+to("a float to a whole one", qc.floats(0, 100), lambda x: x < 3.3, "4.0")
+to("a float that must have a fraction", qc.floats(0, 100), lambda x: x = floor(x), "0.5")
+
+# lists
+to("the two items out of order", L, lambda x: x = sorted(x), "[1, 0]")
+to("not its own reverse", L, lambda x: x = reverse(x), "[0, 1]")
+to("length alone", L, lambda x: len(x) < 5, "[0, 0, 0, 0, 0]")
+to("one item alone", L, lambda x: len(x) = 0 or max(x) < 42, "[42]")
+to("a sum over", L, lambda x: sum(x) <= 100, "[2, 99]")
+to("a pair of equal items", qc.lists(qc.ints(0, 20)), lambda x: len(group(x)) = len(x), "[0, 0]")
+to("distinct items", L, lambda x: len(group(x)) < 6, "[0, 1, 2, 3, 4, 5]")
+to("lists in lists", qc.lists(qc.lists(qc.ints(0, 9))), lambda x: tot(x) < 6, "[[0, 0, 0, 0, 0, 0]]")
+to("an item that must follow another", qc.lists(qc.ints(0, 9)), lambda x: not after(x, 7, 3), "[7, 3]")
+to("a block of ints, kept as one choice", qc.bulk(0, 1000000), lambda x: len(x) = 0 or max(x) < 5000, "[5000]")
+to("a str", qc.strs(), lambda x: "b" not in x, "\"b\"")
+to("a dict", qc.dicts(qc.strs("ab"), qc.ints()), lambda d: len(d.keys()) < 3, "{\"\": 0, \"a\": 0, \"b\": 0}")
+
+# two at once
+to("two that must differ", [qc.ints(0, 9), qc.ints(0, 9)], lambda a, b: a >= b, "0; 1")
+to("two that must agree", [qc.ints(0, 30), qc.ints(0, 30)], lambda a, b: not (a = b and a > 10), "11; 11", 10, 1500)
+to("a difference", [qc.ints(0, 1000), qc.ints(0, 1000)], lambda a, b: a - b < 100, "100; 0")
+to("a sum", [qc.ints(0, 1000), qc.ints(0, 1000)], lambda a, b: a + b < 1500, "500; 1000")
+to("a product", [qc.ints(0, 99), qc.ints(0, 99)], lambda a, b: a * b < 51, "1; 51")
+to("a gap in whole numbers", [qc.ints(), qc.ints()], lambda a, b: a = b, "0; 1")
+
+# through what a user maps, filters and builds
+to("map", qc.ints(0, 100).map(lambda x: x * 3), lambda x: x < 50, "51")
+to("filter", qc.lists(qc.ints(-9, 9).filter(lambda x: x > 0)), lambda x: x = sorted(x), "[2, 1]")
+to("bind: the length is a choice of its own", qc.ints(0, 50).bind(lambda n: qc.lists(qc.ints(0, 9), n, n)), lambda x: 5 not in x, "[5]")
+to("a tree by its depth", qc.trees(qc.ints(0, 9), lambda k: k), lambda t: nodes(t) < 2, "[0, [0, 0]]")
+to("a tree with one leaf that matters", qc.trees(qc.ints(0, 99), lambda k: k), lambda t: not big(t), "51")
+to("recursive", qc.recursive(qc.ints(0, 99), lambda g: qc.lists(g, 0, 4)), lambda t: not big(t), "51")
+
+# tables and matrices
+tb : qc.tables({"a": qc.ints(), "b": qc.strs()})
+to("a table", tb, lambda t: len(t) < 3 or max(t.a) < 1000, "table({\"a\": [0, 0, 1000], \"b\": [\"\", \"\", \"\"]})")
+to("a table of one row", tb, lambda t: "x" not in t.b, "table({\"a\": [0], \"b\": [\"x\"]})", 10, 600)
+to("a matrix loses rows and columns", qc.matrices("int", [1, 6], [1, 6]), lambda x: max(max@ x) < 10, "[[10]]")
+to("and keeps those it needs", qc.matrices("int", [1, 6], [1, 6]), lambda x: shape(x)[1] < 3 or x[0][2] < 10, "[[0, 0, 10]]")
+
+# the failure stays what it was
+def two(xs):
+    if len(xs) > 0 and max(xs) > 90:
+        raise "too big"
+    if len(xs) > 3:
+        raise "too long"
+def kinds(same):
+    d : {}
+    for s in range(1, 25):
+        r : qc.check(L, two, seed:s, same:same)
+        if r["why"] = "falsified":
+            d[r["err"] + " " + qc.show(r["args"][0])] : True
+    return sorted(d.keys())
+T("an error shrinks to the least example of the same error", kinds(True) = ["too big [91]", "too long [0, 0, 0, 0]"])
+k : kinds(False)
+T("same:False: to the least of any", "too big [91]" in k)
+def tells(x):
+    if x > 60:
+        raise "no " + str(x) + " please"
+T("numbers in a message do not make it another error", qc.check(qc.ints(0, 1000), tells)["args"] = [61])
+
+# budgets
+r : qc.check(L, lambda x: sum(x) <= 100, shrinks:0)
+T("shrinks:0 leaves the example as it was found", [r["shrinks"] = 0, r["why"] = "falsified", sum(r["args"][0]) > 100])
+r : qc.check(L, lambda x: sum(x) <= 100, shrinks:20)
+T("shrinks:20 stops there", [r["attempts"] <= 20, sum(r["args"][0]) > 100])
+r : qc.check(L, lambda x: sum(x) <= 100)
+T("hist: each step that got somewhere", [len(r["hist"]) = r["shrinks"], r["hist"][0]["attempt"] >= 1, r["hist"][-1]["choices"] = len(r["choices"])])
+
+# what a shrink ends with fails, from the choices it reports, and nothing one step away does
+def local(gen, prop):
+    r : qc.check(gen, prop)
+    c : r["choices"]
+    ok : qc.recheck(gen, prop, c)["why"] = "falsified"
+    for i in range(len(c)):
+        d : c[:i]
+        for v in c[i + 1:]:
+            d.append(v)
+        x : qc.outcome(lambda: qc.strict(d, gen))
+        if x["ok"]:
+            v : prop(x["value"])
+            if not v and len(qc.choices()) < len(c):
+                print("  ", c, d)
+                ok : False
+    return ok
+T("no choice of the result can be dropped", [local(L, lambda x: sum(x) <= 100), local(qc.lists(L), lambda x: tot(x) < 4), local(qc.trees(qc.ints(0, 9), lambda k: k), lambda t: nodes(t) < 3)])
+h.done()
