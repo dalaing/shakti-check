@@ -1,0 +1,165 @@
+# What every generator promises: a value in its range at every size, for the simplest choices, and for any
+# choices at all; the same value again from the choices recorded; and a source text that evaluates to it.
+import h
+qc : h.qc
+T : h.t
+h.start("gens")
+
+def isin(lo, hi):
+    return lambda x: type(x) = "int" and x >= lo and x <= hi
+def of(t):
+    return lambda x: type(x) = t
+def all_(f):
+    def go(xs):
+        for x in xs:
+            ok : f(x)
+            if not ok:
+                return False
+        return True
+    return go
+def rect(m):
+    s : shape(m)
+    return type(m) = "matrix[int]" and s[0] >= 1 and s[0] <= 4 and s[1] >= 2 and s[1] <= 3
+def rows(lo, hi):
+    return lambda t: type(t) = "table" and len(t) >= lo and len(t) <= hi
+def sorted_(xs):
+    return qc.same(xs, sorted(xs))
+def distinct(xs):
+    d : {}
+    for x in xs:
+        d[qc.show(x)] : True
+    return len(d.keys()) = len(xs)
+def depth(t):
+    if type(t) = "int":
+        return 0
+    n : 0
+    for x in t:
+        n : max(n, depth(x))
+    return n + 1
+def pairok(p):
+    return p[1] >= 0 and p[1] <= p[0]
+def leaf(t):
+    return type(t) = "int" or type(t).startswith("list") or type(t).startswith("matrix")
+def dep(d):
+    return d["hi"] >= d["lo"]
+def keyed(t):
+    return type(t) = "table" and distinct(t["id"]) and sorted_(t["at"])
+def finite(x):
+    return type(x) = "float" and x >= -2.5 and x <= 1e6
+def anyof(x):
+    return True
+
+def lohi():
+    lo : qc.draw(qc.ints(0, 50))
+    return {"lo": lo, "hi": qc.draw(qc.ints(lo, 60))}
+
+G : [
+    ["ints", qc.ints(), of("int")],
+    ["ints in a range", qc.ints(-3, 12), isin(-3, 12)],
+    ["ints with an origin", qc.ints(0, 100, 60), isin(0, 100)],
+    ["ints that widen", qc.ints(qc.widening(1, 9)), isin(1, 9)],
+    ["bools", qc.bools(), of("bool")],
+    ["chars", qc.chars("abc"), lambda x: type(x) = "char" and int(x) in [97, 98, 99]],
+    ["floats", qc.floats(), of("float")],
+    ["floats in a range", qc.floats(-2.5, 1e6), finite],
+    ["floats in a narrow range", qc.floats(0.1, 0.1000000001), lambda x: x >= 0.1 and x <= 0.1000000001],
+    ["floats, large", qc.floats(1e200, 1e300), lambda x: x >= 1e200 and x <= 1e300],
+    ["specials", qc.floats(special:True), of("float")],
+    ["strs", qc.strs(), of("str")],
+    ["strs of a length", qc.strs("ab", 2, 4), lambda s: len(s) >= 2 and len(s) <= 4 and len(s.replace("a", "").replace("b", "")) = 0],
+    ["strs of any bytes", qc.strs(qc.BYTES), of("str")],
+    ["dates", qc.dates("2020-02-01", "2020-03-31"), lambda d: str(d) >= "2020-02-01" and str(d) <= "2020-03-31"],
+    ["times", qc.times(), of("time")],
+    ["datetimes", qc.datetimes("2020-02-01", "2020-03-31"), lambda d: str(d) >= "2020.02.01" and str(d) < "2020.04.01"],
+    ["elements", qc.elements([3, 5, 7]), lambda x: x in [3, 5, 7]],
+    ["optional", qc.optional(qc.ints(0, 3)), lambda x: type(x) = "NoneType" or x <= 3],
+    ["lists", qc.lists(qc.ints(0, 5), 1, 4), lambda x: len(x) >= 1 and len(x) <= 4 and min(x) >= 0 and max(x) <= 5],
+    ["lists, unique", qc.lists(qc.ints(0, 5), 1, 6, unique:True), lambda x: len(x) >= 1 and distinct(x)],
+    ["lists, unique floats", qc.lists(qc.floats(0.0, 1.0), 0, 6, unique:True), distinct],
+    ["vectors", qc.vectors("float", 2, 5), lambda x: type(x) = "list[float]" and len(x) >= 2 and len(x) <= 5],
+    ["vectors, empty", qc.vectors("bool", 0, 1), of("list[bool]")],
+    ["matrices", qc.matrices("int", [1, 4], [2, 3]), rect],
+    ["bulk", qc.bulk(5, 9, 0, 40), lambda x: type(x) = "list[int]" and len(x) <= 40 and (len(x) = 0 or min(x) >= 5 and max(x) <= 9)],
+    ["dicts", qc.dicts(qc.strs(), qc.ints(0, 9), 1, 3), lambda d: len(d.keys()) >= 1 and len(d.keys()) <= 3],
+    ["tables", qc.tables({"a": qc.ints(), "b": qc.strs()}, 2, 5), rows(2, 5)],
+    ["tables, keyed and in order", qc.tables({"id": qc.distinct(qc.ints(0, 99)), "at": qc.ascending(0, 9)}), keyed],
+    ["dependent", qc.composite(lohi), dep],
+    ["bind", qc.ints(0, 9).bind(lambda n: [qc.just(n), qc.ints(0, n)]), pairok],
+    ["trees", qc.trees(qc.ints(0, 9), lambda k: k), leaf],
+    ["recursive", qc.recursive(qc.ints(0, 9), lambda g: qc.lists(g, 0, 3), depth:3), lambda t: depth(t) <= 3],
+    ["atoms", qc.atoms(), anyof],
+    ["errors", qc.errors(), of("error")],
+    ["values", qc.values(), anyof],
+    ["like a value", qc.like({"a": 1, "b": ["x", 2.5]}), lambda d: type(d["a"]) = "int" and d.keys() = ["a", "b"]]
+]
+
+def draws(g, p):
+    """At every size."""
+    for z in [0, 1, 2, 10, 50]:
+        i : 0
+        while i < 12:
+            x : qc.draw(qc.resize(z, g))
+            ok : p(x)
+            if not ok:
+                print("  size", z, qc.show(x))
+                return False
+            c : qc.choices()
+            y : qc.strict(c, qc.resize(z, g))
+            if not qc.same(x, y) or qc.show(qc.choices()) != qc.show(c):
+                print("  replay", z, qc.show(x), qc.show(y), c)
+                return False
+            i : i + 1
+    return True
+
+def garbage(g, p):
+    """Any choices give a value that keeps the promise, or none."""
+    for c in qc.sample(qc.lists(qc.frequency([[3, qc.ints(-2, 6)], [1, qc.ints()]]), 0, 40), 40):
+        r : qc.outcome(lambda: qc.replay(c, g))
+        if not r["ok"]:
+            if r["error"] not in ["qc.discard", "qc.toolarge", "qc.toodeep", "division by zero", "modulo by zero"]:
+                print("  ", c, r["error"])
+                return False
+        else:
+            x : r["value"]
+            ok : p(x)
+            if not ok:
+                print("  ", c, qc.show(x))
+                return False
+    return True
+
+for r in G:
+    g : r[1]
+    p : r[2]
+    T(r[0] + ": in range at every size, and again from its choices", h.ok(lambda: draws(g, p)))
+    T(r[0] + ": from any choices", h.ok(lambda: garbage(g, p)))
+    T(r[0] + ": the simplest too", h.ok(lambda: p(qc.minimal(g))))
+    a : qc.check(g, lambda x: False, shrinks:300)
+    T(r[0] + ": what always fails shrinks to the simplest", h.ok(lambda: qc.same(a["args"][0], qc.minimal(g))))
+
+# source: what is printed evaluates to the same value
+bad : 0
+for v in qc.sample(qc.values(), 600):
+    w : qc.outcome(lambda: eval(qc.source(v)))
+    x : w["value"] if w["ok"] else qc.just(0)
+    if type(v) != "error" and not qc.same(v, x):
+        bad : bad + 1
+        print("  source", qc.source(v), qc.show(x))
+T("source: values() there and back", bad = 0)
+T("source: an error too", h.err(lambda: eval(qc.source(qc.draw(qc.errors(["modulo by zero"]))))) = "modulo by zero")
+nan : 1e308 * 10 - 1e308 * 10
+T("source: floats with every digit, nan, infinity, -0.0", [eval(qc.source(0.1 + 0.2)) = 0.1 + 0.2, qc.same(eval(qc.source([nan, 0.0 - 1e308 * 10, 0.1 + 0.2, -0.0])), [nan, 0.0 - 1e308 * 10, 0.1 + 0.2, -0.0])])
+T("source: empty things keep their types", [qc.same(eval(qc.source([])), []), qc.same(eval(qc.source({})), {}), qc.same(eval(qc.source([1.0][:0])), [1.0][:0]), qc.same(eval(qc.source("")), "")])
+T("source: the least int", eval(qc.source(-9223372036854775807 - 1)) = -9223372036854775807 - 1)
+T("source: strs with quotes, newlines, backslashes", eval(qc.source("a\"b\\n\n'")) = "a\"b\\n\n'")
+T("source: a function has none", h.says(lambda: qc.source(lambda x: x), "qc: source"))
+
+# specials are there
+xs : qc.sample(qc.floats(special:True), 400)
+T("floats: special ones come up", [len(filter(lambda x: x != x, xs)) > 0, 1e308 * 10 in xs, 0.0 in xs])
+kinds : {}
+for v in qc.sample(qc.values(), 600):
+    kinds[type(v)] : True
+want : ["int", "float", "bool", "str", "NoneType", "list", "list[int]", "list[float]", "list[bool]", "dict", "table", "matrix[int]"]
+T("values: every kind comes up", len(filter(lambda k: k not in kinds, want)) = 0)
+T("tables: a column that is no generator is refused", h.says(lambda: qc.tables(5), "qc: tables"))
+h.done()

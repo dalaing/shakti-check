@@ -49,6 +49,14 @@ def err(f):
     r : qc.outcome(f)
     return "" if r["ok"] else r["error"]
 
+def ok(f):
+    """f(), with an error taken for a no, and printed."""
+    r : qc.outcome(f)
+    if not r["ok"]:
+        print("  " + r["error"])
+        return False
+    return r["value"]
+
 def says(f, text):
     """Does f fail with a message that starts with text?"""
     return err(f).startswith(text)

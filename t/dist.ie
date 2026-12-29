@@ -1,0 +1,67 @@
+# The random numbers: the same everywhere, evenly spread, and the odds that the generators promise.
+import h
+qc : h.qc
+T : h.t
+h.start("dist")
+
+qc.seed(42)
+T("a seed gives these numbers on every machine", [qc.sample(qc.ints(0, 1000000), 6) = [16651, 7840, 193, 0, 1, 187], qc.sample(qc.ints(), 4) = [-348, -16502651682172, -154814, 1]])
+
+def chi(counts, of):
+    """Pearson's statistic for equal odds."""
+    e : of / len(counts)
+    s : 0.0
+    for n in counts:
+        s : s + (n - e) * (n - e) / e
+    return s
+
+def tally(xs, k):
+    c : range(k) * 0
+    for x in xs:
+        c[x] : c[x] + 1
+    return c
+
+# 10 cells, 9 degrees of freedom: 27.9 is passed one time in a thousand. The seeds are fixed, so a test that
+# passes goes on passing.
+for s in [1, 2, 3]:
+    qc.seed(s)
+    xs : qc.sample(qc.elements(range(10)), 4000)
+    T("elements: evenly, seed " + str(s), chi(tally(xs, 10), 4000) < 27.9)
+    pairs : range(0)
+    for i in range(0, 4000, 2):
+        pairs.append(xs[i] * 10 + xs[i + 1])
+    T("elements: and one after another too, seed " + str(s), chi(tally(pairs, 100), 2000) < 148.2)
+qc.seed(5)
+b : range(62) * 0
+for i in range(2000):
+    v : qc._rnd()
+    for k in range(62):
+        b[k] : b[k] + shr(v, k) % 2
+worst : 0
+for n in b:
+    worst : max(worst, abs(n - 1000))
+T("every bit is as often set as not", worst < 100)
+
+def rate(xs, f):
+    n : 0
+    for x in xs:
+        if f(x):
+            n : n + 1
+    return n / len(xs)
+def about(x, p):
+    return abs(x - p) < 0.04
+for p in [0.1, 0.5, 0.9]:
+    T("bools: true as often as asked, " + str(p), about(rate(qc.sample(qc.bools(p), 2000), lambda x: x), p))
+xs : qc.sample(qc.frequency([[1, "a"], [3, "b"], [0, "c"]]), 2000)
+T("frequency: by the weights", [about(rate(xs, lambda x: x = "b"), 0.75), about(rate(xs, lambda x: x = "a"), 0.25)])
+T("optional: a value 4 times in 5", about(rate(qc.sample(qc.optional(1), 2000), lambda x: type(x) = "int"), 0.8))
+ls : qc.sample(qc.lists(0, 0, 10), 2000)
+hist : tally(len@ ls, 11)
+T("lists: every length from the least to the most", min(hist) > 20)
+xs : qc.sample(qc.ints(), 2000)
+T("ints: small ones often, large ones too", [rate(xs, lambda x: x >= -10 and x <= 10) > 0.05, rate(xs, lambda x: x > 1000000000000 or x < -1000000000000) > 0.2, about(rate(xs, lambda x: x > 0), rate(xs, lambda x: x < 0))])
+xs : qc.sample(qc.ints(0, 100000), 1000)
+T("ints: the ends of a range come up", [0 in xs, 100000 in xs])
+x : qc.sample(qc.floats(0, 1), 1000)
+T("floats: whole ones and others", [rate(x, lambda v: v = floor(v)) > 0.01, rate(x, lambda v: v != floor(v)) > 0.3])
+h.done()
