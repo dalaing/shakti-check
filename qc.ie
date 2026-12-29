@@ -330,6 +330,7 @@ class Gen:
         self._l : l
         self._c : c                     # the finite set it draws from: a function giving a list
         self._k : k                     # a column constraint: ["sorted", first, step] and so on
+        self._u : None                  # what _uniq keeps of that set
         self._o : _ID                   # the copy of qc that made it (see join)
     def map(f):
         g : self
@@ -680,7 +681,10 @@ def _near(r):
     w : r[1] - r[0]
     if w > 1023:
         return None
-    return sorted(range(w + 1) + r[0], key: lambda v: 2 * abs(v - r[2]) - int(v > r[2]))
+    k : range(2 * w + 1)                # 0, 1, -1, 2, -2 and so on from the origin, and of those the ones in the range
+    d : ((k + 1) // 2) * (2 * (k % 2) - 1)
+    d : d[d >= r[0] - r[2]]
+    return d[d <= r[1] - r[2]] + r[2]
 
 def widening(lo, hi):
     """For ints: a range that grows from [lo, lo] to [lo, hi] with the size."""
@@ -931,29 +935,51 @@ def _ulist(g, lo, hi):
 
 # distinct values: from a finite set, by a place among those not used yet, so nothing is retried;
 # otherwise by drawing again. The set has every value that can be told from the others, 0 and False both, and
-# drawing one takes its equals away too. `rem` and `ks`, their keys, are plain lists, so items keep their types; `n` is
-# how many there are that differ.
+# drawing one takes its equals away too. To list a set and to find what is equal in it takes far longer than to draw from it, so
+# that is done once for a generator. Of `xs`, the values, `rem` has the places not used up, and `same`, beside it, the first
+# place that has an equal value; it is None when all differ. `n` is how many there are that differ.
+
+def _kept_of(g):
+    """What is kept of the finite set of g; None if g has none."""
+    if not is_gen(g):
+        return None
+    if _none(g["_u"]) and not _none(g["_c"]):
+        g["_u"] : _finite(g["_c"])
+    return g["_u"]
 
 def _uniq(g):
-    c : None
-    if is_gen(g) and not _none(g["_c"]):
-        h : g["_c"]
-        c : h()
-    r : None
-    ks : []
-    keys : {}
-    if not _none(c):
-        r : []
-        seen : {}
-        for x in c:
-            k : _keytext(x)
-            t : k if type(x) = "int" else k + "\n" + _text(x)
-            if t not in seen:
-                seen[t] : True
-                keys[k] : True
-                r.append(x)
-                ks.append(k)
-    return {"g": g, "rem": r, "ks": ks, "n": len(keys.keys()), "used": {}, "undo": None}
+    f : _kept_of(g)
+    u : {"g": g, "xs": None, "rem": None, "same": None, "n": 0, "used": {}, "undo": None}
+    if not _none(f):
+        for k in ["xs", "rem", "same", "n"]:
+            u[k] : f[k]
+    return u
+
+def _finite(list_):
+    """What _uniq keeps of a generator's finite set, given the function that lists it."""
+    c : list_()
+    if _none(c):
+        return {"xs": None, "rem": None, "same": None, "n": 0}
+    if type(c) = "list[int]":
+        o : sorted(c)
+        d : o[1:] - o[:-1]
+        if len(c) < 2 or len(d[d = 0]) = 0:
+            return {"xs": c, "rem": range(len(c)), "same": None, "n": len(c)}
+    xs : []                             # a plain list, so items keep their types
+    at : range(0)
+    seen : {}
+    first : {}
+    for x in c:
+        k : _keytext(x)
+        t : k if type(x) = "int" or type(x) = "str" else k + "\n" + _text(x)
+        if t not in seen:
+            seen[t] : True
+            if k not in first:
+                first[k] : len(xs)
+            at.append(first[k])
+            xs.append(x)
+    n : len(first)
+    return {"xs": xs, "rem": range(len(xs)), "same": None if n = len(xs) else at, "n": n}
 
 def _text(x):
     return type(x) + show(x)
@@ -963,19 +989,17 @@ def _udraw(u):
         r : u["rem"]
         if len(r) = 0:
             raise "qc.nomore"
-        ks : u["ks"]
         k : _ch([0, len(r) - 1, 0], "u")
-        x : r[k]
-        n : []
-        nk : []
-        for i in range(len(r)):
-            if ks[i] != ks[k]:
-                n.append(r[i])
-                nk.append(ks[i])
-        u["undo"] : {"rem": r, "ks": ks}
-        u["rem"] : n
-        u["ks"] : nk
-        return _copy(x)
+        e : u["same"]
+        i : r[k]
+        u["undo"] : {"rem": r, "same": e}
+        if _none(e):
+            u["rem"] : r[r != i]
+        else:
+            w : e != e[k]
+            u["rem"] : r[w]
+            u["same"] : e[w]
+        return _nth(u["xs"], i) if type(u["xs"]) = "dict" else _copy(u["xs"][i])
     for k in range(_E["cf"]["tries"]):
         b : _beg()
         x : _draw(u["g"])
@@ -994,7 +1018,7 @@ def _undo(u):
         u["used"][u["undo"]] : False
     else:
         u["rem"] : u["undo"]["rem"]
-        u["ks"] : u["undo"]["ks"]
+        u["same"] : u["undo"]["same"]
     return None
 
 _KIND : {}                              # filled in below
@@ -1376,14 +1400,15 @@ def tables(cols, lo:0, hi:None, key:None):
     for k in ks:
         if k not in cols:
             raise "qc: tables: the key " + repr(k) + " is not a column"
-    return Gen(lambda: _table(cols, lo, hi, ks), "table")
+    kept : {"key": None}                # the generator of the whole key, made once: see _uniq
+    return Gen(lambda: _table(cols, lo, hi, ks, kept), "table")
 
 def _mark(g):
     if is_gen(g) and not _none(g["_k"]):
         return g["_k"]
     return {"is": ""}
 
-def _table(cols, lo, hi, ks):
+def _table(cols, lo, hi, ks, kept):
     marks : {}
     st : {}
     keyed : []
@@ -1405,7 +1430,9 @@ def _table(cols, lo, hi, ks):
             if c in ks:
                 keyed.append(c)
     if len(keyed) > 0:
-        st["\nkey"] : _uniq(_keygen(cols, keyed))
+        if _none(kept["key"]):
+            kept["key"] : _keygen(cols, keyed)
+        st["\nkey"] : _uniq(kept["key"])
     for c, u in st:
         if not _none(u["rem"]):
             n : u["n"]
@@ -1451,7 +1478,26 @@ def _keygen(cols, keyed):
     gs : []
     for c in keyed:
         gs.append(cols[c])
-    return Gen(lambda: _tuple(gs), "key", lambda: _product(gs))
+    g : Gen(lambda: _tuple(gs), "key", lambda: _product(gs))
+    fs : []
+    n : 1
+    for x in gs:
+        f : _kept_of(x)
+        if _none(f) or _none(f["rem"]) or not _none(f["same"]):
+            return g
+        fs.append(f)
+        n : n * f["n"]
+    if n > 0 and n <= 1024:             # the values of each differ, so all rows do: they need not be made to know that
+        g["_u"] : {"xs": {"of": fs}, "rem": range(n), "same": None, "n": n}
+    return g
+
+def _nth(d, i):
+    """Row i of a product, the last column the quickest to change, as in _product."""
+    r : []
+    for f in reverse(d["of"]):
+        r.append(_copy(f["xs"][i % f["n"]]))
+        i : i // f["n"]
+    return reverse(r)
 
 def _plus(x, d):
     """The next value of a column in order: a step d after x. Past the last there is, it is the last."""

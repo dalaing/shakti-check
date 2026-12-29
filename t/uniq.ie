@@ -1,0 +1,53 @@
+# Distinct values are drawn from a finite set by a place among those left. To list the set takes long, so it is done once;
+# a set of a thousand must not be slower than one too large to list.
+import h
+qc : h.qc
+T : h.t
+h.start("uniq")
+
+def secs(g):
+    best : 1e9
+    for i in range(3):
+        t : clock()
+        r : qc.check(g, lambda x: True, v:0, seed:5, n:20)
+        best : min(best, clock() - t)
+    return best
+WORDS : []
+for i in range(1000):
+    WORDS.append(str(i))
+d : lambda hi: qc.ints(0, hi)
+for c in [["lists", lambda h: qc.lists(d(h), unique:True)], ["distinct", lambda h: qc.tables({"a": qc.distinct(d(h))})], ["a key", lambda h: qc.tables({"a": d(h)}, key:"a")], ["a key of two", lambda h: qc.tables({"a": d(31), "b": d(31 if h < 1024 else 32)}, key:["a", "b"])],
+          ["dicts", lambda h: qc.dicts(d(h), 1)], ["made in a draw", lambda h: lambda: qc.draw(qc.lists(d(h), unique:True))], ["words", lambda h: qc.lists(qc.elements(WORDS), unique:True) if h < 1024 else qc.lists(d(h), unique:True)]]:
+    f : c[1]
+    a : secs(f(1023))
+    b : secs(f(1024))
+    T("no slower than from a wide range: " + c[0] + " " + str(int(a * 1000)) + " ms, " + str(int(b * 1000)), a < 6 * b)
+t : clock()
+r : qc.check(qc.tables({"a": qc.distinct(qc.ints(0, 999))}, 0, 60), lambda t: len(t) < 30, v:0, seed:5)
+T("a failure is as quick to shrink", [clock() - t < 20, sorted(r["args"][0].a) = range(30)])
+
+# what is drawn
+def all_(g, n:3000):
+    seen : {}
+    def prop(x):
+        seen[qc.show(x)] : True
+    r : qc.check(g, prop, v:0, n:n)
+    return [r["stop"], len(seen), r["n"]]
+T("every input listed, once", [all_(qc.lists(qc.ints(0, 3), 0, 4, unique:True)) = ["exhausted", 65, 65], all_(qc.lists(qc.ints(-2, 1), 2, 2, unique:True)) = ["exhausted", 12, 12], all_(qc.tables({"a": qc.bools(), "b": qc.ints(0, 1)}, 0, 2, key:["a", "b"])) = ["exhausted", 17, 17],
+    all_(qc.tables({"b": qc.elements("ab"), "a": qc.distinct(qc.ints(5, 6))}, 2, 2)) = ["exhausted", 8, 8]])
+T("any of equal values, and one of them", [all_(qc.lists(qc.elements([1, True, "a", 1.0]), 2, 2, unique:True).map(lambda x: x + ["z"])) = ["exhausted", 6, 6]])
+T("equal ints too", [all_(qc.lists(qc.elements([7, 7, 2]), 2, 2, unique:True)) = ["exhausted", 2, 2], qc.check(qc.lists(qc.elements([7, 7, 2]), unique:True), lambda x: len(x) < 3, v:0)["ok"], qc.check(qc.tables({"a": qc.elements([7, 7, 2]), "b": qc.elements([1, 1])}, key:["a", "b"]), lambda t: len(t) < 3, v:0)["ok"],
+    qc.check(qc.lists(qc.elements([qc._MAX, qc._MIN, 5, qc._MAX]), unique:True), lambda x: len(x) < 4, v:0)["ok"], qc.check(qc.dicts(qc.elements([4, 4]), 1), lambda x: len(x) < 2, v:0)["ok"], h.says(lambda: qc.example(qc.lists(qc.elements([4, 4]), 2, 2, unique:True)), "qc: lists: 2 distinct items, and only 1")])
+T("nearest the origin first", [qc.replay([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0], qc.lists(qc.ints(-3, 9, 1), 0, 5, unique:True)) = [1, 2, 0, 3, -1], qc.replay([1, 0, 1, 0, 0], qc.lists(qc.ints(5, 9), unique:True)) = [5, 6], qc.replay([1, 0, 1, 0, 0], qc.lists(qc.ints(qc._MAX - 3, qc._MAX, qc._MAX), unique:True)) = [qc._MAX, qc._MAX - 1], qc.replay([1, 0, 1, 0, 0], qc.lists(qc.ints(qc._MIN, qc._MIN + 3), unique:True)) = [qc._MIN + 3, qc._MIN + 2]])
+r : qc.check(qc.lists(qc.ints(0, 99), 100, 100, unique:True), lambda x: sorted(x) = range(100), v:0, n:20)
+T("the whole of a set", [r["ok"], r["n"] = 20])
+g : qc.elements([[1, 2], [3, 4]])
+qc.check(qc.lists(g, 2, 2, unique:True).map(list), lambda x: True, v:0)
+x : qc.example(qc.lists(qc.elements([{"a": 1}]), 1, 1, unique:True))
+x[0]["a"] : 9
+T("what is kept is not what is handed out", [qc.example(qc.elements([{"a": 1}]))["a"] = 1])
+g : qc.lists(qc.elements([{"a": 1}]), 1, 1, unique:True)
+x : qc.example(g)
+x[0]["a"] : 9
+T("nor the next time", [qc.example(g)[0]["a"] = 1])
+h.done()
