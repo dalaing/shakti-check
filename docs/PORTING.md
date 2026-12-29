@@ -41,6 +41,7 @@ Python programmers know from Hypothesis where there was one.
 | suites, main, exit codes, options | changed | `main` is given `argv`, which a module cannot see; `given` collects properties; options are names and numbers |
 | `must` for other test frameworks | ported | the sample files for three frameworks were dropped: none of them exists for Shakti |
 | | added | masks for known findings (`known`, `excuse`, `unmask`) and `xfail` |
+| | added | `crash`, `limit` and `xcrash`: a property that kills the interpreter, ends the script or never returns is caught, shrunk and saved |
 | | added | `join`, because each import of a module runs it again |
 | results as JSON | partly | a result is a dict; `json_dumps` takes the parts that JSON can hold |
 
@@ -96,6 +97,16 @@ that a listing said to be whole is (`t/whole.ie`).
 - **What registers or judges takes `*args, **kw`** and looks at them itself, because the language's own refusal is an error value, and a decorator stores it. The cost is
   that the signature is in the docstring. `note`, `cover`, `eq` and the like, which run in every example, are left as they are: as statements they fail the property.
 - **`main` takes `count`**, how many properties there are to be. No other way was found to notice a decorator with a misspelt name, or a module that was not joined.
+- **Crashes are caught by a parent process**, which never runs a property. The language has no `fork`, and starts processes only by `sh`, so a child is the same script started again. It comes to
+  the same suite by the same way, which is what gives it the properties: a function cannot be passed to it. So `crash` is for `main` and `suite`, which have a name for each property, and not for `check`, which has none.
+    - One child runs all the properties, and notes only which it is at, so the cost while nothing dies is one start of the script. The input is found afterwards, by running the property again with the same seed and each example written down before it runs.
+    - What is written down of an example is the state of the random numbers. A child that runs it alone then writes each choice and span as it is made, so the choices are known even when the generator is what died.
+    - The shrinker runs in a child too, as it is, and goes on through every candidate that comes back. One that dies is run alone, and if it dies again a new child goes on from it, at the same pass. So a step that helps costs two processes, and one that does not costs what it always did.
+      The pass that lowers a length by one comes last there: each of its questions may be a death, and it would go down one by one.
+    - An example that never returns is noticed by a loop in the shell that looks at a file; the child writes there no more than once a second or each quarter of `limit`. So the limit is on the clock of the wall, and an example between two looks has up to that much longer.
+    - Files between the processes are in a new directory below `TMPDIR`, one for each child, and are removed at the end, also by the shell's loop when the parent was killed. The file for the child is emptied as it is read: a script that the code under test starts is not taken for a child.
+    - A child is given nothing on its input: the first would use up what the next needs.
+    - `xcrash` is a word of its own, not a use of `xfail`: who declares a wrong answer does not mean a crash.
 - **`xfail` hides failures, not mistakes**, as far as the message tells them apart: an undefined name or function, a method that is not there, a call with the wrong arguments, and any message of `qc` itself
   are mistakes. One of them may be the finding, but a mistake that is told of can be looked at, and one that is hidden cannot; `outcome` is the way round. A method of `None` is left a failure.
 - **`eq` fails when it is given an error**, on either side or both. Two errors with one message were equal, and a misspelt helper used on both sides passed every
@@ -152,7 +163,12 @@ that a listing said to be whole is (`t/whole.ie`).
 - A module that has its own import of `qc` and was not joined can still call `sample` or `example` inside a property; those
   values are not part of the example, and nothing says so.
 - Properties and masks of a module that was not joined are not seen, and neither is a property under a misspelt decorator. `main` says nothing of them, unless it is given their `count`.
-- A check cannot stop a property that never returns, and an interpreter that crashes leaves no record of the input.
+- Without `crash`, a check cannot stop a property that never returns, and an interpreter that crashes leaves no record of the input. With it, `check`, `must` and `recheck` still cannot: only a suite can be run again from outside.
+- `crash` runs the script from its top for every child. A script that does something else each time, or cannot be run twice, is refused where that is seen (another argv, other names) and is flaky where it is not.
+- A crash that needs what earlier examples did to the process is told as flaky, with the seed. It is not shrunk, as that would be to shrink a whole run.
+- Shrinking a death keeps to the kind of its end and not to its place: two faults that both give signal 11 are one to it.
+- A process that the code under test starts and lets go of (its parent has ended) is not found when an example is stopped.
+- While `crash` looks into a death, the system may write a report of each crash, as macOS does; core files are turned off for all but the first.
 - The shrinker is greedy: it ends where no single edit helps. Of 40 arbitrary properties of short lists (`t/self.ie`), it found
   the least counterexample there is for 37.
 - Two lists inside a list that must keep the same length are often not made shorter together: over 40 seeds, 18 ended at `[[0], [0]]` where that was the least. As two

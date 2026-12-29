@@ -2,7 +2,7 @@
 # Each file of t/ is a script, run in a process of its own by the interpreter that SHAKTI names (`shakti` on
 # the PATH, if it is not set), three at a time, or as many as QC_JOBS says.
 
-files : ["ends", "claims", "shrink", "small", "sound", "whole", "docs", "args", "core", "gens", "dist", "stop", "outcomes", "machine", "report", "known", "self", "suite", "join", "calls", "pairs", "made", "uniq", "equal", "numbers"]
+files : ["crash", "died", "ends", "claims", "shrink", "small", "sound", "whole", "docs", "args", "core", "gens", "dist", "stop", "outcomes", "machine", "report", "known", "self", "suite", "join", "calls", "pairs", "made", "uniq", "equal", "numbers"]
 # (the longest first, so that none is left to run alone at the end)
 # a file that is not in the list would not be run, and nobody would know
 for f in listdir("t"):

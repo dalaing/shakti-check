@@ -33,14 +33,71 @@ Three things that Shakti does to a property:
 - **A method taken from an instance loses the instance**, so `check(gen, c.ok)` calls `ok` without `self`. Write `lambda x: c.ok(x)`.
 - **`eval` runs at the top level of the script or module that calls it**, and what a program binds stays bound. One that
   binds `qc`, or a name that the property uses, breaks the examples after it. Give the names in generated programs a prefix that nothing else has, such as `v_`.
-- **An input that crashes the interpreter ends the suite there**, with no report, and nothing saved. To find it, run
-  that property by itself with the same seed, and have it `print(qc.show(x))` first: the last line is the input.
-- **Code under test that calls `exit(0)` ends the suite there too, and as a success.** The status alone cannot tell. The last line of a suite that has ended is `12 of 12 properties ok`, so have the script in CI look for it, as in
-  `shakti suite.ie > out.txt && tail -1 out.txt | grep -q "properties ok"`.
+- **An input that crashes the interpreter ends the suite**, and so does code under test that calls `exit`, with `exit(0)` as a success; one that never returns
+  stops it for good. Run the suite with `--crash` and each is a failure like any other: see [Crashes](#crashes).
 
 `main` reads `--seed`, `--tests`, `--size`, `--secs`, `--shrinks` and `--verbose`, each with a number (`--secs 0.5`, `--seed -3`)
 that goes for every property, whatever its own settings say, and `--only TEXT`, which keeps the properties with `TEXT` in their
-names; given again, those with either text. Pass it `argv`, since a module cannot see it.
+names; given again, those with either text. `--crash`, which has no value, is the setting `crash`, and `--limit` goes with it. Pass it `argv`, since a module cannot see it.
+
+### Crashes
+
+With `crash:True`, or `--crash` on the command line, a suite runs its properties in another process, and a property that ends that process is a failure
+that has a report: which property, which input, how it ended, and the line that runs it again. The input is shrunk, and saved for the
+next run, and the properties after it are run. So is one that never returns: it is stopped when one example has taken longer than the setting `limit`.
+
+```python
+def root(n):
+    x : n
+    while True:
+        y : (x + n // x) // 2
+        if y = x:
+            return x
+        x : y
+def quit(x):
+    exit(0) if x > 20 else None
+qc.main(argv, {
+    "the root of a square": [qc.ints(1, 99), lambda k: root(k * k) = k],
+    "a call that ends the script": [qc.ints(0, 1000), quit],
+    "root ends": [qc.ints(1, 1000), lambda n: root(n) * root(n) <= n],
+    "one that comes after": [qc.ints(), lambda x: x = x]
+}, crash:True, limit:1)
+```
+```text
+ok   the root of a square: 99 tests, every input tried (seed 7)
+FAIL a call that ends the script
+     FAIL died after 1 test, 2 shrinks (29 attempts, seed 7)
+     x: 21
+     it ended the process: exit(0)
+     rerun: qc.recheck(gen, prop, [21])
+FAIL root ends
+     FAIL died after 4 tests, 0 shrinks (3 attempts, seed 7)
+     n: 3
+     it was stopped: no end in 1 second
+     rerun: qc.recheck(gen, prop, [3])
+ok   one that comes after: 100 tests (seed 7)
+2 of 4 properties ok
+```
+
+What to know of it:
+
+- **The script is run again**, from its top, once for the whole suite, and for each death some more times: two or three for each step of shrinking. It must come to the same suite with the same properties each time, so
+  what it does before that should be quick, and harmless when repeated. What it prints before the suite is shown once. What properties print is shown for the first run of the suite, and not when a death is looked into. The
+  script finds nothing on its input there.
+- **For one property**, or in a script that has more to do, `r : qc.suite({"name": [gen, prop]}, crash:True, argv:argv)` gives its rows and goes on. `check`, `must` and `recheck` run where they are called, and do not take `crash`.
+- **`limit`** is in seconds of the clock on the wall, 10 unless set, for one example: drawing it and running the property. `None` is no limit. On a machine with much else to do, or for examples that take seconds, give more. An example is never stopped
+  sooner, and most often within two seconds after. When one is stopped, so are the processes that it started, but for any that have let go of their parent.
+- **Shrinking keeps to one end**: an input that ends the process with another signal or status is not taken, unless `same` is `False`, and one that fails without ending it never is. Signals 10 and 11 (7 and 11 on Linux) count as one, a bad use of memory. It is done within `shrinks` and `secs`. For
+  one that never returns each step takes the `limit` twice, so without `secs` it is given 20 times the `limit`.
+- **It must happen again to be believed.** Each step is taken only when the input ends a new process that runs nothing else. One that depends on what ran before it, or on chance, is reported as `flaky`, with what is known: the seed, and the input that was running if the same seed ends it again.
+- **How it ended** is what a shell says, so an `exit` with a status above 128 is told as a signal.
+- **A death while another failure is being shrunk** is what the report is about, and says so. With `shrinks:0` you see the other one.
+- **A crash that you know of**: `xcrash:"F17"` in the settings of the property, or in `given`. It is ok while the property ends its process or never returns, and not when it fails in the ordinary way, or passes. Without `crash` such a property is not run, and is not ok. `xfail` does not cover a death.
+- **The input is shown** as text that was written down before the property ran. When the generator itself is what crashes there is no input to show, only the choices.
+- Without `crash`, a saved input that ended an earlier run is tried first all the same, and ends this one too; a line that says so comes before it.
+- It needs `sh`, `ps`, `awk` and `mkdir`, as macOS and Linux have them, and an interpreter that may start processes; without, the script stops and says so. The time it adds to a run in which nothing dies is one start of the script, about 0.1 s, and a millisecond or so for each property.
+
+Without `crash`, the status of a script does not tell a suite that ended from one that called `exit(0)` on the way. The last line does, `12 of 12 properties ok`: `shakti suite.ie > out.txt && tail -1 out.txt | grep -q "properties ok"`.
 
 ### Wrong calls
 
@@ -76,6 +133,8 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `rows` | 20 | rows of a table that a report shows |
 | `v` | 1 | 0 prints nothing; 2 has `suite` print the labels of passes too; more is as 2 |
 | `rerun` | `True` | end a failure's report with the line that reruns it |
+| `crash` | `False` | for `suite` and `main`: run the properties in processes of their own, and catch one that dies. See [Crashes](#crashes) |
+| `limit` | 10 | with `crash`, the seconds one example may take before it is stopped, or `None` |
 
 ### Results
 
@@ -359,6 +418,8 @@ It covers failures, and not mistakes, which fail the suite all the same:
 - a parameter with no generator, and any message that begins `qc:`;
 - an error of code that is wrong in itself, in the property, in what it calls, or in a machine's `run`, `post`, `inv` or `stop`: a name that is not
   defined, `'f' is not callable` (what a call of a function that does not exist says), a method that the value does not have, an argument missing, unknown or too many.
+
+A property that kills the interpreter has `xcrash` in its place: see [Crashes](#crashes).
 
 A method of `None` counts as a failure, since a missing value leads to it, and so does an attribute that is not found. If one of the errors above is the finding, compare it by way of
 `qc.outcome`, and the property fails with a diff. It is a failure of the property that it covers. A `cover` that is not met, an error in a generator, and a run that gives up for its discards fail the suite, and the report says which. An error that `outcome`, `same` or a `try` has taken in is not seen here, so see the property fail without `xfail` first.

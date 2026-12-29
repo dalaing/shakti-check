@@ -1,0 +1,84 @@
+# With crash: a property that ends its process, or never returns, is reported, shrunk and saved, and the others run.
+# The deaths are made on purpose, so that the tests do not hang on a fault of one interpreter.
+import h
+qc : h.qc
+def T(name, xs):
+    """A test of a list of bools, put together from several."""
+    r : []
+    for x in xs:
+        r.append(x)
+    h.t(name, qc._norm(r))
+h.start("crash")
+
+START : "import qc\nqc.cfg[\"db\"] : None\n"
+END : "\nqc.main(argv, crash:True)\n"
+def run(src, *args):
+    return h.child(START + src + END, "--seed", "7", *args)
+def law(name, gen, body, more:""):
+    return "@qc.given(\"" + name + "\", " + gen + more + ")\ndef _(x):\n    " + body.replace("\n", "\n    ") + "\n"
+def has(o, *ts):
+    """Are they all in the output? A list of bools, and the output when one is not."""
+    r : []
+    for t in ts:
+        r.append(t in o["out"])
+    if not min(r):
+        print(o["out"])
+    return r
+def rerun(name, o):
+    """The choices of the rerun line that follows the report of a property."""
+    x : o["out"].split("FAIL " + name + "\n")[1]
+    x : x.split("rerun: qc.recheck(gen, prop, ")[1].split(")\n")[0]
+    return "[" + x.split("]")[0][1:] + "]"
+
+GOOD : law("before", "qc.ints()", "return True")
+LAST : law("after", "qc.ints()", "return True")
+LISTS : "qc.lists(qc.ints(0, 200))"
+
+# every way to end a process
+KINDS : [["exit(0)", "it ended the process: exit(0)"],
+         ["exit(3)", "it ended the process: exit(3)"],
+         ["sh(\"kill -SEGV $PPID\")", "it killed the interpreter: signal 11 (SEGV)"],
+         ["sh(\"kill -ABRT $PPID\")", "it killed the interpreter: signal 6 (ABRT)"],
+         ["sh(\"kill -9 $PPID\")", "it killed the interpreter: signal 9 (KILL, perhaps for the memory it took)"]]
+for k in KINDS:
+    o : run(GOOD + law("dies", LISTS, "if len(x) > 1 and x[0] > 100:\n    " + k[0] + "\nreturn True") + LAST)
+    T(k[0] + " is caught and shrunk, and the rest of the suite runs", catenate([o["code"] = 1], has(o, "ok   before", "FAIL dies\n     FAIL died after ", "\n     x: [101, 0]\n", k[1], "ok   after", "2 of 3 properties ok")))
+
+# the rerun line does it again, and says nothing more
+o : run(law("dies", LISTS, "if len(x) > 1 and x[0] > 100:\n    exit(3)\nreturn True"))
+c : rerun("dies", o)
+x : h.child(START + "qc.recheck(" + LISTS + ", lambda x: exit(3) if len(x) > 1 and x[0] > 100 else True, " + c + ")\nprint(\"back\")\n")
+T("the rerun line dies as the property did", [x["code"] = 3, "back" not in x["out"]])
+
+# no end
+o : run(GOOD + law("hangs", "qc.ints(0, 100)", "while x > 20:\n    pass\nreturn True") + LAST, "--limit", "0.5")
+T("an endless loop is stopped and shrunk", catenate([o["code"] = 1], has(o, "ok   before", "\n     x: 21\n", "it was stopped: no end in 0.5 seconds", "ok   after")))
+o : run(law("waits", "qc.ints(0, 100)", "if x > 20:\n    sh(\"sleep 61.7; true\")\nreturn True"), "--limit", "0.5", "--shrinks", "3")
+T("one that waits for a process is stopped, and the process too", catenate([o["code"] = 1, sh("ps -A -o args= | grep '^sleep 61[.]7' >/dev/null") != 0], has(o, "it was stopped: no end in 0.5 seconds")))
+o : run(law("slow", "qc.ints(0, 100)", "sh(\"sleep 0.3\")\nreturn True"), "--limit", "2", "--tests", "12")
+T("many that are slow are not one that hangs", catenate([o["code"] = 0], has(o, "ok   slow: 12 tests")))
+o : run(law("slow", "qc.ints(0, 100)", "sh(\"sleep 1.5\")\nreturn True", ", limit:None") + law("hangs", "1", "while True:\n    pass", ", limit:0.4"), "--tests", "1")
+T("each property has a limit of its own, or none", has(o, "ok   slow: 1 test", "FAIL hangs", "no end in 0.4 seconds"))
+o : run(law("both", "qc.ints(0, 100)", "if x > 50:\n    exit(3)\nwhile x > 20:\n    pass\nreturn True"), "--limit", "0.3")
+T("one kind of end does not shrink to another", catenate([len(o["out"].split("FAIL both\n")) = 2], [("x: 51\n" in o["out"] and "exit(3)" in o["out"]) or ("x: 21\n" in o["out"] and "no end" in o["out"])]))
+
+# where in an example it ends
+o : run(law("generator", "qc.ints(0, 100).map(lambda x: x if x < 20 else exit(5))", "return True"))
+T("in the generator: there is no input, but its choices", catenate([rerun("generator", o) = "[20]"], has(o, "exit(5)")))
+o : run(law("draws", "qc.ints(0, 9)", "y : qc.draw(qc.ints(0, 100))\nif y > 30:\n    exit(5)\nreturn True"))
+T("after a draw in the property", catenate([rerun("draws", o) = "[0, 31]"], has(o, "x: 0")))
+M : "def go(x):\n    if x = 5:\n        exit(6)\n"
+o : run(M + law("machine", "qc.machine({\"add\": {\"gen\": lambda m: qc.ints(0, 9), \"run\": go, \"next\": lambda m, a, r: m + a}, \"no\": {\"pre\": lambda m: m > 3}}, 0)", "return True"))
+T("in a step of a machine: the steps so far", has(o, "exit(6)", "step  cmd  arg  res   model", "0     add  5    None  None   <-"))
+o : run("@qc.given(\"two\", [qc.ints(0, 9), qc.tables({\"a\": qc.ints(0, 9)}, 2, 5)])\ndef _(n, t):\n    qc.note(\"at \" + str(n))\n    if n > 3:\n        exit(1)\n    return True\n")
+T("each input by its name, a table as one, and the notes", has(o, "     n: 4\n     t: a table, 2 rows\n       a\n       0\n       0\n     note: \"at 4\"\n"))
+o : run(law("big blocks", "[qc.bulk(-10, 10), qc.floats(), qc.strs()]", "return True").replace("(x)", "(a, b, c)").replace("return True", "if len(a) > 3 and a[2] < 0:\n        exit(2)\n    return True"))
+T("choices of every sort go between the processes", has(o, "a: [0, 0, -1, 0]", "b: 0.0", "c: \"\""))
+o : run(law("long", "qc.lists(qc.ints(0, 1000), 150, 200)", "if max(x) > 500:\n    exit(2)\nreturn True"), "--shrinks", "60")
+T("an example of more choices than one file has", has(o, "FAIL long", "exit(2)", "limit of 60 attempts"))
+
+# while another failure is being shrunk
+W : law("two faults", "qc.ints(0, 1000000)", "if x > 900 and x < 1000:\n    exit(4)\nreturn x < 910")
+T("a death while a failure is shrunk is told as that", catenate(has(run(W), "exit(4)", "x: 901\n", "it died while another failure was being shrunk, which shrinks:0 shows: false"), has(run(W, "--shrinks", "0"), "falsified after")))
+
+h.done()

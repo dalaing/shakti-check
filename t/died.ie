@@ -1,0 +1,126 @@
+# With crash: deaths that are flaky, expected or saved, and what passes between the processes.
+import h
+qc : h.qc
+def T(name, xs):
+    """A test of a list of bools, put together from several."""
+    r : []
+    for x in xs:
+        r.append(x)
+    h.t(name, qc._norm(r))
+h.start("died")
+
+D : h._tmp(".d")
+mkdir(D)
+DB : path_join(D, "db")
+START : "import qc\nqc.cfg[\"db\"] : None\n"
+END : "\nqc.main(argv, crash:True)\n"
+def run(src, *args):
+    return h.child(START + src + END, "--seed", "7", *args)
+def law(name, gen, body, more:""):
+    return "@qc.given(\"" + name + "\", " + gen + more + ")\ndef _(x):\n    " + body.replace("\n", "\n    ") + "\n"
+def has(o, *ts):
+    """Are they all in the output? A list of bools, and the output when one is not."""
+    r : []
+    for t in ts:
+        r.append(t in o["out"])
+    if not min(r):
+        print(o["out"])
+    return r
+GOOD : law("before", "qc.ints()", "return True")
+LAST : law("after", "qc.ints()", "return True")
+
+# flaky
+o : run("n : [0]\n" + law("state", "qc.ints(5, 900)", "n[0] : n[0] + 1\nif n[0] = 30:\n    exit(2)\nreturn True", ", n:200") + LAST)
+T("one that needs what earlier examples did is flaky", catenate([o["code"] = 1], has(o, "died after ", "flaky: the example that was running does not do it alone", "rerun: this property with seed:7", "ok   after")))
+F : path_join(D, "once")
+o : run(law("once", "qc.ints(5, 900)", "if path_exists(\"" + F + "\"):\n    return True\nwrite(\"" + F + "\", \"x\")\nexit(2)") + LAST)
+T("one that happens once is flaky", catenate([o["code"] = 1], has(o, "flaky: run alone with the same seed, it does not die", "it ended the process: exit(2)", "ok   after")))
+
+# expected
+X : ", xcrash:\"F9\""
+Y : law("known", "qc.ints(0, 9)", "if x > 5:\n    exit(3)\nreturn True", X)
+o : run(Y + law("fails", "qc.ints(0, 9)", "return x < 5", X) + law("holds", "qc.ints(0, 9)", "return True", X) + law("slip", "qc.ints(0, 9)", "return nosuch(x)", X) + law("other", "qc.ints(0, 9)", "if x > 5:\n    exit(3)\nreturn True", ", xfail:\"F8\""))
+T("xcrash: ok while it dies, and for nothing else", catenate([o["code"] = 4], has(o, "xfail known: F9", "FAIL fails: falsified, not dying as F9", "FAIL holds: passes, not dying as F9", "FAIL slip: mistake, not dying as F9", "FAIL other: died, not failing as F8")))
+o : h.child(START + Y + LAST + "qc.main(argv)\n")
+T("xcrash: without crash it is not run, and not ok", catenate([o["code"] = 1], has(o, "xcrash says that this one kills the interpreter", "ok   after")))
+o : run(law("both", "1", "return True", X + ", xfail:\"F8\""))
+T("xcrash: not with xfail", catenate([o["code"] = 1], has(o, "has xfail and xcrash")))
+
+# saved
+S : law("saved", "qc.ints(0, 1000)", "if x > 100:\n    exit(3)\nreturn True").replace("import qc", "")
+def saving(body, *args):
+    return h.child("import qc\nqc.cfg[\"db\"] : \"" + DB + "\"\n" + body + "qc.main(argv)\n", *args)
+o : saving(S, "--crash")
+f : path_join(DB, listdir(DB)[0])
+x : json_loads(read(f))
+T("the input is saved, with how it ended", [x["choices"] = [101], x["died"] = "exit(3)"])
+o : saving(S, "--crash", "--tests", "1")
+T("and tried first the next time", has(o, "saved by an earlier run", "x: 101"))
+o : saving(S)
+T("without crash there is a word before it", catenate([o["code"] = 3], has(o, "saved: the input tried first ended an earlier run (exit(3)); with crash:True, or --crash, that is caught")))
+o : saving(S.replace("exit(3)", "pass"), "--crash")
+T("mended, it is forgotten", catenate([o["code"] = 0, read(f) = ""], has(o, "ok   saved")))
+
+# what the user sees of the processes
+SAY : "print(\"top\")\n" + law("talks", "qc.ints(0, 3)", "print(\"x is\", x)\nprint(\"no line\", end:\"\") if x = 3 else None\nreturn True") + law("dies", "1", "print(\"last words\")\nexit(0)") + LAST
+o : run(SAY)
+x : o["out"].split("\n")
+T("what the script prints comes once, in order, and a last line without an end is whole", [x[0] = "top", x[1] = "x is 0", x[4] = "x is 3", x[5].startswith("no line"), len(o["out"].split("top")) = 2, o["out"].find("last words") < o["out"].find("FAIL dies"), o["out"].find("FAIL dies") < o["out"].find("ok   after"), len(o["out"].split("last words")) = 2])
+o : run(law("a", "1", "return True") + law("dies", "1", "exit(0)") + law("other", "1", "exit(1)"), "--only", "dies")
+T("--only", catenate([o["code"] = 1, "other" not in o["out"]], has(o, "0 of 1 properties ok")))
+o : h.child(START + law("dies", "1", "exit(0)") + "qc.main(argv, crash:True, count:2)\n")
+T("count", catenate([o["code"] != 0], has(o, "there are to be 2 properties, and there are 1")))
+o : h.child(START + law("dies", "1", "exit(7)") + "qc.cfg[\"crash\"] : True\nqc.main(argv)\n")
+T("crash as a setting for all", catenate([o["code"] = 1], has(o, "exit(7)")))
+o : h.child(START + "def go(n):\n    r : qc.suite({\"s\" + str(n): [qc.ints(0, 9), lambda x: exit(n) if x > 3 else True], \"fine\": [1, None]}, crash:True, argv:argv)\n    print(n, r[0][\"why\"], r[0][\"ok\"], r[1][\"ok\"], len(r))\ngo(5)\nprint(\"between\")\ngo(6)\nprint(\"end\")\n")
+T("suite, twice in a script that goes on", catenate([o["code"] = 0, len(o["out"].split("between")) = 2, len(o["out"].split("FAIL s5")) = 2], has(o, "exit(5)", "5 died False True 2", "exit(6)", "6 died False True 2\nend")))
+o : h.child(START + "qc.known(\"F1\", \"f\", lambda x: x > 5)\nr : qc.suite({\"a\": [qc.ints(0, 9), lambda x: type(qc.excuse(\"f\", x, 1)) = \"str\" or x < 6]}, crash:True, argv:argv)\nprint(r[0][\"ok\"], qc.mask_hits())\n")
+T("what the masks excused is counted", has(o, "True {\"F1\": 4}"))
+write(path_join(D, "mod.ie"), "import qc\n@qc.given(\"in a module\", qc.lists(qc.ints(0, 99)))\ndef _(xs):\n    if len(xs) > 1 and xs[1] > 7:\n        exit(3)\n    return True\n")
+write(path_join(D, "it's main.ie"), "import qc\nimport mod\nqc.join(mod.qc)\nqc.cfg[\"db\"] : None\nqc.main(argv)\n")
+write(path_join(D, "r.sh"), "mkdir \"$1/a 'b\"; TMPDIR=\"$1/a 'b\" SHAKTI_LIB=\"$PWD\" \"$2\" \"$1/it's main.ie\" --crash --seed 7 >\"$1/out\" 2>&1 </dev/null; echo $? >>\"$1/out\"; ls \"$1/a 'b\" >>\"$1/out\"\n")
+exe : getenv("SHAKTI")
+exe : "shakti" if type(exe) != "str" else exe
+sh("sh '" + D + "/r.sh' '" + D + "' '" + exe + "'")
+o : {"out": read(path_join(D, "out"))}
+T("a joined module, paths with blanks and quotes, and nothing left behind", catenate([o["out"].endswith("of 1 properties ok\n1\n")], has(o, "xs: [0, 8]")))
+
+# deaths with no example to blame
+o : run(GOOD + "qc[\"_strays\"] : lambda: exit(9)\n")
+T("a death after the last property fails the run", catenate([o["code"] = 1], has(o, "ok   before", "FAIL (between properties)", "the interpreter died with no property running, after \"before\": exit(9)", "1 of 2 properties ok")))
+o : run("@qc.given(\"probed\", 1)\ndef _(*xs):\n    exit(4)\n" + LAST)
+T("one that dies as it is asked for its parameters", catenate([o["code"] = 1], has(o, "FAIL probed", "exit(4)", "ok   after")))
+o : run(law("late", "qc.ints(5, 900)", "sh(\"(sleep 1; kill -9 $PPID) >/dev/null 2>&1 &\") if not path_exists(\"" + D + "/late\") else None\nwrite(\"" + D + "/late\", \"\")\nreturn True", ", n:1") + law("bystander", "qc.ints()", "sh(\"sleep 0.4\")\nreturn True", ", n:8"))
+T("one that an earlier property killed is flaky", has(o, "ok   late", "FAIL bystander", "signal 9", "flaky: run alone with the same seed, it does not die"))
+o : h.child(START + LAST + "qc.main(argv)\n", "--limit", "3")
+T("--limit without --crash is a mistake", catenate([o["code"] != 0], has(o, "qc: --limit is for a run with --crash")))
+
+# what cannot be
+o : h.child(START + LAST + "qc.main(None, crash:True)\n")
+T("no argv", catenate([o["code"] != 0], has(o, "qc: crash runs the script again, so it needs the script's argv")))
+o : h.child(START + LAST + "qc.main([\"x\"], crash:True)\n")
+T("an argv that is not the script's", catenate([o["code"] != 0], has(o, "argv[0] is not its path")))
+o : h.child(START + LAST + "qc.main([argv[0], \"--seed\", str(int(clock() * 1000000))], crash:True)\n")
+T("one that is another each time starts no processes without end", catenate([o["code"] != 0], has(o, "the script gives its suite another argv when it is run again")))
+o : h.child(START + "import os\n" * 0 + law("n" , "1", "return True").replace("\"n\"", "str(clock())") + "qc.main(argv, crash:True)\n")
+T("nor do properties of other names", catenate([o["code"] != 0], has(o, "the script has other properties when it is run again")))
+o : h.child(START + LAST + "if type(getenv(\"QC_CHILD\")) = \"str\":\n    exit(3)\nqc.main(argv, crash:True)\n")
+T("a script that ends before its suite", catenate([o["code"] != 0], has(o, "the script did not come to its suite when it was run again (exit status 3)")))
+for c in ["qc.check(1, lambda x: True, crash:True)", "qc.given(\"a\", 1, crash:True)", "qc.recheck(1, lambda x: True, [], crash:True)"]:
+    o : h.child(START + "x : " + c + "\n" + LAST)
+    T(c.split("(")[0] + " says that crash is for a suite", catenate([o["code"] != 0], has(o, "qc: crash is for a whole suite")))
+f : path_join(D, "safe.ie")
+write(f, START + LAST + "qc.main(argv, crash:True)\n")
+sh("SHAKTI_ALLOW_EXEC=0 SHAKTI_LIB=\"$PWD\" '" + exe + "' '" + f + "' >'" + D + "/out' 2>&1; echo $? >>'" + D + "/out'")
+T("an interpreter that starts no processes", has({"out": read(path_join(D, "out"))}, "qc: crash needs processes, and this interpreter starts none", "\n1\n"))
+
+# the parent is killed: the child does not stay
+f : path_join(D, "stay.ie")
+write(f, START + law("loops", "1", "write(\"" + D + "/up\", \"1\")\nwhile True:\n    pass") + "qc.main(argv, crash:True)\n")
+write(path_join(D, "k.sh"), "mkdir \"$1/t\"; TMPDIR=\"$1/t\" SHAKTI_LIB=\"$PWD\" \"$2\" \"$1/stay.ie\" >/dev/null 2>&1 </dev/null & p=$!; n=0; while [ ! -f \"$1/up\" ] && [ $n -lt 60 ]; do sleep 0.5; n=$((n + 1)); done; kill -9 $p; n=0; while ps -A -o args= | grep -F \"$1/stay.ie\" | grep -v grep >/dev/null && [ $n -lt 30 ]; do sleep 0.5; n=$((n + 1)); done; echo $n >\"$1/n\"; sleep 0.5; ls \"$1/t\" >>\"$1/n\"\n")
+sh("sh '" + D + "/k.sh' '" + D + "' '" + exe + "' 2>/dev/null")
+x : read(path_join(D, "n"))
+T("a parent that is killed takes its child with it, and leaves nothing", [path_exists(path_join(D, "up")), int(x.split("\n")[0]) < 30, x.split("\n")[1] = ""])
+
+sh("rm -rf '" + D + "'")
+h.done()

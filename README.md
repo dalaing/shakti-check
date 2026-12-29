@@ -195,10 +195,13 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1])
 ## Suites, and known findings
 
 `examples/suite.ie` is a script for CI: properties marked `@qc.given(name, gen)`, and `qc.main(argv)`, which runs them
-and exits with the number that failed; its last line is `4 of 4 properties ok`, which is missing if the code under test ended the script with an `exit` of its own. A failure in a suite is saved under `.qc` and tried first the next time.
+and exits with the number that failed; its last line is `4 of 4 properties ok`. A failure in a suite is saved under `.qc` and tried first the next time.
 `examples/files.ie` is a suite of several files. Each of them has to be joined, `qc.join(m.qc)`, or its properties are not run:
 see [More than one module](docs/REFERENCE.md#more-than-one-module). `qc.main(argv, count:12)` refuses to run any other number of properties, so
 that one that is lost, there or by a slip such as `@qc.givn`, is noticed.
+
+With `--crash` the properties run in a process of their own. One that crashes the interpreter, calls `exit`, or never returns is then a failure like the others: its input is
+found, shrunk and reported, and the rest of the suite runs. See [Crashes](docs/REFERENCE.md#crashes).
 
 `qc.known` registers a finding that is understood and not yet fixed. A property that asks `qc.excuse` about a mismatch then
 passes over what the finding explains, counts it, and still fails on anything else (`examples/programs.ie`, which
