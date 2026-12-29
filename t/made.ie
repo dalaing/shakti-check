@@ -145,6 +145,17 @@ T("a dict too, and a copy of one is in itself, and by itself", [qc.show(d) = "{\
 a : Node(1)
 T("the same one twice is no cycle", [qc.show([a, a]) = "[" + qc.show(a) + ", " + qc.show(a) + "]", "cycle" not in qc.show({"a": {"x": 1}, "b": {"x": 1}}), "cycle" not in qc.show({"x": {"x": {"x": 1}}})])
 
+# None for the generator, and a simplest example that there is not
+for g in [None, qc.just(None)]:
+    r : qc.check(g, lambda x: False, v:0, seed:1)
+    T("the report has an input that is None", [qc.show(r["args"]) = "[None]", qc.show(r["x"]) = "{\"x\": None}", "x: None" in qc.report(r)])
+bad : []
+for g in [qc.lists(qc.ints(), 3, 3, unique:True), qc.tables({"id": qc.distinct(qc.ints())}, 2), qc.dicts(qc.strs(), qc.ints(), 2), qc.ints().filter(lambda x: x > 5)]:
+    e : h.err(lambda: qc.minimal(g))
+    if not e.startswith("qc: minimal: there is no such example: the simplest choices repeat a value"):
+        bad.append(e)
+T("minimal says why there is none: " + ", ".join(bad), len(bad) = 0)
+
 # a recheck that passes with choices that do not fit
 o : h.child("import qc\nqc.recheck(qc.lists(qc.ints(0, 9)), lambda x: True, [1, 50, 7, 7])\nqc.recheck(qc.ints(0, 9), lambda x: True, [5])\n")["out"]
 T("a pass whose choices did not fit says so", o = "ok 1 test\nstale: the generator does not take these choices as they were recorded\nok 1 test\n")

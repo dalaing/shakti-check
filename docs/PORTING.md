@@ -155,5 +155,7 @@ that a listing said to be whole is (`t/whole.ie`).
 - A check cannot stop a property that never returns, and an interpreter that crashes leaves no record of the input.
 - The shrinker is greedy: it ends where no single edit helps. Of 40 arbitrary properties of short lists (`t/self.ie`), it found
   the least counterexample there is for 37.
+- Two lists inside a list that must keep the same length are often not made shorter together: over 40 seeds, 18 ended at `[[0], [0]]` where that was the least. As two
+  arguments of the property 35 did, and all 40 when both were drawn with one length, `n : qc.draw(qc.ints(0, 50))` and then `qc.lists(g, n, n)` twice.
 - The listing of a small space claims to have tried every input. That is false if a generator reads anything but its
   choices, and is caught only when the ranges it asks for change.

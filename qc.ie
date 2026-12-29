@@ -601,7 +601,13 @@ def sample(g, n:10):
 
 def minimal(g):
     """The simplest value of g: every choice at its origin."""
-    return _top(range(0), cfg["size"], 1, g)
+    try:
+        x : _top(range(0), cfg["size"], 1, g)
+    except as e:
+        if _msg(e) = "qc.discard":
+            raise "qc: minimal: there is no such example: the simplest choices repeat a value where all must differ, or a filter or an assume refuses them"
+        raise e
+    return x
 
 def replay(choices, g):
     """The value that recorded choices give; a draw past the last of them gives its simplest value."""
@@ -3364,8 +3370,6 @@ def _inputs(gen, app, res):
     try:
         x : _draw(gen)
     except as e:
-        return None
-    if _none(gen):
         return None
     how : app["how"]
     ns : app["names"]

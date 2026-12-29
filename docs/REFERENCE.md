@@ -195,7 +195,7 @@ Drawing:
 | `draw(g)` | a value of `g`, as part of the example: for use inside a generator, a property or a command. Elsewhere it is refused |
 | `example(g)` | one value of `g`, outside a check |
 | `sample(g, n:10)` | a list of `n` values, which grow as a run's examples do |
-| `minimal(g)` | the simplest value: every choice at its origin. An error if a filter refuses that one |
+| `minimal(g)` | the simplest value: every choice at its origin. An error if there is none: a filter refuses it, or the simplest choices repeat a value where all must differ, as in `lists(ints(), 3, 3, unique:True)` |
 | `seed(n)` | seed the draws made outside a check; refused inside one. A check has its own seed, and leaves this stream as it was |
 | `choices()` | the choices of the last draw |
 | `replay(choices, g)` | the value these give; what is out of range is moved into it, and what is missing is at its origin |
