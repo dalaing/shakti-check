@@ -1,5 +1,5 @@
 a stack, checked against a list (pop is wrong once three items are stacked):
-FAIL falsified after 15 tests, 5 shrinks (69 attempts, seed 7)
+FAIL falsified after 15 tests, 5 shrinks (47 attempts, seed 7)
 qc.post
   step  cmd   arg   res   model
   0     push  0     None  [0]        ok

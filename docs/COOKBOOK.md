@@ -139,7 +139,7 @@ print("fixed:")
 qc.check([narrow, narrow], lambda t, u: qc.eq(upsert(t, u, True), oracle(t, u)))
 ```
 ```text
-FAIL falsified after 5 tests, 6 shrinks (48 attempts, seed 7)
+FAIL falsified after 5 tests, 5 shrinks (24 attempts, seed 7)
 t: a table, 1 row
   k  v
   0  0
@@ -151,7 +151,7 @@ qc.eq
   value  count  2  1
 rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 0, 0])
 wide:
-FAIL falsified after 4 tests, 6 shrinks (40 attempts, seed 7)
+FAIL falsified after 4 tests, 6 shrinks (32 attempts, seed 7)
 t: a table, 1 row
   k  v
   0  0
@@ -245,7 +245,7 @@ print("appending:")
 qc.check(feed, None)
 ```
 ```text
-FAIL falsified after 2 tests, 4 shrinks (46 attempts, seed 7)
+FAIL falsified after 2 tests, 2 shrinks (23 attempts, seed 7)
 qc.inv
   step  cmd  arg                                       res   model
   0     upd  table({"sym": ["a", "a"], "px": [1, 1]})  None  2      <-
@@ -295,7 +295,7 @@ qc.eq
   value  type  int 0  char 0x00
 rerun: qc.again()  or  qc.recheck(gen, prop, [0, 0, 3, 0])
 json, records of text and numbers:
-FAIL falsified after 1 test, 0 shrinks (12 attempts, seed 7)
+FAIL falsified after 1 test, 0 shrinks (10 attempts, seed 7)
 x: [{"id": 0, "px": 0.0, "ok": False, "s": ""}]
 qc.eq
   where      why   a      b
@@ -304,7 +304,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 0, 0, 0, 0])
 by value:
 ok 100 tests (seed 7)
 by value, nan and the infinities too:
-FAIL falsified after 7 tests, 9 shrinks (72 attempts, seed 7)
+FAIL falsified after 7 tests, 10 shrinks (70 attempts, seed 7)
 x: [{"id": 0, "px": nan, "ok": False, "s": ""}]
 qc.eq
   where      why   a              b
@@ -366,7 +366,7 @@ def ordered(t):
 qc.check(trades, ordered)
 ```
 ```text
-FAIL falsified after 2 tests, 7 shrinks (42 attempts, seed 7)
+FAIL falsified after 2 tests, 7 shrinks (39 attempts, seed 7)
 t: a table, 2 rows
   time  px
   0     1
@@ -378,7 +378,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 1, 1, 0, 2, 0])
 fixed:
 ok 100 tests (seed 7)
 a rule with no oracle:
-FAIL falsified after 2 tests, 7 shrinks (42 attempts, seed 7)
+FAIL falsified after 2 tests, 7 shrinks (39 attempts, seed 7)
 t: a table, 2 rows
   time  px
   0     1
@@ -492,7 +492,7 @@ def laws(buys, sells):
 qc.check(book, laws)
 ```
 ```text
-FAIL falsified after 1 test, 4 shrinks (56 attempts, seed 7)
+FAIL falsified after 1 test, 4 shrinks (52 attempts, seed 7)
 buys: [0]
 sells: [1, 0]
 qc.eq
@@ -536,7 +536,7 @@ qc.check([orders, often], lambda a, b: qc.eq(joined(a, b), lookup(a, b)))
 ```text
 ok 100 tests (seed 7)
 a key that repeats:
-FAIL falsified after 5 tests, 3 shrinks (36 attempts, seed 7)
+FAIL falsified after 5 tests, 3 shrinks (27 attempts, seed 7)
 a: a table, 1 row
   k  c
   0  0
@@ -629,7 +629,7 @@ print("json:")
 qc.check(fields, lambda xs: qc.eq(json_loads(json_dumps(xs)), xs))
 ```
 ```text
-FAIL falsified after 6 tests, 2 shrinks (24 attempts, seed 7)
+FAIL falsified after 6 tests, 3 shrinks (20 attempts, seed 7)
 xs: [","]
 qc.eq
   where  why    a   b
@@ -670,7 +670,7 @@ def on_n(rows):
 qc.check(quotes, lambda t: qc.eq(best(on_n(list(t))), on_n(best(list(t)))))
 ```
 ```text
-FAIL falsified after 8 tests, 7 shrinks (58 attempts, seed 7)
+FAIL falsified after 8 tests, 7 shrinks (57 attempts, seed 7)
 t: a table, 2 rows
   sym  ex   px
   "a"  "N"  1
@@ -698,7 +698,7 @@ print("n of at least 1:")
 qc.check([qc.lists(qc.ints(0, 9)), qc.ints(1, 9)], lambda xs, n: qc.eq(xs[-n:], tail_(xs, n), "loose"))
 ```
 ```text
-FAIL falsified after 10 tests, 0 shrinks (9 attempts, seed 7)
+FAIL falsified after 10 tests, 0 shrinks (7 attempts, seed 7)
 xs: [0]
 n: 0
 qc.eq
@@ -743,7 +743,7 @@ print("by symbol:")
 qc.check(quotes, lambda rows: own(rows, True))
 ```
 ```text
-FAIL falsified after 2 tests, 3 shrinks (43 attempts, seed 7)
+FAIL falsified after 2 tests, 3 shrinks (42 attempts, seed 7)
 rows: [{"sym": "a", "px": 1}, {"sym": "b", "px": None}]
 rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 1, 1, 1, 1, 0])
 by symbol:
@@ -891,7 +891,7 @@ print("adding:")
 qc.check(sales, lambda rows: kept(rows, True))
 ```
 ```text
-FAIL falsified after 6 tests, 4 shrinks (44 attempts, seed 7)
+FAIL falsified after 6 tests, 4 shrinks (42 attempts, seed 7)
 rows: [{"sym": "a", "day": "mon", "n": 1}, {"sym": "a", "day": "mon", "n": 0}]
 qc.eq
   where  why    a  b
@@ -927,7 +927,7 @@ print("carried over:")
 qc.check([rows, qc.ints(0, 8)], lambda xs, k: qc.eq(split(xs, k, True), totals(xs, 0)))
 ```
 ```text
-FAIL falsified after 11 tests, 4 shrinks (60 attempts, seed 7)
+FAIL falsified after 11 tests, 4 shrinks (49 attempts, seed 7)
 xs: [1, 0]
 k: 1
 qc.eq
@@ -968,7 +968,7 @@ print("fixed:")
 qc.check([d, d], lambda x, y: laws(x, y, True))
 ```
 ```text
-FAIL falsified after 1 test, 0 shrinks (12 attempts, seed 7)
+FAIL falsified after 1 test, 0 shrinks (9 attempts, seed 7)
 x: {}
 y: {"a": 0}
 qc.eq
@@ -1015,7 +1015,7 @@ qc.check(log, None)
 sh("rm -f " + F)
 ```
 ```text
-FAIL falsified after 7 tests, 4 shrinks (43 attempts, seed 7)
+FAIL falsified after 7 tests, 5 shrinks (32 attempts, seed 7)
 qc.post qc.eq
   step  cmd     arg   res  model
   0     append  ""    3    [""]   ok

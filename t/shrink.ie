@@ -92,6 +92,12 @@ r : qc.check(qc.bulk(0, 1000, 1000, 1200), lambda x: min(x) < 3, v:0, seed:5)
 T("a block whose items all matter: as near as they can come, and it says that it stopped", [r["args"][0] = range(1000) * 0 + 3, r["unfinished"] != "", r["attempts"] = 2000])
 r : qc.check([qc.bulk(0, 1000, 2500, 2500), qc.lists(qc.ints())], lambda x, y: len(y) < 3 or min(x) < 1, v:0, seed:5, n:500)
 T("and it keeps nothing else from being shrunk", [r["args"][1] = [0, 0, 0], r["unfinished"] != ""])
+for c in [["a long str", qc.strs(None, 0, 300), lambda x: len(x) < 250], ["a long list", qc.lists(qc.ints(0, 1000), 0, 300), lambda x: len(x) < 250], ["a long table", qc.tables({"a": qc.ints(0, 1000)}, 0, 300), lambda t: len(t) < 100]]:
+    r : qc.check(c[1], c[2], v:0, seed:5, n:400)
+    x : r["x"][r["x"].keys()[0]]
+    T("the length alone, " + c[0], [r["unfinished"] = "", r["attempts"] < 1000, len(x) = (100 if type(x) = "table" else 250), (x = "a" * 250) if type(x) = "str" else (sum(x.a) if type(x) = "table" else sum(x)) = 0])
+r : qc.check(qc.strs(None, 0, 300), lambda x: len(x) < 200 or x[190] = "a", v:0, seed:5, n:400)
+T("one item of many that matters", [r["unfinished"] = "", r["args"][0] = "a" * 190 + "b" + "a" * 9])
 to("a str", qc.strs(), lambda x: "b" not in x, "\"b\"")
 to("a dict", qc.dicts(qc.strs("ab"), qc.ints()), lambda d: len(d.keys()) < 3, "{\"\": 0, \"a\": 0, \"b\": 0}")
 

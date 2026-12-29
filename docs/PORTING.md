@@ -100,6 +100,8 @@ that a listing said to be whole is (`t/whole.ie`).
 - **`eq` fails when it is given an error**, on either side or both. Two errors with one message were equal, and a misspelt helper used on both sides passed every
   input. Comparing refusals is asked for, by `outcome`. Errors inside a value are part of it, and compared by message; `same` and `diff` give an answer and no verdict, so they compare all errors so.
 - **A class is taken for a function that makes a value**, since it can be called, and refused where a verdict or a generator is wanted.
+- **A long list is made plain before it is made short**: its items go to their simplest all together, then by halves. When the length is what matters that is most of the work, and
+  of items that are alike the shrinker has to drop only one to know about the others.
 - **A long block is shrunk from the coarse to the fine**: chunks dropped, chunks to the origin, all items as near as they can come together; single items come last of all passes, so that they
   use up no attempts that the other choices need.
 - **Ids given to `unmask` that no mask has** are told of after a run and not refused, since the mask may be registered later, and `QC_UNMASK` may be set for several scripts.

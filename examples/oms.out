@@ -15,7 +15,7 @@ ok 100 tests (seed 7)
   filled and split  45  45.00
 
 with a fault: a position that goes through zero keeps its old average:
-FAIL falsified after 114 tests, 8 shrinks (195 attempts, seed 7)
+FAIL falsified after 114 tests, 8 shrinks (145 attempts, seed 7)
 qc.inv qc.eq
   step  cmd    arg                                       res   model
   0     order  {"sym": "A", "side": "buy", "qty": 10...  0     {"held": {"A": 0, "B": 0, "C": 0}, "c...  ok

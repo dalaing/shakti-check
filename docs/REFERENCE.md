@@ -242,7 +242,7 @@ qc.check(t, lambda t: len(t) < 3 or t.at[2] < 9)
 ```
 ```text
 ok 100 tests (seed 7)
-FAIL falsified after 6 tests, 21 shrinks (710 attempts, seed 7)
+FAIL falsified after 6 tests, 19 shrinks (534 attempts, seed 7)
 t: a table, 3 rows
   id  at  until
   1   0   0

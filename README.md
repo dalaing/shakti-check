@@ -8,7 +8,7 @@ import qc
 qc.check(qc.lists(qc.ints(0, 100)), lambda xs: xs = sorted(xs))
 ```
 ```text
-FAIL falsified after 2 tests, 2 shrinks (58 attempts, seed 7)
+FAIL falsified after 2 tests, 2 shrinks (49 attempts, seed 7)
 xs: [1, 0]
 rerun: qc.again()  or  qc.recheck(gen, prop, [1, 1, 1, 0, 0])
 ```
@@ -36,7 +36,7 @@ nearly always a simplest one, though not certain to be. The report above was fal
 | in the report | what it says |
 |---|---|
 | `falsified after 2 tests` | two examples passed and the next one broke the rule |
-| `2 shrinks (58 attempts` | 58 other inputs were tried, and two of them failed and were simpler than the one before |
+| `2 shrinks (49 attempts` | 49 other inputs were tried, and two of them failed and were simpler than the one before |
 | `xs: [1, 0]` | the counterexample, under the property's own name for it |
 | `seed 7` | the same seed draws the same examples, in any process and on any machine |
 | `rerun:` | `qc.again()` tests this counterexample again, which is how you see that a fix worked; the longer form does it in another session |
@@ -131,7 +131,7 @@ qc.check(qc.lists(interval), lambda xs: len(xs) < 2 or xs[0]["hi"] < 5)
 ```text
 [0, 42, 16, 4, 14] [1, 17, 17, 1, 1]
 [{"lo": 0, "hi": 6}, {"lo": 1, "hi": 4}]
-FAIL falsified after 2 tests, 2 shrinks (206 attempts, seed 7)
+FAIL falsified after 2 tests, 2 shrinks (196 attempts, seed 7)
 xs: [{"lo": 0, "hi": 5}, {"lo": 0, "hi": 0}]
 rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 5, 1, 0, 0, 0])
 ```
