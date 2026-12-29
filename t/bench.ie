@@ -1,0 +1,18 @@
+# Tests a second, for README.md: SHAKTI_LIB=$PWD shakti t/bench.ie
+import qc
+def m(name, g, p, n):
+    best : 0
+    for i in range(3):
+        r : qc.check(g, p, n:n, v:0, seed:7)
+        best : max(best, int(r["n"] / r["secs"]))
+    print(name + ": " + str(best))
+def yes(x):
+    return True
+m("ints", qc.ints(), yes, 5000)
+m("a pair of ints, and an addition", [qc.ints(), qc.ints()], lambda x, y: x + y = y + x, 3000)
+m("lists of ints, to 10", qc.lists(qc.ints(), 0, 10), yes, 1000)
+m("strs", qc.strs(), yes, 1000)
+m("lists of ints", qc.lists(qc.ints()), yes, 500)
+m("a machine", qc.machine({"up": {"next": lambda m, a, r: m + 1}, "down": {"next": lambda m, a, r: m - 1}}, start:0), yes, 300)
+m("values", qc.values(), yes, 300)
+m("tables", qc.tables({"a": qc.ints(), "b": qc.strs()}), yes, 200)

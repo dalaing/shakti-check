@@ -1,0 +1,51 @@
+# Testing a language with programs: expressions are generated as text, evaluated, and compared with a model that
+# computes the answer another way. A known finding is masked, so that the run goes on past it.
+import qc
+qc.cfg["db"] : None
+qc.cfg["seed"] : 7
+
+# An expression is its text and the value the model gives it. The model of // rounds down, computed from the
+# remainder's sign rather than by the operator under test.
+def lit(n):
+    return {"src": str(n) if n >= 0 else "(" + str(n) + ")", "val": n}
+def floordiv(a, b):
+    n : 0
+    r : abs(a)
+    while r >= abs(b):
+        r : r - abs(b)
+        n : n + 1
+    if (a < 0) = (b < 0):
+        return n
+    return 0 - n - int(r > 0)
+def op(o, a, b):
+    x : a["val"]
+    y : b["val"]
+    if o = "//":
+        qc.assume(y != 0 and abs(x) < 1000)
+    v : x + y if o = "+" else x - y if o = "-" else x * y if o = "*" else floordiv(x, y)
+    return {"src": "(" + a["src"] + " " + o + " " + b["src"] + ")", "val": v}
+def exprs(g):
+    return qc.composite(lambda: op(qc.draw(qc.elements(["+", "-", "*", "//"])), qc.draw(g), qc.draw(g)))
+expr : qc.recursive(qc.ints(-9, 9).map(lit), exprs, depth:3)
+
+print("the interpreter agrees with the model:")
+qc.check(expr, lambda e: qc.eq(eval(e["src"]), e["val"]))
+
+# The same property of a calculator with a bug: its // rounds towards zero.
+def wrong(src):
+    """Evaluate, but as if every quotient were rounded towards zero."""
+    x : eval(src.replace(" // ", " / "))
+    return int(x)
+print("\na calculator that rounds towards zero (false):")
+quotient : qc.composite(lambda: op("//", lit(qc.draw(qc.ints(-99, 99))), lit(qc.draw(qc.ints(-9, 9)))))
+qc.check(quotient, lambda e: qc.eq(wrong(e["src"]), e["val"]))
+
+# With the finding registered, whatever it explains is counted and passed over; anything else would still fail.
+qc.known("ROUND-1", "quotient", lambda e: e["val"] < 0, lambda e, got: got = e["val"] + 1)
+def masked(e):
+    got : wrong(e["src"])
+    if qc.same(got, e["val"]) or type(qc.excuse("quotient", e, got)) = "str":
+        return True
+    return qc.eq(got, e["val"])
+print("\nthe same with the finding masked:")
+qc.check(quotient, masked)

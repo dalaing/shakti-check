@@ -1,0 +1,19 @@
+# A first property, and what a failure looks like.
+import qc
+qc.cfg["db"] : None                     # save no failures: every run of this script searches afresh
+qc.cfg["seed"] : 7                      # and searches the same way
+
+# The generator describes the inputs: any list of ints from 0 to 99.
+ints : qc.lists(qc.ints(0, 99))
+
+# A rule that holds.
+print("reversing twice gives the list back:")
+qc.check(ints, lambda xs: qc.eq(reverse(reverse(xs)), xs))
+
+# One that does not. The report shows what is left of the first example to fail when nothing simpler does.
+print("\nreversing gives the list back (false):")
+qc.check(ints, lambda xs: xs = reverse(xs))
+
+# Two inputs with names. The generator is a dict, and the property's parameters choose from it by name.
+print("\na list has at least n items (false):")
+qc.check({"xs": qc.lists(qc.ints(0, 9)), "n": qc.ints(0, 5)}, lambda n, xs: n <= len(xs))

@@ -1,0 +1,15 @@
+the interpreter agrees with the model:
+ok 100 tests (seed 7)
+
+a calculator that rounds towards zero (false):
+FAIL falsified after 4 tests, 5 shrinks (40 attempts, seed 7)
+e: {"src": "(1 // (-2))", "val": -1}
+qc.eq
+  where  why    a  b
+  value  value  0  -1
+rerun: qc.again()  or  qc.recheck(gen, prop, [1, -2])
+
+the same with the finding masked:
+ok 100 tests (seed 7)
+  label          n   %      needs
+  known ROUND-1  25  25.00

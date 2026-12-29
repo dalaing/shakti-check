@@ -1,0 +1,30 @@
+# Recursive data.
+import qc
+qc.cfg["db"] : None
+qc.cfg["seed"] : 7
+
+# qc.trees(leaf, node, lo, hi): a node has lo to hi children, and node builds one from the list of them, which
+# are values already. Here it has two, a leaf is an int, and a node is a dict.
+def fork(kids):
+    return {"left": kids[0], "right": kids[1]}
+tree : qc.trees(qc.ints(0, 9), fork, 2)
+
+def nodes(t):
+    return 0 if type(t) = "int" else 1 + nodes(t["left"]) + nodes(t["right"])
+def leaves(t):
+    return 1 if type(t) = "int" else leaves(t["left"]) + leaves(t["right"])
+def depth(t):
+    return 0 if type(t) = "int" else 1 + max(depth(t["left"]), depth(t["right"]))
+
+print("a binary tree has one more leaf than it has nodes:")
+qc.check(tree, lambda t: leaves(t) = nodes(t) + 1)
+
+print("\nevery tree is less than three deep (false):")
+qc.check(tree, lambda t: depth(t) < 3)
+
+# What did the examples look like? A label counts the examples it is given in.
+def count(t):
+    qc.classify("a leaf", type(t) = "int")
+    qc.classify("over 10 nodes", nodes(t) > 10)
+print("\nhow large the trees were:")
+qc.check(tree, count)

@@ -1,0 +1,37 @@
+# A stateful test: a stack beside a model of it, with a bug planted in pop.
+import qc
+qc.cfg["db"] : None
+qc.cfg["seed"] : 7
+
+# The real system. pop answers with the first item, not the last, once more than two are stacked.
+S : {"items": []}
+def push(x):
+    S["items"].append(x)
+def pop():
+    xs : S["items"]
+    S["items"] : xs[:-1]
+    return xs[0] if len(xs) > 2 else xs[-1]
+def clear():
+    S["items"] : []
+    return []                           # and the model starts empty
+
+# The model is a list. Each command says when it can run, what its input is, how to call the system, whether the
+# answer is right by the model, and what the model is afterwards.
+cmds : {
+    "push": {
+        "gen": lambda m: qc.ints(0, 9),
+        "run": push,
+        "next": lambda m, x, r: catenate(m, [x])
+    },
+    "pop": {
+        "pre": lambda m: len(m) > 0,
+        "run": lambda _: pop(),
+        "post": lambda m, x, r: r = m[-1],
+        "next": lambda m, x, r: m[:-1]
+    }
+}
+
+# The machine is a generator, and drawing from it runs one sequence of commands. The postconditions are the
+# test, so there is no other property.
+print("a stack, checked against a list (pop is wrong once three items are stacked):")
+qc.check(qc.machine(cmds, start:clear), None)

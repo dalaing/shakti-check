@@ -1,0 +1,13 @@
+reversing twice gives the list back:
+ok 100 tests (seed 7)
+
+reversing gives the list back (false):
+FAIL falsified after 5 tests, 6 shrinks (42 attempts, seed 7)
+xs: [0, 1]
+rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 1, 1, 0])
+
+a list has at least n items (false):
+FAIL falsified after 1 test, 0 shrinks (4 attempts, seed 7)
+xs: []
+n: 1
+rerun: qc.again()  or  qc.recheck(gen, prop, [0, 1])

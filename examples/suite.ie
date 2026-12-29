@@ -1,0 +1,25 @@
+# Several properties as one script, for CI: main exits with the number that failed, here 1. Try
+#   shakti examples/suite.ie --only sorted --tests 1000
+import qc
+qc.cfg["db"] : None                     # a CI run should not replay failures saved by a developer
+qc.cfg["seed"] : 7
+
+ints : qc.lists(qc.ints(0, 99))
+
+@qc.given("reversing twice", ints)
+def _(xs):
+    return reverse(reverse(xs)) = xs
+
+@qc.given("a sum in any order", ints)
+def _(xs):
+    return sum(xs) = sum(reverse(xs))
+
+@qc.given("the length of a join", [ints, ints])
+def _(xs, ys):
+    return len(catenate(xs, ys)) = len(xs) + len(ys)
+
+@qc.given("already sorted", ints)       # false, so that the script shows a failure
+def _(xs):
+    return qc.eq(xs, sorted(xs))
+
+qc.main(argv)

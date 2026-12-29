@@ -1,0 +1,91 @@
+# Porting notes
+
+shakti-check is a port of Dave Laing's qcheck (MIT). The source was its working tree at commit
+`10bee9218c967696e12cfbbfce929adf90d47262` with uncommitted changes (the tree was being edited), copied on the day of the port. Tested
+on Shakti 0.17.0, macOS, Apple M2.
+
+The engine is the same: an example is a function of a recorded sequence of ints, each drawn in a range with an
+origin; replaying the sequence gives the example again, and shrinking edits the sequence. The interface is new, with the names
+Python programmers know from Hypothesis where there was one.
+
+## Features
+
+| feature of the source | here | |
+|---|---|---|
+| choice sequence, clamped and strict replay | ported | `replay`, `strict`, the setting `clamp` |
+| spans; delete, zero, sort, descend, lower together, keep a sum or a difference, trade, drop runs | ported | the passes of the shrinker, `_PASSES` |
+| | added | passes for a length drawn as a choice of its own, a matrix's columns, blocks, and the three values nearest an origin |
+| small spaces listed, "every input tried" | changed | an odometer over the last sequence in place of a tree of what was seen. A generator that reads the size is never called exhausted |
+| size ramp, budgets, discards, giving up | ported | the default size is 50, for the interpreter's speed |
+| seeds, `again`, `recheck`, the rerun line | ported | the random numbers are made in the library, as Shakti has none, so a seed gives the same run on every machine |
+| labels, classify, collect, cover with confidence bounds | ported | |
+| | added | the setting `secs`; `assume`, `discard` |
+| failure database | changed | only for named checks and suite entries: a function has no text to make a key from |
+| ints, floats, bools, chars, strs, vectors, lists, dicts, elements, weighted choice, optional | ported | |
+| whole values of any kind | ported | `values`, with matrices, and `atoms`; `errors` is apart |
+| | added | `matrices`, and `source`, which writes any value as text that evaluates to it |
+| typed nulls and the wide family of time types | dropped | Shakti has `None` and no typed nulls; `dates`, `times` and `datetimes` are here |
+| tables: sorted, distinct and dependent columns, keys | ported | `ascending`, `distinct`, `dependent`, and `key:` for distinct combinations |
+| tables shaped like a sample | changed | `like(x)`, for any value. Attributes, enumerations and foreign keys do not exist here |
+| keyed tables, attributes on vectors, a table of blocks | dropped | no such values; draw columns with `bulk` for a large table |
+| trees with a range of children | ported | `trees`; the budget is split by uniform cuts. The law on exact counts of nodes was dropped with the older method |
+| | added | `recursive`, after Hypothesis, for data that is not a tree of one kind of node |
+| map, filter, bind, functions that draw | ported | methods as well as functions |
+| properties by position, by name, whole, or drawing for themselves | ported | names are found by asking the function, without running it |
+| `eq` with a diff, `note` | ported | a diff has a path, a reason and both sides as text |
+| | added | `same`, `diff`, `close`, `outcome` as functions of their own; loose and near comparison |
+| errors as failures | changed | an error may be raised or be a value; both count, and `outcome` makes data of either |
+| a backtrace in the report | dropped | Shakti gives a program none |
+| state machines: pre, gen, run, post, update, weights, invariant, init, a finaliser | ported | a dict of commands. `next` may change the model in place. `errors:True` lets a command fail as part of the test |
+| functions named by symbols, to see a fix | not needed | names in a function are looked up when it runs, so `again()` sees a function defined again |
+| suites, main, exit codes, options | changed | `main` is given `argv`, which a module cannot see; `given` collects properties; options are names and numbers |
+| `must` for other test frameworks | ported | the sample files for three frameworks were dropped: none of them exists for Shakti |
+| | added | masks for known findings (`known`, `excuse`, `unmask`) and `xfail` |
+| | added | `join`, because each import of a module runs it again |
+| results as JSON | partly | a result is a dict; `json_dumps` takes the parts that JSON can hold |
+
+Examples ported: a first property, trees, a stack, an order's lifecycle, a suite, the as-of join. New: programs as text
+with a model and a mask. Not ported: the examples over sockets (publish and subscribe, a system in another
+process), the two long worked examples (a market data pipeline and an order management system) with their walkthroughs, the
+cookbook and the tour. The tests were rewritten rather than transliterated, by the same division: core, generators,
+distribution, shrinking, stopping, outcomes, machines, reports, the library's own laws, suites and documents.
+
+## Decisions
+
+- **Verdicts.** `None` passes, so a property may be a run of `assert`s. A property that gives a number or a str is taken for a
+  mistake and fails with a message that says so.
+- **Lists of generators are positional, always.** `check([1, 2], prop)` calls `prop(1, 2)`; a constant list needs `just`.
+- **What counts as the same failure**: the phase and the message, with every run of digits set aside, since messages often
+  quote the input. `same:False` accepts any failure.
+- **The counterexample is drawn again** from its choices before it is reported, because a property may change its input.
+- **A failure that does not come again** with its choices is reported as flaky and not shrunk.
+- **Size and replay.** The shrinker works at the full size, so the rerun line needs no more than the choices. When a failure
+  comes only at the size it was drawn at, the line gives that size.
+- **An error in a state machine's `run` is a failure**, unless the command says that errors are answers. An error
+  in `next` is a mistake in the test, and is reported as an error in a generator.
+- **A command's number** is its place among all commands, not among those that can run; the record is corrected to
+  what ran. So deleting a step does not change what the later ones mean.
+- **Lists come out as a literal would**: ints are a `list[int]`, rows of one length a matrix.
+- **`eq` is strict** by default (types, the sign of zero, the order of a dict), and `"loose"` is there for a model that
+  computes in other types.
+- **State** is kept in dicts at the top of `qc.ie`, one for each concern.
+
+## Things about Shakti that shaped the code
+
+- An error value stored in a variable is silent, and raises when it is dropped or used as a condition. So everything
+  a user's function gives is looked at (`_raised`), and lists that may hold errors are built with `append`: a literal with an error
+  in it is that error.
+- `return f()` inside `try` does not catch an error value that `f` gives, so results are stored first.
+- `repr` of a vector of floats gives six digits, so `show`, `same` and `source` go item by item.
+- `x = None` compares a list item by item, so the code asks for the type.
+- A module is run once for each importer, and shares nothing: see `join` in the reference.
+- A call that lacks an argument, or has a keyword it does not know, fails before the body runs; the message has the
+  parameter's name. That is how a report knows what to call an input. A property that takes `**kw` would be run once by this.
+
+## Limits
+
+- A check cannot stop a property that never returns.
+- The shrinker is greedy: it ends where no single edit helps. Of 40 arbitrary properties of short lists (`t/self.ie`), it found
+  the least counterexample there is for 37.
+- The listing of a small space claims to have tried every input. That is false if a generator reads anything but its
+  choices, and is caught only when the ranges it asks for change.

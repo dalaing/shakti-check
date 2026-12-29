@@ -105,6 +105,10 @@ to("a table of one row", tb, lambda t: "x" not in t.b, "table({\"a\": [0], \"b\"
 to("a matrix loses rows and columns", qc.matrices("int", [1, 6], [1, 6]), lambda x: max(max@ x) < 10, "[[10]]")
 to("and keeps those it needs", qc.matrices("int", [1, 6], [1, 6]), lambda x: shape(x)[1] < 3 or x[0][2] < 10, "[[0, 0, 10]]")
 
+asc : qc.tables({"id": qc.distinct(qc.ints(1, 99)), "at": qc.ascending(qc.ints(0, 9), qc.ints(1, 5))}, 1, 6)
+to("a column in order: later steps rather than a later start", asc, lambda t: len(t) < 3 or t.at[2] < 9, "table({\"id\": [1, 2, 3], \"at\": [0, 4, 9]})")
+to("bools: the later one", qc.vectors("bool", 9, 9), lambda x: not max(x), "[False, False, False, False, False, False, False, False, True]")
+
 # the failure stays what it was
 def two(xs):
     if len(xs) > 0 and max(xs) > 90:

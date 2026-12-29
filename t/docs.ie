@@ -1,0 +1,78 @@
+# What the documents and the examples show is what the library prints.
+import h
+qc : h.qc
+T : h.t
+h.start("docs")
+
+def diffline(a, b):
+    x : a.split("\n")
+    y : b.split("\n")
+    for i in range(max(len(x), len(y))):
+        p : x[i] if i < len(x) else "(nothing)"
+        r : y[i] if i < len(y) else "(nothing)"
+        if p != r:
+            print("  line " + str(i + 1) + " is      " + p)
+            print("  line " + str(i + 1) + " expects " + r)
+            return None
+
+for f in ["reverse", "tree", "stack", "order", "asof", "programs", "suite"]:
+    o : h.script(path_join("examples", f + ".ie"))
+    want : read(path_join("examples", f + ".out"))
+    if o["out"] != want:
+        diffline(o["out"], want)
+    T("examples/" + f + ".ie prints what its .out file says", [o["out"] = want, o["code"] = (1 if f = "suite" else 0)])
+
+# In a document, a block of python followed by one of text is a script and what it prints, at seed 7.
+def blocks(path):
+    """The blocks of a document: each a dict with its kind, text and line."""
+    out : []
+    b : None
+    n : 0
+    for l in read(path).split("\n"):
+        n : n + 1
+        if l.startswith("```"):
+            if type(b) = "NoneType":
+                b : {"kind": l[3:], "text": "", "line": n}
+            else:
+                out.append(b)
+                b : None
+        elif type(b) = "dict":
+            b["text"] : b["text"] + l + "\n"
+    return out
+PRE : "import qc\nqc.cfg[\"seed\"] : 7\nqc.cfg[\"db\"] : None\n"
+for d in ["README.md", path_join("docs", "REFERENCE.md")]:
+    bs : blocks(d)
+    k : 0
+    for i in range(len(bs)):
+        if bs[i]["kind"] = "python":
+            shown : i + 1 < len(bs) and bs[i + 1]["kind"] = "text"
+            o : h.child(PRE + bs[i]["text"].replace("import qc\n", ""))
+            k : k + 1
+            where : d + ", the script at line " + str(bs[i]["line"])
+            if shown:
+                want : bs[i + 1]["text"]
+                if o["out"] != want:
+                    diffline(o["out"], want)
+                T(where + " prints what is shown", o["out"] = want)
+            else:
+                if o["code"] != 0:
+                    print("  " + o["out"][:300])
+                T(where + " runs", o["code"] = 0)
+    T(d + " has scripts", k >= 3)
+
+# every public name is in the reference, and nothing there is made up
+src : read("qc.ie").split("\n")
+ref : read(path_join("docs", "REFERENCE.md"))
+missing : []
+for l in src:
+    if l.startswith("def ") and not l.startswith("def _"):
+        n : l[4:l.find("(")]
+        if ref.find("`" + n + "(") < 0:
+            missing.append(n)
+for k in qc.cfg.keys():
+    if ref.find("| `" + k + "` |") < 0:
+        missing.append("cfg " + k)
+if len(missing) > 0:
+    print("  missing", missing)
+T("every public function and setting is in the reference", len(missing) = 0)
+h.done()

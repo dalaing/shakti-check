@@ -1,0 +1,9 @@
+a stack, checked against a list (pop is wrong once three items are stacked):
+FAIL falsified after 15 tests, 1 shrink (55 attempts, seed 7)
+qc.post
+  step  cmd   arg   res   model
+  0     push  0     None  [0]        ok
+  1     push  0     None  [0, 0]     ok
+  2     push  1     None  [0, 0, 1]  ok
+  3     pop   None  0     None       <-
+rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1])

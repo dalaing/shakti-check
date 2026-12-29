@@ -1,0 +1,26 @@
+# Checking a fast way against an obvious slow one: the asof join against a loop.
+import qc
+qc.cfg["db"] : None
+qc.cfg["seed"] : 7
+
+# Trades and quotes, each in order of time. The times of both are drawn from the same few, so that they meet.
+trades : qc.tables({"time": qc.ascending(qc.ints(0, 9), qc.ints(0, 5)), "size": qc.ints(1, 9)}, 1, 8)
+quotes : qc.tables({"time": qc.ascending(qc.ints(0, 9), qc.ints(0, 5)), "price": qc.ints(100, 109)}, 1, 8)
+
+def slow(t, q):
+    """For each trade the price of the last quote at or before it."""
+    out : []
+    for a in t.time:
+        p : None
+        for i in range(len(q)):
+            if q.time[i] <= a:
+                p : q.price[i]
+        out.append(p)
+    return out
+
+def agree(t, q):
+    j : t asof q
+    qc.classify("some trade is before every quote", t.time[0] < q.time[0])
+    return qc.eq(j.price, slow(t, q), "loose")
+print("the asof join agrees with a loop:")
+qc.check({"t": trades, "q": quotes}, agree)

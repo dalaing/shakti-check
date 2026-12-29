@@ -1,0 +1,56 @@
+# A stateful test of a system that is a state machine itself: an order's life, with the table of transitions
+# from its specification as the model.
+import qc
+qc.cfg["db"] : None
+qc.cfg["seed"] : 7
+
+# What may happen in each state, and the state it leads to. Anything else may not happen.
+NEXT : {
+    "new": {"ack": "open", "reject": "rejected", "cancel": "cancelled"},
+    "open": {"part": "partial", "fill": "filled", "cancel": "cancelled"},
+    "partial": {"part": "partial", "fill": "filled", "cancel": "cancelled"},
+    "rejected": {}, "cancelled": {}, "filled": {}
+}
+EVENTS : ["ack", "reject", "cancel", "part", "fill"]
+
+# The system. The bug: a fill after a partial fill leaves the order partly filled.
+ORDER : {"state": "new"}
+def on(event):
+    s : ORDER["state"]
+    if s = "new" and event = "ack":
+        ORDER["state"] : "open"
+    elif s = "new" and event = "reject":
+        ORDER["state"] : "rejected"
+    elif event = "cancel" and s in ["new", "open", "partial"]:
+        ORDER["state"] : "cancelled"
+    elif event = "part" and s in ["open", "partial"]:
+        ORDER["state"] : "partial"
+    elif event = "fill" and s = "open":
+        ORDER["state"] : "filled"
+    elif event = "fill" and s = "partial":
+        ORDER["state"] : "partial"
+    else:
+        raise "order: " + event + " not allowed in " + s
+    return ORDER["state"]
+
+# The commands are built from the table, one for each event.
+def command(event):
+    return {
+        "pre": lambda m: event in NEXT[m],
+        "run": lambda _: on(event),
+        "post": lambda m, a, r: qc.eq(r, NEXT[m][event]),
+        "next": lambda m, a, r: NEXT[m][event]
+    }
+cmds : {}
+for e in EVENTS:
+    cmds[e] : command(e)
+def fresh():
+    ORDER["state"] : "new"
+    return "new"
+
+print("the order follows its table (false: a fill after a partial fill):")
+qc.check(qc.machine(cmds, start:fresh), None)
+
+# A rule about the table itself. Three states and five events are fifteen inputs, so all of them are tried.
+print("\nno event is allowed in a terminal state:")
+qc.check([qc.elements(["rejected", "cancelled", "filled"]), qc.elements(EVENTS)], lambda s, e: e not in NEXT[s])
