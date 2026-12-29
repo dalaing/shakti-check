@@ -87,6 +87,8 @@ to("two that must differ", [qc.ints(0, 9), qc.ints(0, 9)], lambda a, b: a >= b, 
 to("two that must agree", [qc.ints(0, 30), qc.ints(0, 30)], lambda a, b: not (a = b and a > 10), "11; 11", 10, 1500)
 to("a difference", [qc.ints(0, 1000), qc.ints(0, 1000)], lambda a, b: a - b < 100, "100; 0")
 to("a sum", [qc.ints(0, 1000), qc.ints(0, 1000)], lambda a, b: a + b < 1500, "500; 1000")
+M : qc.ints(0, 1000000)
+to("a distance, both ends as low as can be", [M, M], lambda a, b: a < 5000 or b < a + 77 or b > a + 200000, "5000; 5077")
 to("a product", [qc.ints(0, 99), qc.ints(0, 99)], lambda a, b: a * b < 51, "1; 51")
 to("a gap in whole numbers", [qc.ints(), qc.ints()], lambda a, b: a = b, "0; 1")
 
