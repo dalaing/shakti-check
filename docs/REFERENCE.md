@@ -300,10 +300,28 @@ An error in `pre`, `gen` or `next` is a mistake in the test, reported as an erro
 | | |
 |---|---|
 | `known(id, family, matches, tolerate)` | register a mask: `matches(case)` recognises the inputs it is about, `tolerate(case, got)` the outcome it has |
-| `excuse(family, case, got)` | the id of a mask that explains this, or `None`; counted in `known` and as a label |
+| `excuse(family, case, got)` | the id of a mask that explains this, a str, or `False`; counted in `known` and as a label |
 | `unmask(*ids)` | ignore these, or `"all"`. The variable `QC_UNMASK` does the same, with commas between |
 | `remask()` | use them all again |
 | `mask_hits()` | the same, over all the checks of this process |
+
+Ask `excuse` only about a mismatch, or it counts what was right. Its answer goes in an `if`, or through `bool` at the end of a property,
+since a property that gives a str fails:
+
+```python
+qc.known("F1", "half", lambda x: x < 0, lambda x, got: got = x // 2 + 1)
+def half(x):
+    return int(x / 2)                   # rounds towards zero
+def prop(x):
+    got : half(x)
+    return got = x // 2 or bool(qc.excuse("half", x, got))
+qc.check(qc.ints(-99, 99), prop)
+```
+```text
+ok 100 tests (seed 7)
+  label     n   %      needs
+  known F1  29  29.00
+```
 
 In a suite, the setting `xfail:"F17"` says that a property fails for a known reason: it is ok while it does, and not
 once it passes.

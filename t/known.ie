@@ -35,8 +35,8 @@ l : {}
 for c in r["cover"]:
     l[c["label"]] : c["n"]
 T("and shown with the labels", [l["known D1"] = r["known"]["D1"], "known D2" in l])
-T("a mask is for its own family", qc.check(1, lambda x: type(qc.excuse("sub", [7, 1], 0)) = "NoneType")["ok"])
-T("tolerate: another wrong answer for the same input is not excused", qc.check(1, lambda x: type(qc.excuse("div", [-3, 2], {"ok": True, "value": 50})) = "NoneType")["ok"])
+T("a mask is for its own family", qc.check(1, lambda x: type(qc.excuse("sub", [7, 1], 0)) = "bool")["ok"])
+T("tolerate: another wrong answer for the same input is not excused", qc.check(1, lambda x: type(qc.excuse("div", [-3, 2], {"ok": True, "value": 50})) = "bool")["ok"])
 qc.unmask("D2")
 r : qc.check(two, agree, n:400)
 T("unmask: the bug shows again", [not r["ok"], r["args"][0] = 7])
@@ -55,10 +55,13 @@ T("the first that matches", o["out"].endswith("{\"A\": 1, \"B\": 0}\n"))
 sh_ : h.child("""import qc
 qc._K["off"]["A"] : True
 qc.known("A", "f", lambda c: True)
-qc.check(1, lambda x: type(qc.excuse("f", x, 0)) = "NoneType", v:0)["ok"]
-print(qc._raised(True))
+print(qc.check(1, lambda x: not qc.excuse("f", x, 0), v:0)["ok"])
 """)
-T("a mask that is off when it is made is off", sh_["code"] = 0)
+T("a mask that is off when it is made is off", sh_["out"] = "True\n")
+T("a property that ends in `or excuse` fails when nothing excuses", [not qc.check(5, lambda x: x < 0 or qc.excuse("none", x, 0), v:0)["ok"], not qc.check(5, lambda x: x < 0 or bool(qc.excuse("none", x, 0)), v:0)["ok"]])
+qc.known("Y", "yes", lambda c: True)
+T("the form for the end of a property", qc.check(5, lambda x: x < 0 or bool(qc.excuse("yes", x, 0)), v:0)["ok"])
+T("the id itself is no answer, and is refused", not qc.check(5, lambda x: x < 0 or qc.excuse("yes", x, 0), v:0)["ok"])
 def bad(c):
     raise "mask " + str(c)
 qc.known("M", "bad", bad)

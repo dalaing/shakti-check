@@ -44,7 +44,7 @@ qc.check(quotient, lambda e: qc.eq(wrong(e["src"]), e["val"]))
 qc.known("ROUND-1", "quotient", lambda e: e["val"] < 0, lambda e, got: got = e["val"] + 1)
 def masked(e):
     got : wrong(e["src"])
-    if qc.same(got, e["val"]) or type(qc.excuse("quotient", e, got)) = "str":
+    if qc.same(got, e["val"]) or qc.excuse("quotient", e, got):
         return True
     return qc.eq(got, e["val"])
 print("\nthe same with the finding masked:")

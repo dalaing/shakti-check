@@ -2030,7 +2030,8 @@ def known(id, family, matches, tolerate:None):
     return None
 
 def excuse(family, case, got):
-    """The id of a mask for this case and what it gave, or None. The example is counted as `known <id>`."""
+    """The id of a mask for this case and what it gave, or False: None would let a property that ends in
+    `or excuse(...)` pass. The example is counted as `known <id>`."""
     _inrun("excuse")
     off : _K["off"]
     for m in _K["masks"]:
@@ -2046,7 +2047,7 @@ def excuse(family, case, got):
                 _E["H"].append(m["id"])
             label("known " + m["id"])
             return m["id"]
-    return None
+    return False
 
 def unmask(*ids):
     """Ignore these masks ("all" for every one), to see what they hide. The variable QC_UNMASK does the

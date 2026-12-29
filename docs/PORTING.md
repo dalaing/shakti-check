@@ -90,6 +90,8 @@ that a listing said to be whole is (`t/whole.ie`).
   for itself would lower it for every file.
 - **A copy that is not joined cannot be found** by `main`: modules share no state and the language lists no names. The
   reference says so first, and shows a layout in which it is hard to miss.
+- **`excuse` gives `False`**, not `None`, when no mask explains a mismatch: a property may end in `or`, and `None` passes.
+- **Floats are finite unless asked for**, in vectors, matrices and what `like` makes as in `floats()`. `atoms` and `values`, which are for anything there is, have the others.
 - **Coverage** fails on evidence of a million to one, by a likelihood ratio (a uniform mixture over the rates) that holds at every
   look. Rates are measured on random examples at the full size, never on a listing or on the small examples a run begins with,
   so the run stops growing its examples from the first `cover` on.
