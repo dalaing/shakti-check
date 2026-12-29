@@ -134,4 +134,6 @@ T("a small machine is listed, each sequence once", [r["stop"] = "exhausted", mos
 r : qc.check(qc.machine({"open": {"pre": lambda m: m = 0, "next": lambda m, a, r: 1}, "close": {"pre": lambda m: m = 1, "next": lambda m, a, r: 0}, "tick": {}}, start:0), lambda t: len(t) < 4)
 c : r["choices"]
 T("the choices reported are those that ran", [qc.recheck(qc.machine({"open": {"pre": lambda m: m = 0, "next": lambda m, a, r: 1}, "close": {"pre": lambda m: m = 1, "next": lambda m, a, r: 0}, "tick": {}}, start:0), lambda t: len(t) < 4, c)["stale"] = False, len(r["args"][0]) = 4])
+r : qc.recheck(qc.machine({"open": {"pre": lambda m: m = 0, "next": lambda m, a, r: 1}, "close": {"pre": lambda m: m = 1, "next": lambda m, a, r: 0}, "tick": {}}, start:0), lambda t: False, [1, 1, 1, 0, 1, 0, 0])
+T("the number of a command that cannot run stands for the next that can, and is put right", [cmds_of({"trace": r["args"][0]}) = ["tick", "open", "close"], r["choices"] = [1, 2, 1, 0, 1, 1, 0], r["stale"]])
 h.done()

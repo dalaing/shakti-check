@@ -125,6 +125,19 @@ def kinds(same):
 T("an error shrinks to the least example of the same error", kinds(True) = ["too big [91]", "too long [0, 0, 0, 0]"])
 k : kinds(False)
 T("same:False: to the least of any", "too big [91]" in k)
+def steps(x):
+    if x > 90:
+        raise "over"
+    if x > 10:
+        raise "near"
+far : []
+near : []
+for s in range(1, 13):
+    r : qc.check(qc.ints(0, 100), steps, n:5, seed:s, shrinks:0)
+    if r["err"] = "over":
+        far.append(qc.check(qc.ints(0, 100), steps, n:5, seed:s)["args"][0])
+        near.append(qc.check(qc.ints(0, 100), steps, n:5, seed:s, same:False)["args"][0])
+T("a simpler example that fails in another way is not taken, unless same:False", [len(far) > 0, min(far) = 91, max(far) = 91, max(near) = 11])
 def tells(x):
     if x > 60:
         raise "no " + str(x) + " please"
