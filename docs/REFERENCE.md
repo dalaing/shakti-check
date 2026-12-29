@@ -89,7 +89,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `stale` | (`recheck`) the choices no longer fit the generator |
 | `secs` | time taken |
 
-A run stops at the first failure; when a space of at most `n` inputs has been listed; or at `n` tests, unless the rate
+A run stops at the first failure; when every input has been listed, if the choices that make them go together in at most `n` ways; or at `n` tests, unless the rate
 of a `cover` is still in doubt.
 
 ### What `cover` promises
@@ -133,7 +133,7 @@ Each shrinks towards the value given last.
 | `floats(lo, hi, special:False)` | a finite float; with `special`, also nan, the infinities and `-0.0`. The ends of a range, and 0 if it is inside, come up often. In a range whose ends are both under 4e18 the values are multiples of powers of two, so that one with 0 in it gives nothing nearer 0 than a 2^62nd of its greater end, but 0. Towards whole numbers near 0 |
 | `strs(alphabet, lo, hi)` | a str of `lo` to `hi` characters; `qc.AZ` (letters, digits, space) if no alphabet is given, `qc.BYTES` for any byte but 0. Towards `""` and the first characters |
 | `chars(alphabet)` | a char |
-| `dates(lo, hi)` | a date from one to the other, given as dates or `"2024-02-29"` |
+| `dates(lo, hi)` | a date from one to the other, given as dates or `"2024-02-29"`, and `datetimes` likewise. Shakti has dates from 1900-01-01 to 9999-12-31 only |
 | `times()` | a time of day |
 | `datetimes(lo, hi)` | a datetime on such a date |
 | `elements(xs)` | an item of a list, vector or str, or a row of a matrix; the first |

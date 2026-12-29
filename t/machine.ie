@@ -163,6 +163,11 @@ for g in [c, qc.just(c), qc.elements([c]), qc.one_of([c, qc.just(c)]), qc.option
     all.append(qc.check(qc.one_of([g, g]), once)["ok"])
 T("each example has an instance of its own", [min(qc._norm(all)), len(all) = 7, c.n = 0])
 
+# what pre gives is true or false, as a condition has it
+r : qc.check(qc.machine({"up": {"next": lambda m, a, r: m + 1}, "bad": {"pre": lambda m: [m > 1, True]}}, start:0), None, v:0)
+T("pre: a list of bools is told with its command", [not r["ok"], r["err"].startswith("pre of \"bad\": it gave [False, True], not True or False")])
+T("pre: a number will do", qc.check(qc.machine({"a": {"pre": lambda m: 2 - m, "next": lambda m, a, r: m + 1}}, start:0, steps:[5, 9]), lambda t: len(t) = 2, v:0)["ok"])
+
 # a mistake in pre, gen or next is told with its command and the steps before it
 for w in [["pre", lambda m: m.x], ["gen", lambda m: m + "a"], ["next", lambda m, a, r: m + "a"]]:
     c : {"up": {"next": lambda m, a, r: m + 1}, "bad": {"pre": lambda m: m > 1}}

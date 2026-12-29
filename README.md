@@ -163,7 +163,8 @@ the counts leave out those before it was first called, two here. A rate
 that is met fails less than once in a million runs; a rate a little too low may pass. `qc.assume(cond)` drops an example
 the rule does not speak of. When that is nearly all of them the run fails, rather than pass having tested nothing.
 
-When there are no more inputs than `n`, each is tried once, and the pass is a proof:
+When a generator has few inputs, each may be tried once, and the pass is a proof, which the report says. That takes a generator whose choices can be
+put together in no more than `n` ways; one with a filter, or whose length varies, may have more of those than inputs, and is sampled:
 
 ```python
 qc.check([qc.bools(), qc.bools()], lambda a, b: (not (a and b)) = ((not a) or (not b)))

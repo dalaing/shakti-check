@@ -178,6 +178,7 @@ T("specials: among the draws", [777 in qc.sample(qc.specials([777], qc.ints(0, 9
 T("widening: grows with the size", [qc.widening(0, 100)(0) = [0, 0], qc.widening(0, 100)(50) = [0, 100], qc.widening(0, 100)(25) = [0, 50]])
 T("tries: how often a filter draws", [qc.check(qc.ints(0, 99999).filter(lambda x: x % 5 = 0), lambda x: True, tries:1)["disc"]["discard"] > 100, qc.check(qc.ints(0, 99999).filter(lambda x: x % 5 = 0), lambda x: True)["disc"].keys() = []])
 T("mistakes are refused", [
+    h.says(lambda: qc.dates("1850-01-01", "1950-01-01"), "qc: dates and datetimes take dates, or strs like \"2024-02-29\", from 1900-01-01"), h.says(lambda: qc.datetimes("1899-12-31"), "qc: dates and"), h.says(lambda: qc.dates("today"), "qc: dates and"),
     h.says(lambda: qc.dates(1, 2), "qc: dates"),
     h.says(lambda: qc.floats("a", 2), "qc: floats"),
     h.says(lambda: qc.floats(2, 1), "qc: floats"),

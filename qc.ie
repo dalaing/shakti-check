@@ -1158,10 +1158,15 @@ def _ymd(z, dot):
 def _days(x):
     """Days from 1970-01-01 to a date, or to one written YYYY-MM-DD."""
     _raised(x)
+    d : x
     if type(x) = "str":
-        x : _raised(date(x))
-    if type(x) != "date":
-        raise "qc: dates takes dates, or strs that are"
+        try:
+            d : date(x)
+        except as e:
+            d : e
+    if type(d) != "date":
+        raise "qc: dates and datetimes take dates, or strs like \"2024-02-29\", from 1900-01-01 to 9999-12-31 (the language has no others), not " + show(x)
+    x : d
     p : str(x).split("-")
     y : int(p[0])
     m : int(p[1])
@@ -2157,6 +2162,16 @@ def _part(f, what, name, rows, *args):
         raise t
     return x
 
+def _truth(x):
+    """Is it true, as a condition has it?"""
+    try:
+        ok : True if x else False
+    except as e:
+        ok : e
+    if type(ok) = "error":
+        raise "it gave " + _cut_to(show(x), 60) + ", not True or False"
+    return ok
+
 def _broken(rows, what):
     _E["T"] : rows
     raise what
@@ -2201,6 +2216,8 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
             ok : True
             if not _none(f):
                 ok : _part(f, "pre", names[i], rows, m)
+                if type(ok) != "bool":
+                    ok : _part(_truth, "pre", names[i], rows, ok)
             if ok:
                 can.append(i)
             else:
