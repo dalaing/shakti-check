@@ -1,0 +1,81 @@
+# A call with the wrong arguments is an error value, silent when it is stored or decorates a function: what registers a
+# property or a mask, or judges one, has to raise.
+import h
+qc : h.qc
+T : h.t
+h.start("calls")
+
+g : qc.ints(0, 9)
+yes : lambda x: True
+START : "import qc\nqc.cfg[\"db\"] : None\ng : qc.ints(0, 9)\n@qc.given(\"fine\", g)\ndef _(x):\n    return True\n"
+def suite(src, *args):
+    return h.child(START + src + "\nqc.main(argv)\n", *args)
+ONE : "\ndef _(x):\n    return False\n"
+TWO : "\ndef _(x, y):\n    return False\n"
+
+# decorators that would have dropped the property, and had the suite pass
+for c in [["@qc.given(\"a\", g, g)" + TWO, "too many arguments: @qc.given("],
+          ["@qc.given(\"a\")" + ONE, "the argument gen is missing: @qc.given("],
+          ["@qc.given(g)" + ONE, "the argument gen is missing: @qc.given("],
+          ["@qc.given()" + ONE, "the argument name is missing: @qc.given("],
+          ["@qc.given" + ONE, "the argument gen is missing: @qc.given("],
+          ["@qc.given(g, \"a\")" + ONE, "qc: given: the name of a property is a str"],
+          ["@qc.given(\"a\", g, name:\"x\")" + ONE, "name is given twice: @qc.given("],
+          ["@qc.given(\"a\", [g, g], {\"n\": 5})" + TWO, "too many arguments: @qc.given("],
+          ["@qc.given(\"a\", g, m:5)" + ONE, "there is no setting \"m\""],
+          ["@qc.given(\"a\", g, n:\"5\")" + ONE, "n is the number of tests"],
+          ["@qc.given(\"a\", qc.itns(0, 9))" + ONE, "'itns'"],
+          ["@qc.given(\"a\", g, xfail:False)" + ONE, "xfail names the finding"],
+          ["qc.given(\"a\", g)" + ONE, "given(\"a\") has no property"],
+          ["x : qc.given(\"a\", g)(5)", "what given(\"a\") decorates must be a function"],
+          ["x : qc.given(\"a\", g)(qc.nothing)", "'nothing'"],
+          ["qc.cfg[\"tests\"] : 500", "there is no setting \"tests\", and qc.cfg has it"],
+          ["r : qc.check(g)", "the argument prop is missing: check("],
+          ["r : qc.must(g, lambda x: False, 5)", "too many arguments: must("],
+          ["x : qc.known(\"F1\", \"f\")", "the argument matches is missing: known("],
+          ["x : qc.join()", "the argument other is missing: join("]]:
+    o : suite(c[0])
+    T("stops the script: " + c[0].split("\n")[0], [o["code"] != 0, c[1] in o["out"], "properties ok" not in o["out"]])
+o : suite("@qc.given(name:\"by name\", gen:g, n:5)\ndef _(x):\n    return True\n")
+T("given: by name too", [o["code"] = 0, "2 of 2 properties ok" in o["out"]])
+o : h.child(START + "@qc.givn(\"a\", g)" + ONE + "qc.main(argv, count:2)\n")
+T("main: a property that is lost is told by the count", [o["code"] != 0, "there are to be 2 properties, and there are 1" in o["out"]])
+o : h.child(START + "@qc.given(\"b\", g)" + ONE + "qc.main(argv, count:2)\n", "--only", "fine")
+T("the count is of all, whatever is run", [o["code"] = 0, "1 of 1 properties ok" in o["out"]])
+T("count is an int", h.says(lambda: qc.main(None, {"a": [g, yes]}, count:"1"), "qc: count is how many"))
+
+# the same, for one that is stored
+bad : []
+for c in [["check(g)", lambda: qc.check(g)], ["check(g, f, 5)", lambda: qc.check(g, yes, 5)], ["check(gen twice)", lambda: qc.check(g, yes, gen:g)],
+          ["must(g)", lambda: qc.must(g)], ["must(g, f, 5)", lambda: qc.must(g, yes, 5)], ["again(5)", lambda: qc.again(5)],
+          ["recheck(g, f)", lambda: qc.recheck(g, yes)], ["suite()", lambda: qc.suite()], ["suite({})", lambda: qc.suite({})], ["suite(d, 5)", lambda: qc.suite({"a": [g, yes]}, 5)],
+          ["suite name", lambda: qc.suite({"a": [g, yes]}, name:"x")], ["main(1, 2, 3)", lambda: qc.main(None, {"a": [g, yes]}, 5)], ["main of a list", lambda: qc.main(None, [1])],
+          ["main argv", lambda: qc.main("--seed", {"a": [g, yes]})], ["main tests twice", lambda: qc.main(None, {"a": [g, yes]}, tests:{})],
+          ["known()", lambda: qc.known()], ["known 5 args", lambda: qc.known("a", "b", yes, None, 5)], ["known id", lambda: qc.known(5, "b", yes)], ["known empty id", lambda: qc.known("", "b", yes)],
+          ["known all", lambda: qc.known("all", "b", yes)], ["known family", lambda: qc.known("a", 5, yes)], ["known no family", lambda: qc.known("a", [], yes)], ["known tolerate", lambda: qc.known("a", "b", yes, 5)],
+          ["known kw", lambda: qc.known("a", "b", yes, tolerates:yes)], ["unmask()", lambda: qc.unmask()], ["unmask([..])", lambda: qc.unmask(["F1", "F2"])], ["unmask(5)", lambda: qc.unmask("F1", 5)],
+          ["join()", lambda: qc.join()], ["join(5)", lambda: qc.join(5)], ["seed(str)", lambda: qc.seed("5")], ["given pending", lambda: qc.given("x", 1, 2)]]:
+    if not h.says(c[1], "qc: "):
+        bad.append(c[0])
+T("a call that registers or judges raises when it is wrong: " + ", ".join(bad), len(bad) = 0)
+T("and leaves nothing behind", [len(qc._K["masks"]) = 0, len(qc._K["off"].keys()) = 0, len(qc._REG["open"].keys()) = 0])
+bad : []
+for c in [["note", lambda x: [qc.note(), True][1]], ["cover", lambda x: [qc.cover("a", 5), True][1]]]:
+    if qc.check(1, c[1], v:0)["ok"]:
+        bad.append(c[0])
+def mid(f):
+    def p(x):
+        f()
+        return True
+    return p
+for c in [["note", mid(lambda: qc.note())], ["assume", mid(lambda: qc.assume())], ["cover", mid(lambda: qc.cover("a", 5))], ["cover pct", mid(lambda: qc.cover("a", "5", True))],
+          ["label", mid(lambda: qc.label(5))], ["classify", mid(lambda: qc.classify("a"))], ["collect", mid(lambda: qc.collect())], ["eq", mid(lambda: qc.eq(1))], ["eq differs", mid(lambda: qc.eq(1, 2))],
+          ["close", mid(lambda: qc.close(1))], ["discard", mid(lambda: qc.discard(1))], ["excuse", mid(lambda: qc.excuse("a", 1))]]:
+    if qc.check(1, c[1], v:0)["ok"]:
+        bad.append(c[0])
+T("in a property a wrong call fails it: " + ", ".join(bad), len(bad) = 0)
+qc.cfg["tests"] : 5
+T("cfg: a name that is no setting", [h.says(lambda: qc.check(g, yes), "qc: there is no setting \"tests\", and qc.cfg has it"), h.says(lambda: qc.must(g, yes), "qc: there is no setting")])
+o : h.child("import qc\nqc.cfg : {\"n\": 5}\nr : qc.check(1, None)\n")
+T("cfg: replaced by one that lacks some", [o["code"] != 0, "qc: " in o["out"], "one at a time" in o["out"]])
+h.done()

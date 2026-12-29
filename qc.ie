@@ -36,6 +36,8 @@ cfg : {
     "rerun": True        # end the report of a failure with the line that reruns it
 }
 
+_SETTINGS : cfg.keys()
+
 _MAX : 9223372036854775807
 _MIN : -9223372036854775807 - 1
 _FULL : [_MIN, _MAX, 0]
@@ -74,6 +76,7 @@ _E : {
     "V": {},             # place -> choices that mean nothing there (a command that cannot run)
     "run": False,        # inside a run or a top-level draw
     "kw": False,         # did the property just asked for its parameters take one that nothing has, and run?
+    "lack": "",          # a parameter of it that nothing is drawn for
     "probe": False,      # finding out a property's parameters: a draw is refused
     "cf": cfg,           # the settings of the run
     "ids": {},           # the copies of qc that share this state
@@ -143,6 +146,9 @@ def seed(n):
     """The stream that qc.example and qc.sample use outside a check starts again from n."""
     if _E["run"]:
         raise "qc: seed inside a check: its examples come from its own seed, a setting"
+    if type(n) != "int":
+        _raised(n)
+        raise "qc: a seed is an int"
     _seed(n)
 
 def _seed(n):
@@ -579,6 +585,40 @@ def composite(f):
     """The generator whose value is f(), where f draws. A plain function will do too; this one has
     map, filter and bind."""
     return Gen(lambda: _called(f), "fn")
+
+def _bind(what, names, need, a, kw):
+    """The arguments of a call by name, the settings as "kw". The language makes a call with the wrong arguments an error
+    value, which nobody sees if it is stored or decorates a function, but a raise ends the script. So what registers
+    or judges takes anything, and looks for itself."""
+    v : {"kw": {}}
+    if len(a) > len(names):
+        raise "qc: too many arguments: " + what
+    for i in range(len(a)):
+        v[names[i]] : a[i]
+    for k, x in kw:
+        if k in names:
+            if k in v:
+                raise "qc: " + k + " is given twice: " + what
+            v[k] : x
+        else:
+            v["kw"][k] : x
+    for i in range(len(names)):
+        if names[i] not in v:
+            if i < need:
+                raise "qc: the argument " + names[i] + " is missing: " + what
+            v[names[i]] : None
+    return v
+
+def _nokw(v, what):
+    """The same for a call that takes no settings, and none of whose arguments may be an error value."""
+    for k in v["kw"]:
+        raise "qc: there is no argument " + k + ": " + what
+    return _sound(v)
+
+def _sound(v):
+    for k in v:
+        _raised(v[k])
+    return v
 
 def _tofn(f, what):
     if type(f) != "function":
@@ -1694,10 +1734,11 @@ def _msg(e):
 # Every import runs a module again, for the importer alone. So when a script and a module of generators it
 # imports both import qc, there are two engines, and a draw in one is not recorded by the other.
 
-def join(other):
-    """Make `other`, another copy of qc, one with this: after `import qc` and `import mygens`, say
+def join(*a, **kw):
+    """join(other): make `other`, another copy of qc, one with this: after `import qc` and `import mygens`, say
     qc.join(mygens.qc). What `other` has registered by then (properties, masks and what they excused) is added to
     what is here, and so are the copies that it has joined. The settings and the seed are this one's."""
+    other : _nokw(_bind("join(other)", ["other"], 1, a, kw), "join(other)")["other"]
     if type(other) != "dict" or "_ID" not in other or "_REG" not in other:
         _raised(other)
         raise "qc: join takes a module's copy of qc, as in qc.join(m.qc)"
@@ -1717,6 +1758,9 @@ def join(other):
             raise "qc: there are two properties named " + repr(n) + ", one of them in a module that is joined"
     for n, x in new:
         _REG["tests"][n] : x
+    for n, x in other["_REG"]["open"]:
+        if x:
+            _REG["open"][n] : True
     k0 : other["_K"]
     for m in k0["masks"]:
         _K["masks"].append(m)
@@ -2018,18 +2062,31 @@ def outcome(f, *args):
 # `matches` recognises the cases it is about, `tolerate` the outcome it has, so anything else about those
 # cases still fails. A property asks with excuse, once it has seen a mismatch.
 
-_K : {"masks": [], "hits": {}, "off": {}}
+_K : {"masks": [], "hits": {}, "off": {}, "told": {}}
 
-def known(id, family, matches, tolerate:None):
-    """Register a mask: id names the finding, family the kind of case (a str, or a list of them)."""
-    _tofn(matches, "known's matches")
+def known(*a, **kw):
+    """known(id, family, matches, tolerate): register a mask. id names the finding, family the kind of case (a str, or
+    a list of them)."""
+    what : "known(id, family, matches, tolerate)"
+    v : _nokw(_bind(what, ["id", "family", "matches", "tolerate"], 3, a, kw), what)
+    id : v["id"]
+    if type(id) != "str" or id = "" or id = "all":
+        raise "qc: known: the id is a str that names the finding, not " + show(id)
     fam : []
-    if type(family) = "str":
-        fam.append(family)
-    else:
-        for x in family:
+    if type(v["family"]) = "str":
+        fam.append(v["family"])
+    elif type(v["family"]) = "list":
+        for x in v["family"]:
+            if type(x) != "str":
+                fam : []
+                break
             fam.append(x)
-    _K["masks"].append({"id": id, "family": fam, "matches": matches, "tolerate": tolerate})
+    if len(fam) = 0:
+        raise "qc: known: the family is a str, or a list of them, not " + show(v["family"])
+    _tofn(v["matches"], "known's matches")
+    if not _none(v["tolerate"]):
+        _tofn(v["tolerate"], "known's tolerate")
+    _K["masks"].append({"id": id, "family": fam, "matches": v["matches"], "tolerate": v["tolerate"]})
     if id not in _K["hits"]:
         _K["hits"][id] : 0
     return None
@@ -2057,9 +2114,25 @@ def excuse(family, case, got):
 def unmask(*ids):
     """Ignore these masks ("all" for every one), to see what they hide. The variable QC_UNMASK does the
     same, with commas between."""
+    if len(ids) = 0:
+        raise "qc: unmask takes the ids of masks, or \"all\""
+    for x in ids:                       # before any is taken
+        if type(x) != "str" or x = "":
+            _raised(x)
+            raise "qc: unmask takes ids, each a str, as in unmask(\"F1\", \"F2\"), not " + show(x)
     for x in ids:
         _K["off"][x] : True
     return None
+
+def _strays():
+    """What to say of ids to ignore that no mask has, once for each. Not when they are given: the mask may be
+    registered later, or come with a join."""
+    r : []
+    for x in _K["off"]:
+        if x != "all" and x not in _K["hits"] and x not in _K["told"]:
+            _K["told"][x] : True
+            r.append("unmask: no mask has the id " + repr(x) + " so far")
+    return r
 
 def remask():
     """Use every mask again."""
@@ -2072,8 +2145,8 @@ def mask_hits():
 
 if type(getenv("QC_UNMASK")) = "str":
     for _x in getenv("QC_UNMASK").split(","):
-        if _x != "":
-            unmask(_x)
+        if _x.strip() != "":
+            unmask(_x.strip())
 
 # ---- state machines ------------------------------------------------------------------------------------
 
@@ -2340,7 +2413,8 @@ def _one(gen, app):
     return r
 
 def _params(f, k):
-    """The names of f's first k parameters, and a "\\n" if it takes no more than those. f does not run: a call that lacks
+    """The names of f's first k parameters, and a "\\n" if it takes no more than those; _E["lack"] is the next one, if it
+    must be given. f does not run: a call that lacks
     an argument says which, and one that has too many, or a keyword that f has not, is refused. Only an f that
     takes any keyword (**kw) and has a parameter with a default, or none that must be given, does run, once."""
     ns : []
@@ -2362,6 +2436,11 @@ def _params(f, k):
                 a.append(None)
     while len(a) < k:
         a.append(None)
+    _E["lack"] : ""
+    if len(ns) > k:                     # an error from inside f may read the same, but giving the name does not mend it
+        t : _asked(ns[k], f, a[:k])
+        if t != "Error: missing argument '" + ns[k] + "'":
+            _E["lack"] : ns[k]
     many : False
     if len(ns) > 0:
         many : _asked(ns[0], f, a) = _MANY
@@ -2394,6 +2473,7 @@ def _apply(gen, prop):
         ns : _params(prop, len(gen))
         if "\n" in ns:
             raise "qc: the property takes fewer arguments than the " + str(len(gen)) + " generators"
+        _nolack()
         while len(ns) < len(gen):
             ns.append("x" + str(len(ns)))
         return {"call": lambda x: prop(*x), "names": ns, "how": "each"}
@@ -2409,7 +2489,12 @@ def _apply(gen, prop):
         f : _raised(eval("lambda f, a: f(" + ", ".join(p) + ")"))
         return {"call": lambda x: _byname(f, prop, x, by), "names": by, "how": "name"}
     ns : _params(prop, 1)
+    _nolack()
     return {"call": prop, "names": ns if len(ns) = 1 and ns[0] != "\n" else ["x"], "how": "one"}
+
+def _nolack():
+    if _E["lack"] != "":
+        raise "qc: the property's parameter " + repr(_E["lack"]) + " has no generator (for several, give a list of generators)"
 
 def _byname(f, prop, x, ns):
     a : []
@@ -2453,9 +2538,14 @@ def _names(f, gen):
 def _conf(kw):
     c : {}
     for k, v in cfg:
+        if k not in _SETTINGS:
+            raise "qc: there is no setting " + repr(k) + ", and qc.cfg has it"
         c[k] : v
+    for k in _SETTINGS:
+        if k not in c:
+            raise "qc: qc.cfg has lost the setting " + repr(k) + ": set them one at a time, as in qc.cfg[\"n\"] : 500"
     for k, v in kw:
-        if k not in cfg:
+        if k not in _SETTINGS:
             raise "qc: there is no setting " + repr(k)
         c[k] : v
     if type(c["n"]) != "int" or c["n"] < 1:
@@ -2478,12 +2568,15 @@ def _conf(kw):
         raise "qc: name is a str"
     return c
 
-def check(gen, prop, **kw):
-    """Test prop on values of gen, print the report and return the result as a dict. Any setting of
+_GP : "(gen, prop, and settings by name, as in n:500). The generators of several arguments go in a list"
+
+def check(*a, **kw):
+    """check(gen, prop, **settings): test prop on values of gen, print the report and return the result as a dict. Any setting of
     qc.cfg may be given by name. gen is one generator, for a property of one argument; a list of them, one
     for each argument; or a dict, by the arguments' names. prop passes when it gives True, a list[bool] all
     True, or None (as one made of asserts does); an error, raised or given, is a failure like any other."""
-    return _check(gen, prop, kw)
+    v : _bind("check" + _GP, ["gen", "prop"], 2, a, kw)
+    return _check(v["gen"], v["prop"], v["kw"])
 
 def _check(gen, prop, kw):
     c : _conf(kw)
@@ -2502,7 +2595,7 @@ def _check(gen, prop, kw):
     for k, v in g:                      # the stream outside the check goes on as if there had been none
         _G[k] : v
     if c["v"] > 0:
-        print("\n".join(_report(r, c)))
+        print("\n".join(_join(_report(r, c), _strays())))
     return r
 
 def _wilson(n, of, sign):
@@ -2846,8 +2939,9 @@ def _inputs(gen, app, res):
     res["x"] : d
     return None
 
-def again(**kw):
+def again(*a, **kw):
     """The last failure once more: how you see that a fix worked."""
+    _bind("again(settings by name)", [], 0, a, kw)
     if _none(_LF["choices"]):
         raise "qc: nothing has failed yet"
     for k, v in _LF["settings"]:
@@ -2862,9 +2956,11 @@ def last_failure():
         r[k] : v
     return r
 
-def recheck(gen, prop, choices, **kw):
-    """Run prop on the one example that these choices give; any that are missing are at their origins."""
-    return _recheck(gen, prop, choices, kw)
+def recheck(*a, **kw):
+    """recheck(gen, prop, choices, **settings): run prop on the one example that these choices give; any that are
+    missing are at their origins."""
+    v : _bind("recheck(gen, prop, choices, and settings by name)", ["gen", "prop", "choices"], 3, a, kw)
+    return _recheck(v["gen"], v["prop"], v["choices"], v["kw"])
 
 def _recheck(gen, prop, choices, kw):
     c : _conf(kw)
@@ -4030,42 +4126,78 @@ def rerun(choices):
 
 # ---- suites -----------------------------------------------------------------------------------------------------
 
-def must(gen, prop, **kw):
-    """check, for a test in some other framework: prints nothing, gives the result when the property passes,
+def must(*a, **kw):
+    """must(gen, prop, **settings): check, for a test in some other framework: prints nothing, gives the result when the property passes,
     and otherwise raises the report."""
+    v : _bind("must" + _GP, ["gen", "prop"], 2, a, kw)
+    kw : v["kw"]
     kw["v"] : 0
-    r : _check(gen, prop, kw)
+    r : _check(v["gen"], v["prop"], kw)
     if not r["ok"]:
         raise "qc: " + "\n".join(_report(r, _conf(kw)))
     return r
 
-_REG : {"tests": {}}
+_REG : {"tests": {}, "open": {}}        # name -> [gen, prop, settings], and name -> is it still without a property?
 
-def given(name, gen, **kw):
-    """Decorates a property to add it to the suite that main(argv) runs:
+def given(*a, **kw):
+    """given(name, gen, **settings) decorates a property to add it to the suite that main(argv) runs:
 
         @qc.given("reversing twice", qc.lists(qc.ints()))
         def _(xs):
             return reverse(reverse(xs)) = xs
     """
+    v : _bind("@qc.given(name, gen, and settings by name, as in n:500), above the property. The generators of several arguments go in a list", ["name", "gen"], 2, a, kw)
+    _sound(v)
+    name : v["name"]
+    if type(name) != "str" or name = "":
+        raise "qc: given: the name of a property is a str, not " + show(name)
+    k : {}
+    for n, x in v["kw"]:
+        if n = "xfail":
+            _xfail(x)
+        else:
+            k[n] : x
+    _conf(k)
+    if name in _REG["tests"]:
+        raise "qc: there are two properties named " + repr(name)
+    _REG["open"][name] : True
     def add(prop):
+        if not _none(prop):
+            _tofn(prop, "what given(" + repr(name) + ") decorates")
         if name in _REG["tests"]:
             raise "qc: there are two properties named " + repr(name)
-        _REG["tests"][name] : [gen, prop, kw]
+        _REG["tests"][name] : [v["gen"], prop, v["kw"]]
+        _REG["open"][name] : False
         return prop
     return add
 
-def suite(tests, **kw):
-    """Run a dict of name -> [generator, property] or [generator, property, settings]; gives a list of dicts, one for
+def _xfail(x):
+    """What xfail says: the finding that a property is known to fail for, or None."""
+    if not _none(x) and (type(x) != "str" or x = ""):
+        _raised(x)
+        raise "qc: xfail names the finding that the property fails for, a str, or is None, not " + show(x)
+    return x
+
+def _mistaken(t):
+    """Is this message of a property one that no finding would have: a wrong use of qc, or a name that is not there?"""
+    return t.startswith("qc: ") or bool(re_match("^name '[^']*' is not defined$", t))
+
+def suite(*a, **kw):
+    """suite(tests, **settings): run a dict of name -> [generator, property] or [generator, property, settings]; gives a list of dicts, one for
     each, with name, ok, why, stop, n, shrinks, seed and secs. Each failure is saved under its name, and tried
     first the next time. The setting xfail:"F17" says that a property is known to fail, for that reason: it is
     ok while it does, and not once it passes."""
-    return _suite(tests, kw, {})
+    v : _bind("suite(tests, and settings by name)", ["tests"], 1, a, kw)
+    return _suite(v["tests"], v["kw"], {})
 
 def _suite(tests, kw, over):
     _raised(tests)
     if type(tests) != "dict" or is_gen(tests):
         raise "qc: a suite is a dict of name -> [generator, property]"
+    if len(tests.keys()) = 0:
+        raise "qc: there are no properties to run"
+    if "name" in kw:
+        raise "qc: each property of a suite is saved under its own name"
     v : over.get("v", _conf(kw)["v"])
     out : []
     for n, t in tests:
@@ -4082,7 +4214,7 @@ def _suite(tests, kw, over):
                     raise "qc: the settings of the entry " + repr(n) + " are a dict"
                 for a, b in t[2]:
                     if a = "xfail":
-                        x : b
+                        x : _xfail(b)
                     else:
                         k[a] : b
             for a, b in over:           # what the command line says goes for all
@@ -4097,6 +4229,8 @@ def _suite(tests, kw, over):
         ok : r["ok"]
         why : r["why"]
         if not _none(x):
+            if why = "falsified" and _mistaken(r["err"]):
+                why : "mistake"
             ok : why = "falsified"
             if ok:
                 why : "known " + str(x)
@@ -4116,15 +4250,44 @@ def _suite(tests, kw, over):
                     print("     " + l)
         out.append({"name": n, "ok": ok, "why": why, "stop": r["stop"], "n": r["n"], "shrinks": r["shrinks"],
                     "seed": r["seed"], "secs": r["secs"]})
+    if v > 0:
+        for l in _strays():
+            print(l)
     return out
 
 _OPT : {"seed": "seed", "tests": "n", "size": "size", "verbose": "v", "secs": "secs", "shrinks": "shrinks"}
 
-def main(args:None, tests:None, **kw):
-    """Run a suite, or the properties that `given` has collected, and exit with the number that failed (at
+def main(*a, **kw):
+    """main(args, tests, **settings): run a suite, or the properties that `given` has collected, and exit with the number that failed (at
     most 255). args is the script's argv (a module cannot see it): it may set --seed, --tests, --size,
-    --secs, --shrinks and --verbose, for every property, whatever its own settings say; and --only TEXT keeps the properties whose name has TEXT in it."""
-    ts : _REG["tests"] if _none(tests) else tests
+    --secs, --shrinks and --verbose, for every property, whatever its own settings say; and --only TEXT keeps the properties whose name has TEXT in it.
+    count is how many properties there are to be, before --only: with any other number nothing is run."""
+    v : _bind("main(argv, tests, and settings by name)", ["args", "tests"], 0, a, kw)
+    _sound(v)
+    args : v["args"]
+    kw : {}
+    count : None
+    for k, x in v["kw"]:
+        if k = "count":
+            count : x
+        else:
+            kw[k] : x
+    ts : _REG["tests"] if _none(v["tests"]) else v["tests"]
+    if type(ts) != "dict" or is_gen(ts):
+        raise "qc: a suite is a dict of name -> [generator, property]"
+    if _none(v["tests"]):
+        for n, x in _REG["open"]:
+            if not x:
+                continue
+            raise "qc: given(" + repr(n) + ") has no property: put @ before it, and the def below"
+    if not _none(count):
+        if type(count) != "int":
+            _raised(count)
+            raise "qc: count is how many properties there are, an int, not " + show(count)
+        if count != len(ts.keys()):
+            raise "qc: there are to be " + str(count) + " properties, and there are " + str(len(ts.keys())) + ": is a module not joined, or @qc.given misspelt?"
+    if not _none(args) and (not type(args).startswith("list") or len(args) = 0):
+        raise "qc: main takes the script's argv, not " + show(args)
     a : [] if _none(args) else args[1:]
     over : {}
     i : 0

@@ -90,6 +90,12 @@ that a listing said to be whole is (`t/whole.ie`).
   for itself would lower it for every file.
 - **A copy that is not joined cannot be found** by `main`: modules share no state and the language lists no names. The
   reference says so first, and shows a layout in which it is hard to miss.
+- **What registers or judges takes `*args, **kw`** and looks at them itself, because the language's own refusal is an error value, and a decorator stores it. The cost is
+  that the signature is in the docstring. `note`, `cover`, `eq` and the like, which run in every example, are left as they are: as statements they fail the property.
+- **`main` takes `count`**, how many properties there are to be. No other way was found to notice a decorator with a misspelt name, or a module that was not joined.
+- **`xfail` hides failures, not mistakes**, as far as the message tells them apart: an undefined name, and any message of `qc` itself, are mistakes. An error in a
+  call or a method may be the finding, so it is not.
+- **Ids given to `unmask` that no mask has** are told of after a run and not refused, since the mask may be registered later, and `QC_UNMASK` may be set for several scripts.
 - **`excuse` gives `False`**, not `None`, when no mask explains a mismatch: a property may end in `or`, and `None` passes.
 - **Floats are finite unless asked for**, in vectors, matrices and what `like` makes as in `floats()`. `atoms` and `values`, which are for anything there is, have the others.
 - **Coverage** fails on evidence of a million to one, by a likelihood ratio (a uniform mixture over the rates) that holds at every
@@ -124,7 +130,7 @@ that a listing said to be whole is (`t/whole.ie`).
 
 - A module that has its own import of `qc` and was not joined can still call `sample` or `example` inside a property; those
   values are not part of the example, and nothing says so.
-- Properties and masks of a module that was not joined are not seen, and `main` says nothing of them.
+- Properties and masks of a module that was not joined are not seen, and neither is a property under a misspelt decorator. `main` says nothing of them, unless it is given their `count`.
 - A check cannot stop a property that never returns, and an interpreter that crashes leaves no record of the input.
 - The shrinker is greedy: it ends where no single edit helps. Of 40 arbitrary properties of short lists (`t/self.ie`), it found
   the least counterexample there is for 37.

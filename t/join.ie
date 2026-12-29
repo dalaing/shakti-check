@@ -43,6 +43,9 @@ T("join takes a copy of qc", [o["code"] != 0, "qc: join takes a module's copy of
 o : files({"a": "import qc\n", "main": "import qc\nimport a\nqc.join(a)\n"})
 T("and not the module that has it", [o["code"] != 0, "qc: join takes a module's copy of qc" in o["out"]])
 
+o : files({"a": "import qc\nqc.given(\"half\", 1)\n", "main": law("mine") + "import a\nqc.join(a.qc)\n" + END})
+T("a given of a module that decorates nothing is told of", [o["code"] != 0, "given(\"half\") has no property" in o["out"]])
+
 # masks
 MASK : """import qc
 qc.known("F1", "fam", lambda c: c = 7, None)

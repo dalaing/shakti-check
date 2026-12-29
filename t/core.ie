@@ -126,7 +126,7 @@ T("check: a property runs on the examples and no other time", ran["k"] = 4)
 def less(a, b:7):
     return b < a
 T("check: a parameter with a default takes a generator too", qc.check([qc.ints(5, 9), qc.ints(0, 3)], less)["ok"])
-T("check: one with too many fails, and says why", qc.check([1, 2], lambda x, y, z: True)["err"] = "missing argument 'z'")
+T("check: one with too many is refused", [h.says(lambda: qc.check([1, 2], lambda x, y, z: True), "qc: the property's parameter \"z\" has no generator"), h.says(lambda: qc.check(1, lambda x, y: True), "qc: the property's parameter \"y\" has no generator"), h.says(lambda: qc.must([1], lambda x, y: x), "qc: the property's parameter \"y\"")])
 T("check: an unknown setting is refused", h.says(lambda: qc.check(1, None, sede:3), "qc: there is no setting \"sede\""))
 T("check: inside a check is refused", qc.check(1, lambda x: qc.check(1, None))["err"] = "qc: a check inside a check")
 def spoils(xs):

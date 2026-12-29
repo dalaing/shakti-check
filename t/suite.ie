@@ -62,6 +62,18 @@ o : h.child("import qc\nqc.cfg[\"db\"] : None\nqc.main(None, {\"a\": [qc.ints(),
 T("main: or a suite", [o["code"] = 0, "1 of 1 properties ok" in o["out"]])
 T("given: a name is used once", h.child("import qc\nqc.given(\"a\", 1)(lambda x: True)\nqc.given(\"a\", 1)(lambda x: True)\n")["code"] != 0)
 
+# xfail names a finding, and hides nothing else
+def xf(prop, x:"F1", gen:qc.ints(0, 9)):
+    return qc.suite({"k": [gen, prop, {"xfail": x}]}, v:0, db:None)[0]
+no : lambda x: False
+T("xfail: a str that names something, or None", [not xf(no, False)["ok"], not xf(no, "")["ok"], not xf(no, 0)["ok"], not xf(no, True)["ok"], xf(no)["ok"], xf(lambda x: True, None)["ok"], xf(no, None)["why"] = "falsified"])
+T("xfail: a property that can never run is a mistake", [
+    xf(lambda x, y: False)["why"] = "mistake, not failing as F1", xf(lambda x, y: False, gen:[1])["why"] = "mistake, not failing as F1", xf(lambda x: x < nosuch)["why"] = "mistake, not failing as F1",
+    xf(lambda x: qc.label(5))["why"] = "mistake, not failing as F1", xf(lambda x: qc.check(1, None))["why"] = "mistake, not failing as F1"])
+def raises(x):
+    raise "qualified name 'a' is not defined here"
+T("xfail: an error of the code's own is a failure", [xf(raises)["ok"], xf(lambda x: 1 // 0)["ok"], xf(lambda x: qc.eq(x, 10))["ok"], xf(lambda x: qc.eq(qc.outcome(lambda: nosuch), 1))["ok"]])
+
 # the same seed, in processes of their own, gives the same run to the letter
 P : "import qc\nqc.check(qc.lists(qc.values()), lambda x: len(x) < 4, seed:11)\n"
 a : h.child(P)

@@ -66,4 +66,27 @@ def bad(c):
     raise "mask " + str(c)
 qc.known("M", "bad", bad)
 T("an error in a mask is not hidden", qc.check(1, lambda x: qc.excuse("bad", 5, 0))["err"] = "mask 5")
+# ids to ignore
+U : """import qc
+qc.cfg["db"] : None
+qc.cfg["seed"] : 1
+for id in ["F1", "F2"]:
+    qc.known(id, id, lambda c: True)
+def p(x):
+    return bool(qc.excuse("F1", x, 0)) or bool(qc.excuse("F2", x, 0))
+qc.check(1, p)
+qc.check(1, p)
+"""
+f : h._tmp(".ie")
+write(f, U)
+def env(v):
+    sh("QC_UNMASK='" + v + "' SHAKTI_LIB=\"$PWD\" '" + (getenv("SHAKTI") if type(getenv("SHAKTI")) = "str" else "shakti") + "' '" + f + "' >'" + f + ".out' 2>&1")
+    return read(f + ".out")
+FAILS : "FAIL falsified after 0 tests"
+T("QC_UNMASK: spaces around an id are not part of it", [FAILS in env("F1, F2"), FAILS in env(" F2 ,F1 , "), FAILS not in env("F1"), "no mask" not in env("F1, F2")])
+o : env("F1,F3")
+T("an id that no mask has is told of, once", [len(o.split("unmask: no mask has the id \"F3\" so far")) = 2, "\"F1\"" not in o])
+sh("rm -f '" + f + "' '" + f + ".out'")
+o : h.child("import qc\nqc.unmask(\"L\", \"X\", \"all\")\nqc.known(\"L\", \"l\", lambda c: True)\nr : qc.suite({\"a\": [1, None]}, db:None)\n")["out"]
+T("not one that is registered later, in a suite too", ["\"X\"" in o, "\"L\"" not in o, "\"all\"" not in o])
 h.done()

@@ -15,8 +15,8 @@ draws, a list or dict of generators, or any other value, which stands for itself
 | `report(r)` | The report of a result, a list of lines |
 | `rerun(choices)` | Choices as the rerun line writes them |
 | `suite(tests, **settings)` | Run a dict of name -> `[gen, prop]` or `[gen, prop, settings]`; a list with a row for each. A mistake in one entry is that entry's failure, `mistake`, and the others still run |
-| `given(name, gen, **settings)` | Decorate a property to add it to what `main` runs |
-| `main(argv, tests, **settings)` | Run `tests`, or what `given` collected, and exit with the number that failed; with nothing to run, an error |
+| `given(name, gen, **settings)` | Decorate a property to add it to what `main` runs: `@qc.given("name", gen, n:500)`; several generators go in a list. A wrong call stops the script, but a misspelt `@qc.givn` does not: see [Wrong calls](#wrong-calls) |
+| `main(argv, tests, **settings)` | Run `tests`, or what `given` collected, and exit with the number that failed; with nothing to run, an error. `count:12` says how many properties there are to be, before `--only`; with any other number nothing is run |
 
 `gen` is one generator, for a property of one argument; a list, one for each argument; or a dict, by the arguments'
 names. Every name must be a parameter, one with a default included, and every parameter without a default must have a
@@ -39,6 +39,17 @@ Three things that Shakti does to a property:
 `main` reads `--seed`, `--tests`, `--size`, `--secs`, `--shrinks` and `--verbose`, each with a number (`--secs 0.5`, `--seed -3`)
 that goes for every property, whatever its own settings say, and `--only TEXT`, which keeps the properties with `TEXT` in their
 names. Pass it `argv`, since a module cannot see it.
+
+### Wrong calls
+
+In Shakti a call with the wrong arguments, or of a name that is not there, gives an error value. As a statement of its own it stops the script,
+or fails the property that it is in. Stored, or used as a decorator, it is silent: `r : f(1, 2, 3)` goes on, and `@f(1, 2, 3)` puts the error in the place of the
+function below. So `given`, `check`, `must`, `again`, `recheck`, `suite`, `main`, `known`, `unmask` and `join` look at their arguments and raise, which stops
+the script in either place. Two things they cannot see:
+
+- **A misspelt name**, `@qc.givn("a", g)` or `r : qc.chek(g, p)`: the property is never registered, or never run, and the suite passes without it. Tell `main` how many
+  properties there are, `qc.main(argv, count:12)`, or look at the number in its last line. Call `check` as a statement, or use what it gives.
+- **A call stored inside a property**, `x : qc.cover("a", 5)`. Write `note`, `label`, `cover`, `assume` and `eq` as statements.
 
 ### Settings
 
@@ -301,7 +312,7 @@ An error in `pre`, `gen` or `next` is a mistake in the test, reported as an erro
 |---|---|
 | `known(id, family, matches, tolerate)` | register a mask: `matches(case)` recognises the inputs it is about, `tolerate(case, got)` the outcome it has |
 | `excuse(family, case, got)` | the id of a mask that explains this, a str, or `False`; counted in `known` and as a label |
-| `unmask(*ids)` | ignore these, or `"all"`. The variable `QC_UNMASK` does the same, with commas between |
+| `unmask(*ids)` | ignore these, or `"all"`: `qc.unmask("F1", "F2")`. The variable `QC_UNMASK` does the same, with commas between. An id that no mask has by the end of the next check or suite that prints is told of there, once |
 | `remask()` | use them all again |
 | `mask_hits()` | the same, over all the checks of this process |
 
@@ -324,7 +335,9 @@ ok 100 tests (seed 7)
 ```
 
 In a suite, the setting `xfail:"F17"` says that a property fails for a known reason: it is ok while it does, and not
-once it passes.
+once it passes. It takes a str that names the reason, or `None` for a property that is to pass. A property that cannot run is a mistake all the same: one with
+a parameter that has no generator, one whose error is that a name is not defined, or one that uses `qc` wrongly and is told so by a message that begins `qc:`. (If an undefined name is
+the finding, catch it with `qc.outcome` and compare.) Any other error counts as the failure expected, a call of a method that does not exist among them, so see the property fail without `xfail` first.
 
 ## More than one module
 
@@ -335,11 +348,11 @@ once it passes.
 Shakti runs a module again for each module that imports it, so a script and a module that both `import qc` have a copy each,
 with an engine, settings, properties and masks of its own. After `import qc` and `import mygens`, say `qc.join(mygens.qc)`.
 
-**A copy that is not joined is not seen.** If a module registers properties with `given` and the script that calls `main` does
+**A copy that is not joined is not seen.** (It is one of two ways for a property not to run and nobody to be told. The other is a misspelt decorator: see [Wrong calls](#wrong-calls).) If a module registers properties with `given` and the script that calls `main` does
 not join it, they never run, the suite passes without them, and nothing says so: one copy has no way to find another. (Only a
 suite with no property at all is an error.) A mask in such a module excuses nothing outside it. A generator from another copy is refused, and
 so are the `draw`, `cover` and the like of a function in it, with a message that says to join. So for a suite of several files, let one
-script import them, join them from one list and call `main`, and see that the last line counts all the properties. This is
+script import them, join them from one list and call `main` with the number of properties, `count:3`, or see that the last line has it. This is
 `examples/files.ie`, with `examples/files_lists.ie` and `examples/files_text.ie`, which have `import qc` and their properties:
 
 ```
@@ -349,7 +362,7 @@ import files_text
 for m in [files_lists, files_text]:
     qc.join(m.qc)
 
-qc.main(argv)
+qc.main(argv, count:3)
 ```
 
 What `join` does with the state of the other copy:
