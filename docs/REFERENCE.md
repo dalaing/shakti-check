@@ -265,7 +265,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `discard()` | discard it. An example that is discarded stays so, even if a `try` or `outcome` around the call catches the error |
 | `label(s)`, `classify(s, ok)`, `collect(x)` | count the example under `s`; if `ok`; under its value |
 | `cover(s, pct, ok)` | the same, and ask for at least `pct` percent, from 0 to 100 |
-| `show(v)` | a value as reports write it, with every digit of a float; an instance as `instance({"x": 1})`, by its fields, since the language does not tell the name of its class, and `<cycle>` for a dict or instance inside itself |
+| `show(v)` | a value as reports write it, with every digit of a float; an instance as `instance({"x": 1})`, by its fields, since the language does not tell the name of its class, and `<cycle>` for a dict or instance inside itself. `same` and `eq` cannot compare two of those: "recursion limit exceeded" |
 | `source(v)` | text that evaluates to `v` |
 
 `how` is `"same"`: the same types and values, nan the same as nan, `0.0` not the same as `-0.0`, dicts in the same
