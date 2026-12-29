@@ -44,10 +44,13 @@ Python programmers know from Hypothesis where there was one.
 | | added | `join`, because each import of a module runs it again |
 | results as JSON | partly | a result is a dict; `json_dumps` takes the parts that JSON can hold |
 
-Examples ported: a first property, trees, a stack, an order's lifecycle, a suite, the as-of join. New: programs as text
-with a model and a mask. Not ported: the examples over sockets (publish and subscribe, a system in another
-process), the two long worked examples (a market data pipeline and an order management system) with their walkthroughs, the
-cookbook and the tour. The tests were rewritten rather than transliterated, by the same division: core, generators,
+Examples ported: a first property, trees, a stack, an order's lifecycle, a suite, the as-of join, and an order management
+system (`examples/oms.ie`: rewritten for Shakti in one file, with the end of a day kept in memory and not written to a
+database, and without its walkthrough). New: programs as text with a model and a mask. The cookbook has the recipes that carry over, with
+their code written afresh. Left out of it are those about things Shakti has not got: a partitioned database, attributes,
+functional queries, views, amending by name, compressed files, patterns; some one-line laws of built-ins; and messages between processes. Its
+recipes use built-ins only, since a module path is one directory and `sql` lives in another. Not ported: the examples over
+sockets (publish and subscribe, a system in another process), the market data pipeline, the walkthroughs and the tour. The tests were rewritten rather than transliterated, by the same division: core, generators,
 distribution, shrinking, stopping, outcomes, machines, reports, the library's own laws, suites and documents.
 
 ## Decisions

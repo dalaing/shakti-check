@@ -1,0 +1,26 @@
+the pieces:
+ok   a rate is the last one seen, or refused by name: 100 tests (seed 7)
+ok   orders are in lots and on ticks: 100 tests (seed 7)
+ok   fills add up to the order: 100 tests (seed 7)
+ok   the profit is the cash and the shares: 100 tests (seed 7)
+ok   a split keeps the value: 100 tests (seed 7)
+ok   a split keeps orders good: 100 tests (seed 7)
+
+the whole:
+ok 100 tests (seed 7)
+  label             n   %      needs
+  more than a day   55  55.00
+  filled something  58  58.00
+  filled and split  37  37.00
+
+with a fault: a position that goes through zero keeps its old average:
+FAIL falsified after 299 tests, 12 shrinks (204 attempts, seed 7)
+qc.inv qc.eq
+  step  cmd    arg                                       res   model
+  0     order  {"sym": "A", "side": "buy", "qty": 10...  0     {"held": {"A": 0, "B": 0, "C": 0}, "c...  ok
+  1     order  {"sym": "A", "side": "sell", "qty": 1...  1     {"held": {"A": 0, "B": 0, "C": 0}, "c...  ok
+  2     fill   {"id": 0, "qty": 1, "px": 1}              None  {"held": {"A": 1, "B": 0, "C": 0}, "c...  ok
+  3     fill   {"id": 1, "qty": 2, "px": 2}              None  {"held": {"A": -1, "B": 0, "C": 0}, "...  <-
+  where  why    a      b
+  value  value  -98.0  -97.0
+rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 2, 2])

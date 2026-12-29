@@ -1,0 +1,275 @@
+# A longer example: a small order management system, with a rule or two for each piece and a stateful test of the
+# whole. Prices are ints, in hundredths. The pieces: instruments and rates, orders with their life, fills that make
+# positions and a profit, a split of a share, and the end of a day.
+import qc
+qc.cfg["db"] : None
+qc.cfg["seed"] : 7
+
+# ---- the system
+INST : {"A": {"ccy": "USD", "lot": 100, "tick": 1}, "B": {"ccy": "EUR", "lot": 10, "tick": 5}, "C": {"ccy": "JPY", "lot": 1, "tick": 1}}
+SYMS : INST.keys()
+S : {}                                  # the state: rates, orders, positions, mids, the profit of past days
+BUG : {"flip": False}                   # the fault that the last run below plants
+
+def reset():
+    S["rates"] : []
+    S["orders"] : []
+    S["pos"] : {}
+    S["mid"] : {}
+    S["past"] : {}
+    for s in SYMS:
+        S["pos"][s] : {"qty": 0, "avg": 0.0, "real": 0.0}
+        S["past"][s] : 0.0
+
+# rates: what a unit of a currency is worth in USD, as of a time
+def on_rate(time, ccy, rate):
+    S["rates"].append({"time": time, "ccy": ccy, "rate": rate})
+def rate(time, ccy):
+    if ccy = "USD":
+        return 1.0
+    r : 0.0
+    for x in S["rates"]:
+        if x["ccy"] = ccy and x["time"] <= time:
+            r : x["rate"]
+    if r = 0.0:
+        raise "oms: no rate for " + ccy
+    return r
+
+# orders: open, part, filled or cancelled
+def order(sym, side, qty, px):
+    if qty <= 0 or qty % INST[sym]["lot"] != 0:
+        raise "oms: not in lots"
+    if px <= 0 or px % INST[sym]["tick"] != 0:
+        raise "oms: not on a tick"
+    S["orders"].append({"sym": sym, "side": side, "qty": qty, "left": qty, "px": px, "state": "open"})
+    return len(S["orders"]) - 1
+def alive(o):
+    return o["state"] in ["open", "part"]
+def cancel(id):
+    o : S["orders"][id]
+    if not alive(o):
+        raise "oms: cannot cancel, " + o["state"]
+    o["state"] : "cancelled"
+
+# a fill: the order has less left, and the position moves. avg is what a share of it cost, real the profit made
+# when shares were closed
+def fill(id, qty, px):
+    o : S["orders"][id]
+    if not alive(o):
+        raise "oms: cannot fill, " + o["state"]
+    if qty > o["left"]:
+        raise "oms: more than is left"
+    o["left"] : o["left"] - qty
+    o["state"] : "filled" if o["left"] = 0 else "part"
+    book(S["pos"][o["sym"]], qty if o["side"] = "buy" else 0 - qty, px)
+def book(p, d, px):
+    q : p["qty"]
+    if q * d >= 0:                      # opens, or adds to what is there
+        if q + d != 0:
+            p["avg"] : (q * p["avg"] + d * px) / (q + d)
+    else:
+        shut : min(abs(d), abs(q))
+        p["real"] : p["real"] + shut * (px - p["avg"]) * (1 if q > 0 else -1)
+        if abs(d) > abs(q) and not BUG["flip"]:
+            p["avg"] : float(px)        # it went through zero: the rest was opened at this price
+    p["qty"] : q + d
+
+def quote(sym, px):
+    S["mid"][sym] : px
+def profit(sym):
+    """Made and not yet made, all days, in the instrument's own currency."""
+    p : S["pos"][sym]
+    open_ : p["qty"] * (S["mid"][sym] - p["avg"]) if p["qty"] != 0 else 0.0
+    return S["past"][sym] + p["real"] + open_
+
+# a split: each share becomes n, at an nth of the price. An order's price goes down to its tick
+def split(sym, n):
+    p : S["pos"][sym]
+    p["qty"] : p["qty"] * n
+    p["avg"] : p["avg"] / n
+    if sym in S["mid"]:
+        S["mid"][sym] : S["mid"][sym] / n
+    t : INST[sym]["tick"]
+    for o in S["orders"]:
+        if o["sym"] = sym and alive(o):
+            o["qty"] : o["qty"] * n
+            o["left"] : o["left"] * n
+            o["px"] : max(t, o["px"] // n // t * t)
+
+# the end of a day: what is open is cancelled, and the day's profit joins that of the days before
+def end():
+    for o in S["orders"]:
+        if alive(o):
+            o["state"] : "cancelled"
+    for s in SYMS:
+        S["past"][s] : S["past"][s] + S["pos"][s]["real"]
+        S["pos"][s]["real"] : 0.0
+
+# ---- generators
+sym : qc.elements(SYMS)
+side : qc.elements(["buy", "sell"])
+def an_order():
+    """An order that the system should take."""
+    s : qc.draw(sym)
+    return {"sym": s, "side": qc.draw(side), "qty": INST[s]["lot"] * qc.draw(qc.ints(1, 5)), "px": INST[s]["tick"] * qc.draw(qc.ints(1, 50))}
+def place(o):
+    return order(o["sym"], o["side"], o["qty"], o["px"])
+rates : qc.tables({"time": qc.ascending(qc.ints(0, 9), qc.ints(0, 5)), "ccy": qc.elements(["EUR", "JPY"]), "rate": qc.floats(0.5, 2.0)}, 0, 6)
+deals : qc.lists([side, qc.ints(1, 5), qc.ints(1, 20)], 0, 6)
+
+# ---- the rules of each piece
+def rate_is_the_last(rs, time, ccy):
+    reset()
+    for r in rs:
+        on_rate(r["time"], r["ccy"], r["rate"])
+    known : []
+    for r in rs:
+        if r["ccy"] = ccy and r["time"] <= time:
+            known.append(r["rate"])
+    want : {"ok": True, "value": known[-1]} if len(known) > 0 else {"ok": False, "error": "oms: no rate for " + ccy}
+    return qc.eq(qc.outcome(rate, time, ccy), want)
+
+def lots_and_ticks(o, more, up):
+    reset()
+    i : INST[o["sym"]]
+    good : more % i["lot"] = 0 and up % i["tick"] = 0
+    qc.classify("refused", not good)
+    return qc.eq(qc.outcome(order, o["sym"], o["side"], o["qty"] + more, o["px"] + up)["ok"], good)
+
+def fills_add_up(o, parts):
+    reset()
+    id : place(o)
+    done : 0
+    for n in parts:
+        r : qc.outcome(fill, id, n, o["px"])
+        qc.eq(r["ok"], done < o["qty"] and n <= o["qty"] - done)
+        if r["ok"]:
+            done : done + n
+    x : S["orders"][id]
+    qc.eq(x["left"], o["qty"] - done)
+    return qc.eq(x["state"], "open" if done = 0 else "filled" if done = o["qty"] else "part")
+
+def trade(s, ds):
+    """Each deal as an order filled at once; gives the shares held and the cash taken in."""
+    q : 0
+    cash : 0
+    for d in ds:
+        n : d[1] * INST[s]["lot"]
+        px : d[2] * INST[s]["tick"]
+        fill(order(s, d[0], n, px), n, px)
+        n : n if d[0] = "buy" else 0 - n
+        q : q + n
+        cash : cash - n * px
+    return [q, cash]
+
+def profit_is_cash(s, ds, mid):
+    """However it is divided into made and not yet made, the profit is the cash and what the shares would fetch."""
+    reset()
+    r : trade(s, ds)
+    quote(s, mid)
+    qc.eq(S["pos"][s]["qty"], r[0])
+    return qc.close(profit(s), float(r[1] + r[0] * mid), 1e-9, 1e-6)
+
+def split_keeps_value(s, ds, mid, n):
+    reset()
+    trade(s, ds)
+    quote(s, mid)
+    was : profit(s)
+    split(s, n)
+    return qc.close(profit(s), was, 1e-9, 1e-6)
+
+def split_keeps_orders_good(o, n):
+    reset()
+    id : place(o)
+    split(o["sym"], n)
+    x : S["orders"][id]
+    qc.eq(x["left"], n * o["qty"])
+    return qc.eq([x["px"] % INST[o["sym"]]["tick"], x["left"] % INST[o["sym"]]["lot"], x["px"] > 0], [0, 0, True])
+
+rules : {
+    "a rate is the last one seen, or refused by name": [[rates, qc.ints(0, 40), qc.elements(["EUR", "JPY"])], rate_is_the_last],
+    "orders are in lots and on ticks": [[an_order, qc.ints(0, 200), qc.ints(0, 9)], lots_and_ticks],
+    "fills add up to the order": [[an_order, qc.lists(qc.ints(1, 300), 0, 6)], fills_add_up],
+    "the profit is the cash and the shares": [[sym, deals, qc.ints(1, 100)], profit_is_cash],
+    "a split keeps the value": [[sym, deals, qc.ints(1, 100), qc.ints(2, 4)], split_keeps_value],
+    "a split keeps orders good": [[an_order, qc.ints(2, 4)], split_keeps_orders_good]
+}
+
+# ---- the whole: any sequence of calls. The model has the shares, the cash and the mid of each instrument, and
+# what is left of each order that is alive
+def start():
+    reset()
+    m : {"held": {}, "cash": {}, "mid": {}, "left": {}}
+    for s in SYMS:
+        quote(s, 100)
+        m["held"][s] : 0
+        m["cash"][s] : 0
+        m["mid"][s] : 100
+    return m
+def some_fill(m):
+    id : qc.draw(qc.elements(m["left"].keys()))
+    return {"id": id, "qty": qc.draw(qc.ints(1, m["left"][id])), "px": qc.draw(qc.ints(1, 200))}
+def without(m, id):
+    left : {}
+    for k, n in m["left"]:
+        if k != id:
+            left[k] : n
+    m["left"] : left
+def after_order(m, o, id):
+    m["left"][id] : o["qty"]
+def after_fill(m, f, r):
+    o : S["orders"][f["id"]]
+    n : f["qty"] if o["side"] = "buy" else 0 - f["qty"]
+    m["held"][o["sym"]] : m["held"][o["sym"]] + n
+    m["cash"][o["sym"]] : m["cash"][o["sym"]] - n * f["px"]
+    m["left"][f["id"]] : m["left"][f["id"]] - f["qty"]
+    if m["left"][f["id"]] = 0:
+        without(m, f["id"])
+def after_split(m, a, r):
+    m["held"][a["sym"]] : m["held"][a["sym"]] * a["n"]
+    m["mid"][a["sym"]] : m["mid"][a["sym"]] / a["n"]
+    for id in m["left"].keys():
+        if S["orders"][id]["sym"] = a["sym"]:
+            m["left"][id] : m["left"][id] * a["n"]
+def after_quote(m, a, r):
+    m["mid"][a["sym"]] : a["px"]
+def after_cancel(m, id, r):
+    without(m, id)
+def after_end(m, a, r):
+    m["left"] : {}
+def holds(m):
+    left : {}
+    for i in range(len(S["orders"])):
+        if alive(S["orders"][i]):
+            left[i] : S["orders"][i]["left"]
+    qc.eq(left, m["left"], "loose")
+    for s in SYMS:
+        qc.eq(S["pos"][s]["qty"], m["held"][s])
+        qc.close(profit(s), float(m["cash"][s] + m["held"][s] * m["mid"][s]), 1e-9, 1e-4)
+    return True
+def some(m):
+    return len(m["left"].keys()) > 0
+whole : qc.machine({
+    "order": {"gen": lambda m: an_order, "run": place, "next": after_order, "w": 3},
+    "fill": {"pre": some, "gen": lambda m: (lambda: some_fill(m)), "run": lambda f: fill(f["id"], f["qty"], f["px"]), "next": after_fill, "w": 4},
+    "cancel": {"pre": some, "gen": lambda m: qc.elements(m["left"].keys()), "run": cancel, "next": after_cancel},
+    "quote": {"gen": lambda m: {"sym": sym, "px": qc.ints(1, 200)}, "run": lambda a: quote(a["sym"], a["px"]), "next": after_quote},
+    "split": {"gen": lambda m: {"sym": sym, "n": qc.ints(2, 3)}, "run": lambda a: split(a["sym"], a["n"]), "next": after_split},
+    "end": {"run": lambda _: end(), "next": after_end}
+}, start:start, inv:holds, steps:[0, 20])
+
+def reached(trace):
+    seen : {}
+    for x in trace:
+        seen[x["cmd"]] : True
+    qc.classify("filled something", "fill" in seen)
+    qc.classify("filled and split", "fill" in seen and "split" in seen)
+    qc.classify("more than a day", "end" in seen)
+
+print("the pieces:")
+r : qc.suite(rules)
+print("\nthe whole:")
+r : qc.check(whole, reached)
+print("\nwith a fault: a position that goes through zero keeps its old average:")
+BUG["flip"] : True
+r : qc.check(whole, None, n:1000)
