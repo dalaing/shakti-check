@@ -817,7 +817,8 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [0, 0, 0])
 
 **The rule.** A new version of a function should do what the old one does, for every input. Where both refuse, the words of
 the refusal may differ, and often that is no fault: `eq` on the two outcomes would stop at the first such input. Say what counts
-as agreeing in a function of your own, and count those cases with a label, so that you see how many there are.
+as agreeing in a function of your own, and count those cases with a label, so that you see how many there are. A misspelt name can make both
+refuse every time, so `cover` asks that enough inputs have an answer.
 
 ```python
 def old(a, b):
@@ -829,6 +830,7 @@ def new(a, b):
 def agree(a, b):
     x : qc.outcome(old, a, b)
     y : qc.outcome(new, a, b)
+    qc.cover("an answer", 20, x["ok"])
     if not x["ok"] and not y["ok"]:
         qc.label("both refuse" if x["error"] = y["error"] else "both refuse, in other words")
         return True
@@ -840,7 +842,8 @@ qc.check([qc.ints(-99, 99), qc.ints(0, 9)], agree)
 ```text
 ok 100 tests (seed 7)
   label                        n   %      needs
-  both refuse, in other words  47  47.00
+  an answer                    53  53.54  20.00
+  both refuse, in other words  46  46.46
 below zero:
 FAIL falsified after 3 tests, 2 shrinks (29 attempts, seed 7)
 a: -1
@@ -849,8 +852,9 @@ qc.eq
   where      why    a  b
   ["value"]  value  0  -1
 rerun: qc.again()  or  qc.recheck(gen, prop, [-1, 2])
-  label                        n  %      needs
-  both refuse, in other words  1  33.33
+  label                        n  %       needs
+  an answer                    2  100.00  20.00
+  both refuse, in other words  0  0.00
 ```
 
 **The report.** One side refusing where the other gives an answer is still a difference, since only one of the outcomes has a `value`. If

@@ -255,10 +255,10 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 
 | | |
 |---|---|
-| `eq(a, b, how:"same")` | fail with a diff unless they are the same |
-| `close(a, b, rel:1e-9, abs_:0.0)` | `eq` for floats that need only be near |
-| `same(a, b, how)` | whether they are, without failing |
-| `diff(a, b, how)` | where they differ: a list of dicts `path why a b`, at most 50 |
+| `eq(a, b, how:"same")` | fail with a diff unless they are the same. If `a` or `b` is itself an error value, fail with that error, though both are alike |
+| `close(a, b, rel:1e-9, abs_:0.0)` | `eq` for floats that need only be near; errors as in `eq` |
+| `same(a, b, how)` | whether they are, without failing. It only answers: two errors with one message are the same to it, so a name that is misspelt on both sides is too |
+| `diff(a, b, how)` | where they differ: a list of dicts `path why a b`, at most 50; errors as in `same` |
 | `outcome(f, *args)` | what `f(*args)` does, as data: `{"ok": True, "value": v}` or `{"ok": False, "error": message}`, raised or given |
 | `note(x)` | show `x` in the report if this example fails |
 | `assume(ok)` | discard the example unless `ok`. Like `note`, `label` and `cover` it is refused outside a check |
@@ -269,10 +269,11 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `source(v)` | text that evaluates to `v` |
 
 `how` is `"same"`: the same types and values, nan the same as nan, `0.0` not the same as `-0.0`, dicts in the same
-order, empty matrices as wide as each other, errors by their messages, instances of one class by their fields, functions if the language says so (two built-in ones, even one and itself, count as different, since it cannot compare them); `"loose"`: numbers and lists by value whatever their types, dicts in any order; or
+order, empty matrices as wide as each other, errors by their messages (in `eq`, those inside a list, dict or table), instances of one class by their fields, functions if the language says so (two built-in ones, even one and itself, count as different, since it cannot compare them); `"loose"`: numbers and lists by value whatever their types, dicts in any order; or
 `[rel, abs]`: loose, with floats that near.
 
-To compare a function with a model of it, errors included:
+To compare a function with a model of it, errors included, compare their outcomes. A slip that makes both sides fail alike, such as a misspelt name in what both call, then
+passes, so ask as well that there are answers, with `cover`:
 
 ```python
 def model(a, b):
@@ -280,11 +281,15 @@ def model(a, b):
         raise "division by zero"
     return (a - a % b) // b
 def agree(a, b):
-    return qc.eq(qc.outcome(lambda: a // b), qc.outcome(model, a, b))
+    x : qc.outcome(lambda: a // b)
+    qc.cover("answers", 20, x["ok"])
+    return qc.eq(x, qc.outcome(model, a, b))
 qc.check([qc.ints(-99, 99), qc.ints(-9, 9)], agree)
 ```
 ```text
 ok 100 tests (seed 7)
+  label    n   %      needs
+  answers  61  61.62  20.00
 ```
 
 ## State machines
@@ -300,7 +305,7 @@ commands, so `qc.check(qc.machine(...), None)` is the whole test. `cmds` is a di
 | `post(model, input, answer)` | was the answer right, by the model before |
 | `next(model, input, answer)` | the model after; `None` keeps the one it was given, for a model changed in place |
 | `w` | how likely it is to be chosen (1) |
-| `errors` | `True`: an error from `run` is its answer, given to `post` and `next`, not a failure |
+| `errors` | `True`: an error from `run` is its answer, given to `post` and `next`, not a failure. `eq` fails with an error that it is given, so ask `same`, or have `run` call `outcome` |
 
 `start()` empties the system and gives the first model (it may draw), or is that model, copied for each sequence (an instance of a
 class field by field; if a field is a function that has hold of the instance, give a `start()`).
@@ -338,9 +343,16 @@ ok 100 tests (seed 7)
 ```
 
 In a suite, the setting `xfail:"F17"` says that a property fails for a known reason: it is ok while it does, and not
-once it passes. It takes a str that names the reason, or `None` for a property that is to pass. A property that cannot run is a mistake all the same: one with
-a parameter that has no generator, one whose error is that a name is not defined, or one that uses `qc` wrongly and is told so by a message that begins `qc:`. (If an undefined name is
-the finding, catch it with `qc.outcome` and compare.) Any other error counts as the failure expected, a call of a method that does not exist among them, so see the property fail without `xfail` first.
+once it passes. It takes a str that names the reason, or `None` for a property that is to pass.
+
+It covers failures, and not mistakes, which fail the suite all the same:
+
+- a parameter with no generator, and any message that begins `qc:`;
+- an error of code that is wrong in itself, in the property, in what it calls, or in a machine's `run`, `post`, `inv` or `stop`: a name that is not
+  defined, `'f' is not callable` (what a call of a function that does not exist says), a method that the value does not have, an argument missing, unknown or too many.
+
+A method of `None` counts as a failure, since a missing value leads to it, and so does an attribute that is not found. If one of the errors above is the finding, compare it by way of
+`qc.outcome`, and the property fails with a diff. An error that `outcome`, `same` or a `try` has taken in is not seen here, so see the property fail without `xfail` first.
 
 ## More than one module
 

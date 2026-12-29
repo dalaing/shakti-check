@@ -72,6 +72,22 @@ T("xfail: a property that can never run is a mistake", [
     xf(lambda x: qc.label(5))["why"] = "mistake, not failing as F1", xf(lambda x: qc.check(1, None))["why"] = "mistake, not failing as F1"])
 def raises(x):
     raise "qualified name 'a' is not defined here"
+def helps(x):
+    return dubble(x)
+def mach(c):
+    return qc.machine({"a": c}, start:0, steps:[1, 2])
+bad : []
+for c in [["a call of nothing", lambda x: dubble(x) = 2 * x], ["in a helper", lambda x: helps(x) = 2 * x], ["in eq", lambda x: qc.eq(dubble(x), x)], ["in both sides", lambda x: qc.eq(helps(x), helps(x))],
+          ["a method", lambda x: [x].srt() = [x]], ["one of qc's", lambda x: qc.eqq(x, x)], ["too few", lambda x: qc.eq(x)], ["too many", lambda x: helps(x, 1) = x], ["a keyword", lambda x: qc.eq(x, x, hw:"same")]]:
+    if xf(c[1])["why"] != "mistake, not failing as F1":
+        bad.append(c[0])
+for c in [["run", {"run": lambda a: dubble(1)}], ["post", {"post": lambda m, a, r: dubble(m)}], ["post, eq", {"post": lambda m, a, r: qc.eq(dubble(m), 1)}]]:
+    if xf(None, gen:mach(c[1]))["why"] != "mistake, not failing as F1":
+        bad.append(c[0])
+T("xfail: nor is code that calls what is not there: " + ", ".join(bad), len(bad) = 0)
+def gone(x):
+    return None
+T("xfail: a method of a missing value is a failure", xf(lambda x: gone(x).strip() = "")["ok"])
 T("xfail: an error of the code's own is a failure", [xf(raises)["ok"], xf(lambda x: 1 // 0)["ok"], xf(lambda x: qc.eq(x, 10))["ok"], xf(lambda x: qc.eq(qc.outcome(lambda: nosuch), 1))["ok"]])
 
 # the same seed, in processes of their own, gives the same run to the letter

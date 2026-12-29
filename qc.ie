@@ -1884,6 +1884,15 @@ def _fields(x):
             r[k] : v
     return r
 
+def _kindofdict(x):
+    """The language calls them all dict."""
+    return "instance" if "__class__" in x else "class" if "__bases__" in x else "dict"
+
+def _which(x):
+    """A dict, class or instance as the difference between two of them says it; show writes `instance` itself."""
+    k : _kindofdict(x)
+    return ("" if k = "instance" else k + " ") + _cut_to(show(x), 60)
+
 def _near2(a, b, how):
     """Two numbers under a loose comparison."""
     if a != a or b != b:
@@ -1920,6 +1929,9 @@ def _diff(p, a, b, how, out):
             x : a[i]
             y : b[i]
             _diff(p + "[" + str(i) + "]", x, y, how, out)
+        return None
+    if ta = "dict" and tb = "dict" and _kindofdict(a) != _kindofdict(b):
+        _differ(out, p, "type", _which(a), _which(b))
         return None
     if ta = "dict" and "__class__" not in a:
         # by the text of each key: nan is a key that lookup never finds
@@ -1984,7 +1996,10 @@ def same(a, b, how:"same"):
 
 def eq(a, b, how:"same"):
     """True when a and b are the same (see diff); otherwise the property fails, and the report shows where
-    they differ."""
+    they differ. If a or b is itself an error value the property fails with that error, even when both are: a name
+    that is misspelt on both sides must not pass. Errors are compared by way of outcome."""
+    _raised(a)
+    _raised(b)
     d : diff(a, b, how)
     if len(d) = 0:
         return True
@@ -4269,9 +4284,19 @@ def _xfail(x):
         raise "qc: xfail names the finding that the property fails for, a str, or is None, not " + show(x)
     return x
 
+_SLIPS : ["qc: .*", "name '.*' is not defined", "'.*' is not callable", "method '.*' for type .*", "missing argument '.*'",
+          "too many arguments", "unexpected keyword argument '.*'"]
+
 def _mistaken(t):
-    """Is this message of a property one that no finding would have: a wrong use of qc, or a name that is not there?"""
-    return t.startswith("qc: ") or bool(re_match("^name '[^']*' is not defined$", t))
+    """Is this message of a property one of code that is wrong in itself: a name that is not there, a call that cannot
+    be, a wrong use of qc? A method of None is not among them, as it is what a missing value leads to."""
+    t : re_sub("^qc[.](run|post|inv|stop) ", "", t)
+    if t.endswith(" for type NoneType"):
+        return False
+    for x in _SLIPS:
+        if bool(re_match("^" + x + "$", t)):
+            return True
+    return False
 
 def suite(*a, **kw):
     """suite(tests, **settings): run a dict of name -> [generator, property] or [generator, property, settings]; gives a list of dicts, one for

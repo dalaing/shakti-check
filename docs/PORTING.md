@@ -93,8 +93,11 @@ that a listing said to be whole is (`t/whole.ie`).
 - **What registers or judges takes `*args, **kw`** and looks at them itself, because the language's own refusal is an error value, and a decorator stores it. The cost is
   that the signature is in the docstring. `note`, `cover`, `eq` and the like, which run in every example, are left as they are: as statements they fail the property.
 - **`main` takes `count`**, how many properties there are to be. No other way was found to notice a decorator with a misspelt name, or a module that was not joined.
-- **`xfail` hides failures, not mistakes**, as far as the message tells them apart: an undefined name, and any message of `qc` itself, are mistakes. An error in a
-  call or a method may be the finding, so it is not.
+- **`xfail` hides failures, not mistakes**, as far as the message tells them apart: an undefined name or function, a method that is not there, a call with the wrong arguments, and any message of `qc` itself
+  are mistakes. One of them may be the finding, but a mistake that is told of can be looked at, and one that is hidden cannot; `outcome` is the way round. A method of `None` is left a failure.
+- **`eq` fails when it is given an error**, on either side or both. Two errors with one message were equal, and a misspelt helper used on both sides passed every
+  input. Comparing refusals is asked for, by `outcome`. Errors inside a value are part of it, and compared by message; `same` and `diff` give an answer and no verdict, so they compare all errors so.
+- **A class is taken for a function that makes a value**, since it can be called, and refused where a verdict or a generator is wanted.
 - **A long block is shrunk from the coarse to the fine**: chunks dropped, chunks to the origin, all items as near as they can come together; single items come last of all passes, so that they
   use up no attempts that the other choices need.
 - **Ids given to `unmask` that no mask has** are told of after a run and not refused, since the mask may be registered later, and `QC_UNMASK` may be set for several scripts.

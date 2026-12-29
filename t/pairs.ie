@@ -1,0 +1,76 @@
+# Two values of any two kinds: the comparison says how they differ, in either order, and never raises.
+import h
+qc : h.qc
+T : h.t
+h.start("pairs")
+
+class P:
+    def __init__(x):
+        self.x : x
+class E:
+    def go():
+        return 1
+class Q:
+    def __init__(x):
+        self.x : x
+    def put(y):
+        self.x : y
+def held():
+    x : []
+    x.append(1 // 0)
+    return x
+K : []                                  # appended: a literal with an error in it is the error
+def k(name, f):
+    x : []
+    x.append(name)
+    x.append(f)
+    K.append(x)
+for c in [["int", lambda: 3], ["float", lambda: 2.5], ["nan", lambda: 1e308 * 10 - 1e308 * 10], ["bool", lambda: True], ["char", lambda: char(66)], ["str", lambda: "ab"], ["empty str", lambda: ""], ["None", lambda: None],
+          ["date", lambda: date("2024-02-29")], ["time", lambda: time_ms(5)], ["datetime", lambda: datetime("2024.02.29T01:02:03.004")],
+          ["ints", lambda: [7, 8]], ["floats", lambda: [1.5, 2.5, 3.5]], ["bools", lambda: [True, False, True, True]], ["chars", lambda: 0x4142], ["empty ints", lambda: range(0)], ["empty floats", lambda: [1.0][:0]],
+          ["list", lambda: [1, "a", None, 2, 5]], ["empty list", lambda: []], ["list of an error", held], ["matrix", lambda: [[1, 2], [3, 4], [5, 6], [7, 8], [9, 9], [0, 0]]], ["float matrix", lambda: [[1.5], [2.5], [2.5], [3.5], [3.5], [1.5], [1.5]]],
+          ["matrix without rows", lambda: qc.minimal(qc.matrices("int", 0, 3))], ["dict", lambda: {"x": 3}], ["empty dict", lambda: {}], ["dict of ints", lambda: {1: 2}], ["table", lambda: table(x:[3])], ["table without rows", lambda: table(x:range(0))],
+          ["instance", lambda: P(3)], ["one without fields", lambda: E()], ["one of another class", lambda: Q(3)], ["class", lambda: P], ["another class", lambda: Q], ["function", lambda: h.start], ["builtin", lambda: len], ["generator", lambda: qc.ints(0, 3)],
+          ["error", lambda: 1 // 0], ["another error", lambda: 1 % 0]]:
+    k(c[0], c[1])
+
+def whys(d):
+    r : []
+    for x in d:
+        r.append(x["path"] + " " + x["why"])
+    return ", ".join(sorted(r))
+SAME : {"loose": {"empty ints/empty floats": True, "empty ints/empty list": True, "empty floats/empty list": True, "matrix without rows/empty list": True, "matrix without rows/empty ints": True, "matrix without rows/empty floats": True}}
+raised : []
+equal : []
+turned : []
+for how in ["same", "loose", [0.001, 0.001]]:
+    for i in range(len(K)):
+        for j in range(len(K)):
+            n : K[i][0] + "/" + K[j][0]
+            f : K[i][1]
+            g : K[j][1]
+            d : None
+            try:
+                d : qc.diff(f(), g(), how)
+                e : qc.diff(g(), f(), how)
+                x : qc.report(qc.check(1, lambda x: qc.same(f(), g(), how) and False, v:0))
+            except as e:
+                raised.append(n + " " + str(e))
+            if type(d) != "NoneType":
+                if i != j and len(d) = 0:
+                    m : K[j][0] + "/" + K[i][0]
+                    if type(how) = "str" and how = "same" or not (n in SAME["loose"] or m in SAME["loose"]):
+                        equal.append(n)
+                if whys(d) != whys(e):
+                    turned.append(n)
+T("no pair of kinds raises: " + ", ".join(raised[:9]), len(raised) = 0)
+T("no two kinds are the same: " + ", ".join(equal[:9]), len(equal) = 0)
+T("the other way round, the same is wrong: " + ", ".join(turned[:9]), len(turned) = 0)
+
+def first(a, b):
+    d : qc.diff(a, b)
+    return [len(d) = 1, d[0]["why"], d[0]["a"], d[0]["b"]]
+T("an instance and a dict", [qc.show(first(P(3), {"x": 3})) = "[True, \"type\", \"instance({\\\"x\\\": 3})\", \"dict {\\\"x\\\": 3}\"]", qc.show(first({"x": 3}, P(3))) = "[True, \"type\", \"dict {\\\"x\\\": 3}\", \"instance({\\\"x\\\": 3})\"]"])
+T("inside others too", [qc.diff([P(1)], [{"x": 1}])[0]["path"] = "[0]", qc.diff({"a": {"x": 1}}, {"a": P(1)})[0]["why"] = "type"])
+T("a class and an instance of it", [first(P, P(1))[1] = "type", first(P(1), P)[1] = "type", qc.same(P, P)])
+h.done()

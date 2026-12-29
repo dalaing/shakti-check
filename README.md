@@ -43,8 +43,9 @@ nearly always a simplest one, though not certain to be. The report above was fal
 
 A property passes when it gives `True`, a `list[bool]` that is all true, or `None`, as a function made of `assert`s does.
 An error is a failure like any other, raised or given as a value: Shakti has both, and `qc` looks for both. Where the
-answer has a type and a value to compare, `qc.eq(a, b)` fails with a diff. To it, `nan` is `nan`, `1` is not `1.0`, and
-an error is equal to an error with the same message.
+answer has a type and a value to compare, `qc.eq(a, b)` fails with a diff. To it, `nan` is `nan` and `1` is not `1.0`.
+If `a` or `b` is an error the property fails with that error, even when both are the same one: a function whose name is misspelt on both
+sides gives that. To compare refusals, compare what `qc.outcome(f, x)` says of each.
 
 ```python
 def mean(xs):
