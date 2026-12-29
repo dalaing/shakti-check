@@ -107,7 +107,7 @@ in nested lists too, and on the way there it grows with the run. The last quarte
 
 A length is as likely as another, so a given one takes a run some times as long to come up: `lists(g, 0, 200)` has 200
 items about once in 200 examples of full size. An example of more than `choices` choices is discarded, whatever its generator was given; an item
-of `lists(ints())` takes two.
+of `lists(ints())` takes two. That many choices take about a second, so a generator that is often too large makes a slow run: `secs` ends it.
 
 "Every input tried" is said of a generator's own inputs only, and not when one was discarded as `toolarge` or `toodeep`. When it is the size that ends a list, or a generator
 asks for the size, the run samples instead.

@@ -205,14 +205,14 @@ On an Apple M2 that was busy with other work, Shakti 0.17.0, tests a second of a
 
 | generator | tests a second |
 |---|---|
-| `qc.ints()` | 18,000 |
-| `[qc.ints(), qc.ints()]`, and an addition | 11,000 |
-| `qc.lists(qc.ints(), 0, 10)` | 4,000 |
-| `qc.strs()` | 2,600 |
-| `qc.lists(qc.ints())`, up to 50 items | 1,700 |
-| a machine of two commands, up to 50 steps | 1,000 |
-| `qc.values()` | 600 |
-| `qc.tables` of two columns, up to 50 rows | 340 |
+| `qc.ints()` | 14,000 |
+| `[qc.ints(), qc.ints()]`, and an addition | 8,000 |
+| `qc.lists(qc.ints(), 0, 10)` | 2,700 |
+| `qc.strs()` | 1,500 |
+| `qc.lists(qc.ints())`, up to 50 items | 1,000 |
+| a machine of two commands, up to 50 steps | 650 |
+| `qc.values()` | 450 |
+| `qc.tables` of two columns, up to 50 rows | 160 |
 
 `t/bench.ie` measures them again. Shrinking takes from ten to a few hundred attempts, each about the price of a test.
 
