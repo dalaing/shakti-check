@@ -185,7 +185,7 @@ True [0, 0] [7, 8]
 ### Distinct values
 
 `unique`, `distinct`, `key` and the keys of `dicts` go by value: numbers that are equal are one, so `1`, `1.0`, `True` and
-`char(1)` are, and `0.0` and `-0.0`, in a list as well as alone. A str and a char are not. A generator that has fewer distinct
+`char(1)` are, and `0.0` and `-0.0`, in a list as well as alone. A str and a char are not. Dicts with the same items are one in any order. A generator that has fewer distinct
 values than are asked for is refused if its values can be counted, and otherwise the example is discarded.
 
 ### Tables

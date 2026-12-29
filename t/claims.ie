@@ -280,4 +280,28 @@ for v in qc.sample(qc.values(), 3000):
             k["column " + type(v[c]) + (" of " + type(v[c][0]) if type(v[c]) = "list" and len(v[c]) > 0 else "")] : True
 want : ["matrix[char]", "empty matrix[int]", "empty matrix[float]", "empty matrix[bool]", "empty matrix[char]", "column list[char]", "column list of date", "column list of time", "column list of datetime", "column list of NoneType", "column list[int]", "column list[float]", "column list[bool]", "column list of str"]
 T("values: matrices of every kind, empty ones, and every kind of column", len(filter(lambda x: x not in k, want)) = 0)
+
+anyv : qc.values(2)
+def each_once(xs):
+    for i in range(len(xs)):
+        for j in range(i):
+            r : qc.outcome(lambda: xs[i] = xs[j])       # types that cannot be compared are not equal
+            if r["ok"] and type(r["value"]) = "bool" and r["value"]:
+                return False
+    return True
+T("distinct: any values", [
+    h.every(4, lambda s: qc.check(qc.lists(qc.one_of([anyv, qc.elements([[], range(0), "", {}, [[]], None])]), 0, 5, unique:True), each_once, n:300, seed:s)["ok"]),
+    qc.check(qc.dicts(anyv, 1, 0, 5), None, n:200)["ok"],
+    qc.check(qc.tables({"a": qc.distinct(anyv)}, 0, 5), None, n:200)["ok"],
+    qc.check(qc.tables({"a": anyv}, 0, 5, key:"a"), None, n:200)["ok"]])
+class One:
+    def m(self):
+        return 1
+class Two:
+    def k(self):
+        return 2
+T("distinct: dicts are one in any order; two classes are two", [
+    h.says(lambda: qc.example(qc.lists(qc.elements([{"a": 1, 2: 0}, {2: 0.0, "a": True}]), 2, 2, unique:True)), "and only 1 to draw"),
+    len(qc.example(qc.lists(qc.elements([One(), Two()]), 2, 2, unique:True))) = 2,
+    len(qc.example(qc.lists(qc.elements([{1: 2}, {2: 1}, {"1": 2}]), 3, 3, unique:True))) = 3])
 h.done()
