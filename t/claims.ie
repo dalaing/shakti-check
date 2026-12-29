@@ -97,4 +97,25 @@ for x in qc.sample(qc.floats(), 5000):
     if x != 0 and abs(x) < 2.2250738585072014e-308:
         tiny : tiny + 1
 T("floats: with no range, the least of them too", tiny > 0)
+
+# ---- instances of a class are compared field by field, by the same rules as anything else
+class P:
+    def __init__(px):
+        self.px : px
+    def get():
+        return self.px
+class Other:
+    def __init__(px):
+        self.px : px
+    def get():
+        return self.px
+nan : 1e308 * 10 - 1e308 * 10
+T("eq of instances: types, signs of zero and nan count as they do elsewhere", [not qc.same(P(1), P(1.0)), qc.same(P(1), P(1.0), "loose"), not qc.same(P(0.0), P(-0.0)), qc.same(P(nan), P(nan)), qc.same(P([1, 2]), P([1, 2])), not qc.same([P(1)], [P(1.0)]), not qc.same({"a": P(P(1))}, {"a": P(P(1.0))})])
+T("and so does a tolerance", [qc.same(P(1.0), P(1.0 + 1e-12), [1e-9, 0.0]), not qc.same(P(1.0), P(1.1), [1e-9, 0.0])])
+a : P(1)
+a.more : 2
+b : P(1)
+b.get : lambda: 3
+T("another class, a field more, a method of its own", [qc.diff(P(1), Other(1))[0]["why"] = "class", qc.diff(a, P(1))[0]["path"] = ".more", qc.diff(P(1), a)[0]["why"] = "missing", not qc.same(b, P(1)), qc.same(P(1), P(1))])
+T("the place of a difference is given", qc.diff([P({"k": 1})], [P({"k": 2})])[0]["path"] = "[0].px[\"k\"]")
 h.done()

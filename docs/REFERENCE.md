@@ -207,7 +207,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `source(v)` | text that evaluates to `v` |
 
 `how` is `"same"`: the same types and values, nan the same as nan, `0.0` not the same as `-0.0`, dicts in the same
-order, empty matrices as wide as each other, errors by their messages; `"loose"`: numbers and lists by value whatever their types, dicts in any order; or
+order, empty matrices as wide as each other, errors by their messages, instances of one class by their fields; `"loose"`: numbers and lists by value whatever their types, dicts in any order; or
 `[rel, abs]`: loose, with floats that near.
 
 To compare a function with a model of it, errors included:

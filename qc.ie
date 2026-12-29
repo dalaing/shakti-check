@@ -1582,6 +1582,19 @@ def _bykey(d, strict):
         r[t] : x
     return r
 
+def _fields(x):
+    """What an instance holds, without its class and the methods it has from it."""
+    r : {}
+    c : x["__class__"]
+    for k, v in x:
+        own : k != "__class__"
+        if own and type(v) = "function" and k in c:
+            e : v = c[k]                # an error if they are two functions
+            own : type(e) = "error" or not e
+        if own:
+            r[k] : v
+    return r
+
 def _near2(a, b, how):
     """Two numbers under a loose comparison."""
     if a != a or b != b:
@@ -1647,7 +1660,25 @@ def _diff(p, a, b, how, out):
             if k in b.keys():
                 _diff(p + "." + k, a[k], b[k], how, out)
         return None
-    if ta = "function" or ta = "dict":
+    if ta = "dict":                     # an instance: of one class, and then field by field
+        e : a["__class__"] = b["__class__"]
+        if type(e) = "error" or not e:
+            _differ(out, p, "class", _cut_to(show(a), 60), _cut_to(show(b), 60))
+            return None
+        fa : _fields(a)
+        fb : _fields(b)
+        for k in fa.keys():
+            if k in fb:
+                x : fa[k]
+                y : fb[k]
+                _diff(p + "." + k, x, y, how, out)
+            else:
+                _differ(out, p + "." + k, "missing", show(fa[k]), "")
+        for k in fb.keys():
+            if k not in fa:
+                _differ(out, p + "." + k, "missing", "", show(fb[k]))
+        return None
+    if ta = "function":
         e : a = b
         if type(e) = "error" or not e:
             _differ(out, p, "value", show(a), show(b))
