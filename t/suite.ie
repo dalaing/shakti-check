@@ -1,0 +1,93 @@
+# Suites, saved failures, main and its command line, must, given, and two copies of qc.
+import h
+qc : h.qc
+T : h.t
+h.start("suite")
+
+S : {
+    "good": [qc.ints(), lambda x: x = x],
+    "bad": [qc.ints(0, 1000), lambda x: x < 5],
+    "few": [qc.ints(), lambda x: x = x, {"n": 10}]
+}
+r : qc.suite(S)
+T("suite: a row for each", [len(r) = 3, r[0]["name"] = "good", r[0]["ok"], not r[1]["ok"], r[1]["why"] = "falsified", r[2]["n"] = 10])
+T("suite: settings for all, and an entry's own over them", [qc.suite(S, n:20)[0]["n"] = 20, qc.suite(S, n:20)[2]["n"] = 10])
+T("suite: mistakes are refused", [h.says(lambda: qc.suite([1]), "qc: a suite is a dict"), h.says(lambda: qc.suite({"a": 1}), "qc: the entry"), h.says(lambda: qc.suite({"a": [1, 2]}), "qc: the entry"), h.says(lambda: qc.suite({"a": [1, None, {"sede": 1}]}), "qc: there is no setting")])
+x : qc.suite({"k": [qc.ints(0, 1000), lambda x: x < 5, {"xfail": "F1"}], "gone": [qc.ints(0, 1000), lambda x: True, {"xfail": "F2"}]})
+T("xfail: ok while it fails, not once it passes", [x[0]["ok"], x[0]["why"] = "known F1", not x[1]["ok"], x[1]["why"] = "passes, not failing as F2"])
+x : qc.suite({"k": [lambda: 1 // 0, None, {"xfail": "F1"}]})
+T("xfail: an error in a generator is not what was expected", not x[0]["ok"])
+
+T("must: gives the result, or raises the report", [qc.must(qc.ints(), lambda x: True)["ok"], h.err(lambda: qc.must(qc.ints(0, 9), lambda x: x < 5)).startswith("qc: FAIL falsified after ")])
+
+# saved failures
+d : h._tmp(".db")
+def rare(x):
+    return x != 77777
+g : qc.ints(0, 100000)
+qc.check(g, lambda x: x < 70000, n:1000, name:"rare/one", db:d)
+T("a named failure is saved", read(path_join(d, "rare_one.json")) = "{\"choices\":[70000]}\n")
+r : qc.check(g, lambda x: x < 70000, n:1000, name:"rare/one", db:d, seed:99)
+T("and tried first the next time", [r["n"] = 0, r["args"] = [70000]])
+r : qc.check(g, lambda x: True, name:"rare/one", db:d)
+T("once it passes it is forgotten", [r["ok"], r["n"] = 100, read(path_join(d, "rare_one.json")) = ""])
+qc.check(g, lambda x: x < 70000, n:1000, db:d)
+T("without a name nothing is saved", read(path_join(d, "rare_one.json")) = "")
+write(path_join(d, "junk.json"), "{\"choices\": \"no\"}")
+T("a file that is not one of ours says so", h.says(lambda: qc.check(g, lambda x: True, name:"junk", db:d), "qc: the saved failure"))
+sh("rm -rf '" + d + "'")
+
+# main
+M : """import qc
+qc.cfg["db"] : None
+@qc.given("fine", qc.ints())
+def _(x):
+    return True
+@qc.given("broken", qc.ints(0, 1000))
+def _(x):
+    return x < 5
+@qc.given("broken too", qc.ints(0, 1000), n:3000)
+def _(x):
+    return x < 900
+qc.main(argv)
+"""
+o : h.child(M, "--seed", "3")
+T("main: runs what given collected, and exits with how many failed", [o["code"] = 2, "ok   fine: 100 tests (seed 3)" in o["out"], "FAIL broken\n" in o["out"], "x: 5" in o["out"], o["out"].endswith("1 of 3 properties ok\n")])
+o : h.child(M, "--only", "fine", "--tests", "7", "--seed", "3")
+T("main: --only and --tests", [o["code"] = 0, o["out"] = "ok   fine: 7 tests (seed 3)\n1 of 1 properties ok\n"])
+o : h.child(M, "--what", "3")
+T("main: an unknown option is refused", [o["code"] != 0, "qc: there is no option --what" in o["out"]])
+o : h.child(M, "--seed", "x")
+T("main: so is a value that is no number", [o["code"] != 0, "--seed takes a number" in o["out"]])
+o : h.child("import qc\nqc.cfg[\"db\"] : None\nqc.main(None, {\"a\": [qc.ints(), None]})\n")
+T("main: or a suite", [o["code"] = 0, "1 of 1 properties ok" in o["out"]])
+T("given: a name is used once", h.child("import qc\nqc.given(\"a\", 1)(lambda x: True)\nqc.given(\"a\", 1)(lambda x: True)\n")["code"] != 0)
+
+# the same seed, in processes of their own, gives the same run to the letter
+P : "import qc\nqc.check(qc.lists(qc.values()), lambda x: len(x) < 4 or type(x[2]) != \"str\", seed:11)\n"
+a : h.child(P)
+b : h.child(P)
+T("a run is the same in every process", [a["out"] = b["out"], a["out"].startswith("FAIL")])
+a : h.child("import qc\nqc.check(qc.ints(), None)\n")
+b : h.child("import qc\nqc.check(qc.ints(), None)\n")
+T("without a seed, another each time, and the report says which", [a["out"] != b["out"], "(seed " in a["out"]])
+
+# two copies
+J : """import qc
+import gens
+JOIN
+r : qc.check(qc.lists(gens.pair), lambda ps: len(ps) < 1 or ps[0][1] < 5, seed:2, v:0)
+print(r["args"], r["flaky"], r["err"])
+r : qc.check(gens.small, lambda x: x < 5, v:0)
+print(r["args"], r["err"])
+"""
+def two(join):
+    f : path_join("t", "mod", "two_tmp.ie")
+    write(f, J.replace("JOIN", join))
+    o : h.script(f)
+    sh("rm -f '" + f + "'")
+    return o["out"]
+T("join: a module's generators are drawn by the engine that runs", two("qc.join(gens.qc)") = "[[[0, 5]]] False false\n[5] false\n")
+o : two("pass")
+T("without it, they are refused, not run wrong", ["this generator is from another import of qc" in o])
+h.done()

@@ -1,0 +1,6 @@
+# A module of generators, as a user would keep: it imports qc for itself (see join, in t/suite.ie).
+import qc
+small : qc.ints(0, 9)
+def pair():
+    a : qc.draw(small)
+    return [a, qc.draw(qc.ints(a, 20))]

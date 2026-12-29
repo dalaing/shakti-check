@@ -361,7 +361,7 @@ def _draw(g):
     if t = "dict":
         if "_d" in g and "_l" in g:
             if g["_o"] != _ID and g["_o"] not in _E["ids"]:
-                raise "qc: this generator is from another import of qc: say helper.qc.join(qc) first"
+                raise "qc: this generator is from another import of qc: say qc.join(m.qc) first, for the module m that made it"
             return _span(g["_l"], g["_d"])
         if "__class__" in g:
             return g
@@ -1335,20 +1335,19 @@ def _msg(e):
 # imports both import qc, there are two engines, and a draw in one is not recorded by the other.
 
 def join(q):
-    """Make this copy of qc share the engine, the settings and everything else of q, another copy. After
-    `import qc` and `import mygens`, say mygens.qc.join(qc)."""
-    global cfg, _E, _L, _Q, _LF, _G, _K, _REG, _S
-    q._E["ids"][_ID] : True
-    q._E["ids"][q._ID] : True
-    cfg : q.cfg
-    _E : q._E
-    _L : q._L
-    _Q : q._Q
-    _LF : q._LF
-    _G : q._G
-    _K : q._K
-    _REG : q._REG
-    _S : q._S
+    """Make q, another copy of qc, share this one's engine, settings and everything else. After `import qc`
+    and `import mygens`, say qc.join(mygens.qc)."""
+    _E["ids"][_ID] : True
+    _E["ids"][q["_ID"]] : True
+    q["cfg"] : cfg
+    q["_E"] : _E
+    q["_L"] : _L
+    q["_Q"] : _Q
+    q["_LF"] : _LF
+    q["_G"] : _G
+    q["_K"] : _K
+    q["_REG"] : _REG
+    q["_S"] : _S
     return None
 
 # ---- comparing and showing ---------------------------------------------------------------------------
@@ -2006,9 +2005,13 @@ def _dbread(f):
     if type(t) != "str" or t.strip() = "":
         return None
     v : json_loads(t)
-    if type(v) != "dict" or "choices" not in v:
-        return None
-    return v["choices"]
+    if type(v) != "dict":
+        raise "qc: the saved failure " + f + " is not one: delete it"
+    try:
+        p : _prefix(v.get("choices"))
+    except as e:
+        raise "qc: the saved failure " + f + " is not one: delete it"
+    return p
 
 def _dbwrite(c, f, x):
     if not path_exists(c["db"]):
@@ -3226,7 +3229,7 @@ def must(gen, prop, **kw):
 _REG : {"names": [], "tests": {}}
 
 def given(name, gen, **kw):
-    """Decorates a property to add it to the suite that main() runs:
+    """Decorates a property to add it to the suite that main(argv) runs:
 
         @qc.given("reversing twice", qc.lists(qc.ints()))
         def _(xs):
@@ -3288,12 +3291,12 @@ def _suite(tests, kw):
 
 _OPT : {"seed": "seed", "tests": "n", "size": "size", "verbose": "v", "secs": "secs", "shrinks": "shrinks"}
 
-def main(tests:None, **kw):
+def main(args:None, tests:None, **kw):
     """Run a suite, or the properties that `given` has collected, and exit with the number that failed (at
-    most 255). The command line may set --seed, --tests, --size, --secs, --shrinks and --verbose, and --only TEXT
-    keeps the properties whose name has TEXT in it."""
+    most 255). args is the script's argv (a module cannot see it): it may set --seed, --tests, --size,
+    --secs, --shrinks and --verbose, and --only TEXT keeps the properties whose name has TEXT in it."""
     ts : _REG["tests"] if _none(tests) else tests
-    a : argv[1:]
+    a : [] if _none(args) else args[1:]
     i : 0
     while i < len(a):
         o : a[i]
