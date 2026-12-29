@@ -1394,6 +1394,23 @@ def _differ(out, p, why, a, b):
 def _num(t):
     return t = "int" or t = "float" or t = "bool" or t = "char"
 
+def _bykey(d, strict):
+    """The text of each key -> [the key, its value]. A loose comparison takes 1 and 1.0 for one key."""
+    r : {}
+    for k, v in d:
+        t : type(k)
+        if strict or not _num(t):
+            t : t + show(k)
+        elif t = "float" and k = floor(k) and abs(k) < 1e15:
+            t : str(int(k))
+        else:
+            t : str(int(k)) if t != "float" else show(k)
+        x : ["", None]                  # filled in place: a list written out with an error in it is the error
+        x[0] : k
+        x[1] : v
+        r[t] : x
+    return r
+
 def _near2(a, b, how):
     """Two numbers under a loose comparison."""
     if a != a or b != b:
@@ -1429,21 +1446,24 @@ def _diff(p, a, b, how, out):
             _diff(p + "[" + str(i) + "]", x, y, how, out)
         return None
     if ta = "dict" and "__class__" not in a:
+        # by the text of each key: nan is a key that lookup never finds
+        ia : _bykey(a, strict)
+        ib : _bykey(b, strict)
         same_keys : True
-        for k in a:
-            if k not in b:
+        for t in ia:
+            if t not in ib:
                 same_keys : False
-                _differ(out, p + "[" + show(k) + "]", "missing", show(a[k]), "")
-        for k in b:
-            if k not in a:
+                _differ(out, p + "[" + show(ia[t][0]) + "]", "missing", show(ia[t][1]), "")
+        for t in ib:
+            if t not in ia:
                 same_keys : False
-                _differ(out, p + "[" + show(k) + "]", "missing", "", show(b[k]))
-        for k in a:
-            if k in b:
-                x : a[k]
-                y : b[k]
-                _diff(p + "[" + show(k) + "]", x, y, how, out)
-        if strict and same_keys and show(a.keys()) != show(b.keys()):
+                _differ(out, p + "[" + show(ib[t][0]) + "]", "missing", "", show(ib[t][1]))
+        for t in ia:
+            if t in ib:
+                x : ia[t][1]
+                y : ib[t][1]
+                _diff(p + "[" + show(ia[t][0]) + "]", x, y, how, out)
+        if strict and same_keys and show(ia.keys()) != show(ib.keys()):
             _differ(out, p, "order", show(a.keys()), show(b.keys()))
         return None
     if ta = "table":
