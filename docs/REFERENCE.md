@@ -11,19 +11,20 @@ draws, a list or dict of generators, or any other value, which stands for itself
 | `must(gen, prop, **settings)` | The same for a test in some other framework: silent, and raises the report on a failure |
 | `again(**settings)` | The last failure, once more |
 | `recheck(gen, prop, choices, **settings)` | The one example these choices give |
-| `last_failure()` | Its `gen`, `prop`, `choices` and `size`, as a dict |
+| `last_failure()` | Its `gen`, `prop`, `choices`, and the `settings` that `again` gives it, as a dict |
 | `report(r)` | The report of a result, a list of lines |
 | `rerun(choices)` | Choices as the rerun line writes them |
-| `suite(tests, **settings)` | Run a dict of name -> `[gen, prop]` or `[gen, prop, settings]`; a list with a row for each |
+| `suite(tests, **settings)` | Run a dict of name -> `[gen, prop]` or `[gen, prop, settings]`; a list with a row for each. A mistake in one entry is that entry's failure, `mistake`, and the others still run |
 | `given(name, gen, **settings)` | Decorate a property to add it to what `main` runs |
-| `main(argv, tests, **settings)` | Run `tests`, or what `given` collected, and exit with the number that failed |
+| `main(argv, tests, **settings)` | Run `tests`, or what `given` collected, and exit with the number that failed; with nothing to run, an error |
 
 `gen` is one generator, for a property of one argument; a list, one for each argument; or a dict, by the arguments'
-names (a property with one parameter that is not among them gets the whole dict). A list is always one for each
+names. Every name must be a parameter, one with a default included, and every parameter without a default must have a
+generator; but a property with one parameter that is not among the names gets the whole dict. A list is always one for each
 argument: for a property of a constant list, write `qc.just([1, 2])`. If `prop` is `None`, the check is that
 generating does not fail, which is how a state machine is run.
 
-A property passes with `True`, `None`, an empty list, or a `list[bool]` or `matrix[bool]` that is all true. `False`, an
+A property passes with `True`, `None`, an empty list, or a list or matrix of bools that is all true. `False`, an
 error raised or given, and any other value are failures. An error value that the property stores and never looks at is
 not seen.
 
@@ -45,11 +46,11 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `tries` | 50 | draws a filter makes before it discards the example |
 | `depth` | 100 | how deep generators may nest before the example is discarded |
 | `choices` | 8192 | how many choices an example may make before it is discarded |
-| `secs` | `None` | stop drawing after so many seconds |
-| `same` | `True` | a shrunk example must fail with the same message, the numbers in it aside |
+| `secs` | `None` | stop drawing after so many seconds, though not before one example has run |
+| `same` | `True` | a shrunk example must fail with the same message, setting aside the numbers in it and any str of the input that it quotes. When a simpler input fails in another way the report says so |
 | `clamp` | `True` | a replayed choice out of its range is moved into it; `False` discards |
 | `db` | `".qc"` | the directory for the failures of named checks; `None` for none |
-| `name` | `None` | the name a failure is saved under. `suite` and `main` name each entry |
+| `name` | `None` | the name a failure is saved under, with the settings it needs: a file for each name, however alike two are. `suite` and `main` name each entry |
 | `rows` | 20 | rows of a table that a report shows |
 | `v` | 1 | 0 prints nothing; 2 has `suite` print the labels of passes too |
 | `rerun` | `True` | end a failure's report with the line that reruns it |
@@ -66,8 +67,11 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `err` | the message of the failure; `false` when the property was false |
 | `diff`, `notes`, `trace` | what `eq` found, what `note` was given, the steps of a machine |
 | `choices`, `size`, `seed` | what reproduces it |
+| `settings` | those of `size`, `choices`, `depth` and `tries` that it needs and that are not the defaults; the rerun line has them |
+| `hint` | the message of a simpler input that failed in another way, or `""` |
+| `unsaved` | why the failure could not be saved in `db`, or `""` |
 | `shrinks`, `attempts`, `hist` | simplifications made, examples tried, and each step that got somewhere |
-| `cover` | a row for each label: `label n pct need lo hi ok` |
+| `cover` | a row for each label: `label n pct need lo hi state ok`; `state` is `met`, `low` or `open` |
 | `disc` | why examples were discarded, and how often |
 | `known` | how many examples each mask excused |
 | `flaky` | the failure did not come again with the same choices, so it was not shrunk |
@@ -76,6 +80,17 @@ Set them for every check in `qc.cfg`, or by name in a call.
 
 A run stops at the first failure; when a space of at most `n` inputs has been listed; or at `n` tests, unless the rate
 of a `cover` is still in doubt.
+
+### What `cover` promises
+
+A requirement fails only when the examples could hardly have come from a generator that meets it. The test may be made
+after every example without misleading: if the true rate is the one asked for or more, a label fails wrongly in less than
+one run in a million. For 100 percent a single miss is a failure. The other way there is no such promise: a rate
+somewhat too low may pass. A rate counts as `met` when the low end of its 95% interval (`lo`) reaches what was asked; when
+neither is clear after `nmax` tests the run passes and the report says `undecided`.
+
+Rates are of examples drawn at random. The examples of a listing of all inputs are not drawn with the odds of
+the generator, so when there is a `cover` the run draws `n` more after the listing, and the counts are of those.
 
 ## Generators
 
@@ -86,30 +101,30 @@ Each shrinks towards the value given last.
 | `ints(lo, hi, origin)` | an int; any at all without a range. Towards the origin: 0, or the end nearest it. `lo` may be a function of the size that gives `[lo, hi]` |
 | `widening(lo, hi)` | such a function: from `[lo, lo]` to `[lo, hi]` as the size grows |
 | `bools(p)` | `True` with probability `p`; towards `False` |
-| `floats(lo, hi, special:False)` | a finite float; with `special`, also nan, the infinities and `-0.0`. Towards whole numbers near 0 |
+| `floats(lo, hi, special:False)` | a finite float; with `special`, also nan, the infinities and `-0.0`. The ends of a range, and 0 if it is inside, come up often. Towards whole numbers near 0 |
 | `strs(alphabet, lo, hi)` | a str of `lo` to `hi` characters; `qc.AZ` (letters, digits, space) if no alphabet is given, `qc.BYTES` for any byte but 0. Towards `""` and the first characters |
 | `chars(alphabet)` | a char |
 | `dates(lo, hi)` | a date from one to the other, given as dates or `"2024-02-29"` |
 | `times()` | a time of day |
 | `datetimes(lo, hi)` | a datetime on such a date |
-| `elements(xs)` | an item of a list, vector or str; the first |
+| `elements(xs)` | an item of a list, vector or str, or a row of a matrix; the first |
 | `one_of(gs)` | a value of one of the generators; the first |
 | `frequency(ps)` | the same from `[weight, generator]` pairs |
 | `optional(g, p:0.8)` | a value of `g` with probability `p`, else `None`; `None` |
 | `specials(xs, g)` | a value of `g`, or now and then one of `xs` |
 | `just(x)` | `x`, even if it is a function or looks like a generator |
-| `lists(g, lo, hi, unique:False)` | a list of values of `g`; a vector or matrix when a literal of them would be. Towards the shortest |
+| `lists(g, lo, hi, unique:False)` | a list of values of `g`; a vector or matrix when a literal of them would be. With `unique` no value comes twice, even if `g` can give it in two ways. Towards the shortest |
 | `vectors(kind, lo, hi, of)` | a vector: `kind` is `"int"`, `"float"`, `"bool"` or `"char"`, even when empty |
 | `matrices(kind, rows, cols, of)` | a matrix; `rows` and `cols` are `[lo, hi]` or a number |
 | `bulk(lo, hi, least, most)` | a long `list[int]` as a single choice, for large data; quick to draw and to shrink |
-| `dicts(keys, vals, lo, hi)` | a dict of distinct keys |
-| `tables(cols, lo, hi, key)` | a table from a dict of generators, one for each column; `key` names columns whose combinations are distinct |
+| `dicts(keys, vals, lo, hi)` | a dict of `lo` to `hi` keys, distinct as a dict sees them: `1`, `1.0` and `True` are one |
+| `tables(cols, lo, hi, key)` | a table from a dict of generators, one for each column; `key` names columns whose combinations are distinct, whatever kinds of column they are |
 | `ascending(first, step)` | a column that starts at a value of `first` and grows by values of `step` |
 | `distinct(g)` | a column of distinct values |
 | `dependent(f)` | a column whose value is drawn from `f(row)`, the row a dict of the columns before it |
 | `trees(leaf, node, lo:2, hi)` | a tree of up to `size` nodes; `node(kids)` builds one from the list of its children. Towards a leaf |
 | `recursive(leaf, extend, depth:4, p:0.6)` | a leaf, or a value of `extend(g)`, where `g` is the same generator a level down |
-| `atoms()` | an int, float, bool, char, str or `None` |
+| `atoms()` | an int, float, bool, char, str, date, time, datetime or `None` |
 | `errors(messages)` | an error value |
 | `values(depth:3)` | any value but a function or an error |
 | `like(x)` | values shaped like `x`: its type, a dict's keys, a table's columns |
@@ -122,7 +137,7 @@ generator that is a function, list or dict:
 | `mapped(g, f)` | `f` of a value of `g` |
 | `filtered(g, f)` | a value of `g` for which `f` holds; after `tries` failures the example is discarded |
 | `bound(g, f)` | a value of the generator `f(x)`, `x` a value of `g` |
-| `composite(f)` | a value that `f()` builds, drawing as it goes. A plain function does the same; this gives it the methods |
+| `composite(f)` | a value that `f()` builds, drawing as it goes. A plain function does the same; this gives it the methods. If `f` gives a generator, that is drawn from too |
 | `sized(f)` | a value of the generator `f(size)` |
 | `small(g)` | `g` at half the size |
 | `resize(size, g)` | `g` at this size |
@@ -131,7 +146,8 @@ Drawing:
 
 | | |
 |---|---|
-| `draw(g)` | a value of `g`: inside a generator, a property or a command, part of the example; elsewhere, one of its own |
+| `draw(g)` | a value of `g`, as part of the example: for use inside a generator, a property or a command. Elsewhere it is refused |
+| `example(g)` | one value of `g`, outside a check |
 | `sample(g, n:10)` | a list of `n` values |
 | `minimal(g)` | the simplest value |
 | `seed(n)` | seed the draws made outside a check. A check has its own seed, and leaves this stream as it was |
@@ -143,7 +159,7 @@ Drawing:
 ```python
 qc.seed(1)
 g : qc.lists(qc.ints(0, 99), 2, 4)
-x : qc.draw(g)
+x : qc.example(g)
 c : qc.choices()
 print(qc.same(qc.replay(c, g), x), qc.minimal(g), qc.replay([1, 7, 1, 8, 0], g))
 ```
@@ -186,12 +202,12 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `assume(ok)` | discard the example unless `ok` |
 | `discard()` | discard it |
 | `label(s)`, `classify(s, ok)`, `collect(x)` | count the example under `s`; if `ok`; under its value |
-| `cover(s, pct, ok)` | the same, and ask for at least `pct` percent |
+| `cover(s, pct, ok)` | the same, and ask for at least `pct` percent, from 0 to 100 |
 | `show(v)` | a value as reports write it, with every digit of a float |
 | `source(v)` | text that evaluates to `v` |
 
 `how` is `"same"`: the same types and values, nan the same as nan, `0.0` not the same as `-0.0`, dicts in the same
-order, errors by their messages; `"loose"`: numbers and lists by value whatever their types, dicts in any order; or
+order, empty matrices as wide as each other, errors by their messages; `"loose"`: numbers and lists by value whatever their types, dicts in any order; or
 `[rel, abs]`: loose, with floats that near.
 
 To compare a function with a model of it, errors included:
@@ -225,7 +241,7 @@ commands, so `qc.check(qc.machine(...), None)` is the whole test. `cmds` is a di
 | `errors` | `True`: an error from `run` is its answer, given to `post` and `next`, not a failure |
 
 `start()` empties the system and gives the first model (it may draw), or is that model, copied for each sequence.
-`stop()` runs after every sequence, whatever happened. `inv(model)` must hold after every step. `steps` is a range for how
+`stop()` runs after every sequence, whatever happened; an error in it is a failure, or a note if something had failed already. `inv(model)` must hold after every step. `steps` is a range for how
 many; left out, up to the size. The trace is in the result as `trace`: a dict for each step with `step cmd arg res model ok`.
 `examples/stack.ie` and `examples/order.ie` are complete ones.
 
@@ -249,7 +265,8 @@ once it passes.
 | `join(other)` | make `other`, another copy of `qc`, share this one's engine and settings |
 
 Shakti runs a module again for each module that imports it, so a script and a module of generators that both `import qc`
-have an engine each. A generator from one is refused by the other. After `import qc` and `import mygens`, say
+have an engine each. A generator from one is refused by the other, and so are the `draw`, `cover` and the like of a
+function in the other module, since the check would not see them. After `import qc` and `import mygens`, say
 `qc.join(mygens.qc)`. Each copy takes about 300 of the interpreter's 4096 function slots, so ten modules or so may import it in one process.
 
 ## Messages
@@ -257,7 +274,7 @@ have an engine each. A generator from one is refused by the other. After `import
 | in a report | |
 |---|---|
 | `qc.eq` | `eq` or `close` found a difference |
-| `qc.post`, `qc.inv`, `qc.run ...` | a machine's answer was wrong, its invariant broken, its call an error |
+| `qc.post`, `qc.inv`, `qc.run ...`, `qc.stop ...` | a machine's answer was wrong, its invariant broken, its call or its `stop` an error |
 | `discard`, `toolarge`, `toodeep` | why examples were discarded: `assume` or a filter, the setting `choices`, the setting `depth` |
 | `overrun`, `misaligned` | (`strict`, `clamp:False`) too few choices, or one out of its range |
 | `qc: ...` | a mistake in the use of the library, said in words |

@@ -18,7 +18,7 @@ Python programmers know from Hypothesis where there was one.
 | small spaces listed, "every input tried" | changed | an odometer over the last sequence in place of a tree of what was seen. A generator that reads the size is never called exhausted |
 | size ramp, budgets, discards, giving up | ported | the default size is 50, for the interpreter's speed |
 | seeds, `again`, `recheck`, the rerun line | ported | the random numbers are made in the library, as Shakti has none, so a seed gives the same run on every machine |
-| labels, classify, collect, cover with confidence bounds | ported | |
+| labels, classify, collect, cover with confidence bounds | changed | a requirement fails by a test that may be made after every example, not by a 95% interval |
 | | added | the setting `secs`; `assume`, `discard` |
 | failure database | changed | only for named checks and suite entries: a function has no text to make a key from |
 | ints, floats, bools, chars, strs, vectors, lists, dicts, elements, weighted choice, optional | ported | |
@@ -56,11 +56,19 @@ distribution, shrinking, stopping, outcomes, machines, reports, the library's ow
   mistake and fails with a message that says so.
 - **Lists of generators are positional, always.** `check([1, 2], prop)` calls `prop(1, 2)`; a constant list needs `just`.
 - **What counts as the same failure**: the phase and the message, with every run of digits set aside, since messages often
-  quote the input. `same:False` accepts any failure.
+  quote the input, and the strs of the input that stand in it as words of their own. A message that quotes the input in some
+  other way (part of a str, a length in words) still stops the shrinking early; the report then names the simpler
+  failure it saw. `same:False` accepts any failure.
 - **The counterexample is drawn again** from its choices before it is reported, because a property may change its input.
 - **A failure that does not come again** with its choices is reported as flaky and not shrunk.
 - **Size and replay.** The shrinker works at the full size, so the rerun line needs no more than the choices. When a failure
-  comes only at the size it was drawn at, the line gives that size.
+  comes only at the size it was drawn at, the line gives that size, as it does `choices`, `depth` and `tries` that are not
+  the defaults.
+- **`draw` outside a check is refused**, and `example` is there for that. Another import of `qc` cannot know that a check
+  is running, so this is what stops an unjoined module's function from drawing where nothing is recorded.
+- **Coverage** fails on evidence of a million to one, by a likelihood ratio (a uniform mixture over the rates) that holds at every
+  look. Rates are measured on random examples only, never on a listing.
+- **A saved failure** has the settings that decide what an example is, and a file name made from the whole name.
 - **An error in a state machine's `run` is a failure**, unless the command says that errors are answers. An error
   in `next` is a mistake in the test, and is reported as an error in a generator.
 - **A command's number** is its place among all commands, not among those that can run; the record is corrected to
@@ -81,9 +89,12 @@ distribution, shrinking, stopping, outcomes, machines, reports, the library's ow
 - A module is run once for each importer, and shares nothing: see `join` in the reference.
 - A call that lacks an argument, or has a keyword it does not know, fails before the body runs; the message has the
   parameter's name. That is how a report knows what to call an input. A property that takes `**kw` would be run once by this.
+- `find` on a str takes a second argument and ignores it, so a search from a place is a search of the slice.
 
 ## Limits
 
+- A module that has its own import of `qc` and was not joined can still call `sample` or `example` inside a property; those
+  values are not part of the example, and nothing says so.
 - A check cannot stop a property that never returns.
 - The shrinker is greedy: it ends where no single edit helps. Of 40 arbitrary properties of short lists (`t/self.ie`), it found
   the least counterexample there is for 37.

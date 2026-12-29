@@ -58,6 +58,7 @@ _E : {
     "m": 0,              # past the end of P: 0 draws at random, 1 gives the origin, 2 is an overrun
     "sz": 50,            # the size now (small and nested containers lower it)
     "dp": 0,             # depth of generators in progress
+    "ls": False,         # listing every input
     "rd": False,         # a generator asked for the size
     "sp": False,         # record spans (only the shrinker needs them)
     "S": [],             # spans [start, end, label, depth, discarded], in the order they end
@@ -75,7 +76,7 @@ _E : {
 _ID : int(clock() * 1000000000)         # this copy
 _L : {}                                 # span labels: name -> int
 _Q : {"count": {}, "need": {}}          # over a run: label -> examples, label -> percent required
-_LF : {"gen": None, "prop": None, "choices": None, "size": None}     # the last failure
+_LF : {"gen": None, "prop": None, "choices": None, "settings": {}}   # the last failure
 
 def _reset(p, size, mode):
     s : _E
@@ -84,6 +85,7 @@ def _reset(p, size, mode):
     s["C"] : range(0)
     s["R"] : []
     s["m"] : mode
+    s["ls"] : False
     s["sz"] : size
     s["rd"] : False
     s["dp"] : 0
@@ -193,6 +195,12 @@ def _fresh(r, w):
     if t = "NoneType":
         return _mixed(lo, hi, r[2])
     if t = "str":
+        if w = "top":                   # the usual mixture, but one time in eight the top
+            return hi if _rnd() % 8 = 0 else _mixed(lo, hi, r[2])
+        if w = "ends":                  # evenly, but one time in eight an end
+            k : _rnd() % 16
+            if k < 2:
+                return lo if k = 0 else hi
         return _unif(lo, hi)
     if t = "float":
         return lo + int(_rnd() % 1073741824 < w * 1073741824)
@@ -209,8 +217,8 @@ def _fresh(r, w):
 
 # ---- the primitive --------------------------------------------------------------------------------
 # _ch(r, w): one choice in the range r = [lo, hi, origin]. w says how a fresh one is drawn: None the
-# usual mixture, "u" evenly, a float the chance of 1, a list of weights, an int that value. Shrinking
-# and replay never look at w.
+# usual mixture, "top" the same with more of the top, "u" evenly, "ends" evenly with more of the ends, a
+# float the chance of 1, a list of weights, an int that value. Shrinking and replay never look at w.
 
 def _ch(r, w):
     s : _E
@@ -259,6 +267,8 @@ def _chn(r, w):
         if _rnd() % 2 = 0:              # half the time, small values only
             k : 1 + _rnd() % min(k, 100)
         v : x % k + r[0]
+        if n > 0 and _rnd() % 4 = 0:    # and now and then an end, which chance alone would not find
+            v[_rnd() % n] : [r[0], r[1], r[2]][_rnd() % 3]
     elif s["m"] = 1:
         v : range(r[3]) * 0 + r[2]
     else:
@@ -324,6 +334,35 @@ def _raised(r):
         raise r
     return r
 
+def _made(r, what, instead):
+    """What a user's function made, to be used as it is: a generator in it was meant to be drawn from."""
+    _raised(r)
+    if _holdsgen(r):
+        raise "qc: " + what + " gave a generator, not a value: " + instead
+    return r
+
+def _holdsgen(v):
+    t : type(v)
+    if t = "list":
+        for x in v:
+            if _holdsgen(x):
+                return True
+    elif t = "dict":
+        if "_d" in v and "_l" in v:
+            return True
+        if "__class__" not in v:
+            for k, x in v:
+                if _holdsgen(x):
+                    return True
+    return False
+
+def _called(f):
+    """The value of a function that draws; one that gives a generator is drawn from that."""
+    r : _raised(f())
+    if is_gen(r):
+        return _draw(r)
+    return _made(r, "a function that draws", "draw from it with qc.draw")
+
 def _copy(v):
     """v with containers of its own, so that a property which changes its input changes nothing else."""
     t : type(v)
@@ -370,7 +409,7 @@ def _draw(g):
             d[k] : _draw(x)
         return d
     if t = "function":
-        return _span("fn", lambda: _raised(g()))
+        return _span("fn", lambda: _called(g))
     if t = "list":
         r : []
         for x in g:
@@ -411,9 +450,19 @@ def _top(p, size, mode, g):
     return r
 
 def draw(g):
-    """A value of g. Inside a property or a generator the draw is part of the example, and shrinks with it."""
-    if _E["run"] or _E["probe"]:
-        return _draw(g)
+    """A value of g as part of the example: for use in a generator, a property or a machine's commands. (For a
+    value outside them, see example.)"""
+    _inrun("draw")
+    return _draw(g)
+
+def _inrun(what):
+    """The copy of qc that runs a check is the one that must record what is drawn and noted. Another copy cannot
+    see the run, so nothing that belongs to an example is done quietly outside one."""
+    if not _E["run"] and not _E["probe"]:
+        raise "qc: " + what + " outside a check. If there is one, this is another import of qc: say qc.join(m.qc) first, for the module m that called it. For a value on its own there is qc.example(g)"
+
+def example(g):
+    """One value of g, outside a check."""
     return _top(range(0), cfg["size"], 0, g)
 
 def sample(g, n:10):
@@ -429,8 +478,8 @@ def minimal(g):
     return _top(range(0), cfg["size"], 1, g)
 
 def replay(choices, g):
-    """The value that recorded choices give."""
-    return _top(_prefix(choices), cfg["size"], 0, g)
+    """The value that recorded choices give; a draw past the last of them gives its simplest value."""
+    return _top(_prefix(choices), cfg["size"], 1, g)
 
 def strict(choices, g):
     """The same, but a draw past the last choice is the error qc.overrun."""
@@ -459,7 +508,7 @@ def just(x):
 def composite(f):
     """The generator whose value is f(), where f draws. A plain function will do too; this one has
     map, filter and bind."""
-    return Gen(lambda: _raised(f()), "fn")
+    return Gen(lambda: _called(f), "fn")
 
 def _tofn(f, what):
     if type(f) != "function":
@@ -505,10 +554,12 @@ def bools(p:0.5):
 
 def elements(xs):
     """One of the items of xs, a list, vector or str; the first is simplest."""
-    if type(xs) = "dict" or type(xs) = "table" or not (type(xs) = "str" or type(xs).startswith("list")):
+    if type(xs) = "dict" or type(xs) = "table" or not (type(xs) = "str" or type(xs).startswith("list") or type(xs).startswith("matrix")):
         raise "qc: elements takes a list or a str, not " + type(xs)
     if len(xs) = 0:
         raise "qc: elements of nothing"
+    if _holdsgen(xs):
+        raise "qc: elements takes values, and there is a generator among these: use one_of"
     r : [0, len(xs) - 1, 0]
     return Gen(lambda: _copy(xs[_ch(r, "u")]), "elem", lambda: xs if len(xs) <= 1024 else None)
 
@@ -552,7 +603,7 @@ def optional(g, p:0.8):
 def mapped(g, f):
     """f of a value of g."""
     _tofn(f, "map's f")
-    return Gen(lambda: _raised(f(_draw(g))), "map")
+    return Gen(lambda: _made(f(_draw(g)), "map's f", "use bind"), "map")
 
 def bound(g, f):
     """A value of the generator f(x), for x a value of g."""
@@ -625,7 +676,8 @@ def _span_of(lo, hi, what):
     if not _none(hi) and hi < lo:
         raise "qc: " + what + ": from " + str(lo) + " to " + str(hi) + " is no length"
 
-def _many(f, lo, hi):
+def _many(f, lo, hi, few:False):
+    """Items by f. few: f may run out of distinct ones (qc.nomore), which ends the list if it is long enough."""
     s : _E
     sz : s["sz"]
     m : lo + sz
@@ -640,7 +692,21 @@ def _many(f, lo, hi):
             _end(b, "item")
             return xs
         s["sz"] : sub
-        x : f()
+        if few:
+            dp : s["dp"]
+            try:
+                x : f()
+            except as e:
+                if _msg(e) != "qc.nomore":
+                    raise e
+                s["sz"] : sz
+                s["dp"] : dp
+                _end(b, "item")
+                if n < lo:
+                    raise "qc.discard"
+                return xs
+        else:
+            x : f()
         s["sz"] : sz
         _end(b, "item")
         xs.append(x)
@@ -661,46 +727,66 @@ def _ulist(g, lo, hi):
         if n < lo:
             raise "qc: lists: " + str(lo) + " distinct items, and only " + str(n) + " to draw"
         hi : n if _none(hi) else min(hi, n)
-    return _norm(_many(lambda: _udraw(u), lo, hi))
+    return _norm(_many(lambda: _udraw(u), lo, hi, True))
 
 # distinct values: from a finite set, by a place among those not used yet, so nothing is retried;
 # otherwise by drawing again. `rem` is a plain list, so items keep their types.
 
-def _uniq(g):
+def _uniq(g, text:None):
+    """text says what makes two values one: by default type and value."""
+    f : _text if _none(text) else text
     c : None
     if is_gen(g) and not _none(g["_c"]):
-        f : g["_c"]
-        c : f()
+        h : g["_c"]
+        c : h()
     r : None
     if not _none(c):
         r : []
+        seen : {}
         for x in c:
-            r.append(x)
-    return {"g": g, "rem": r, "used": {}}
+            t : f(x)
+            if t not in seen:
+                seen[t] : True
+                r.append(x)
+    return {"g": g, "rem": r, "used": {}, "text": f, "undo": None}
+
+def _text(x):
+    return type(x) + show(x)
 
 def _udraw(u):
     if not _none(u["rem"]):
         r : u["rem"]
         if len(r) = 0:
-            raise "qc.discard"
+            raise "qc.nomore"
         k : _ch([0, len(r) - 1, 0], "u")
         x : r[k]
         n : []
         for i in range(len(r)):
             if i != k:
                 n.append(r[i])
+        u["undo"] : r
         u["rem"] : n
         return _copy(x)
+    f : u["text"]
     for k in range(_E["cf"]["tries"]):
         b : _beg()
         x : _draw(u["g"])
-        t : type(x) + show(x)
-        if t not in u["used"]:
+        t : f(x)
+        if not u["used"].get(t, False):
             u["used"][t] : True
+            u["undo"] : t
             _end(b, "try")
             return x
         _end(b, "try", 1)
-    raise "qc.discard"
+    raise "qc.nomore"
+
+def _undo(u):
+    """The last value drawn may come again."""
+    if _none(u["rem"]):
+        u["used"][u["undo"]] : False
+    else:
+        u["rem"] : u["undo"]
+    return None
 
 _KIND : {}                              # filled in below
 _NIL : {"int": range(0), "float": [1.0][:0], "bool": [True][:0], "char": 0x4141[:0]}
@@ -804,6 +890,7 @@ def _allchars():
 # ---- floats ---------------------------------------------------------------------------------------
 
 _INF : 1e308 * 10
+_BIG : 1.7976931348623157e308
 _NAN : _INF - _INF
 _SPECIAL : [_NAN, _INF, 0 - _INF, -0.0]
 
@@ -816,8 +903,10 @@ def floats(lo:None, hi:None, special:False):
         for x in [lo, hi]:
             if type(x) not in ["NoneType", "int", "float"]:
                 raise "qc: floats: a range is two numbers, not " + type(x)
-        a : -1.7e308 if _none(lo) else float(lo)
-        b : 1.7e308 if _none(hi) else float(hi)
+        a : 0 - _BIG if _none(lo) else float(lo)
+        b : _BIG if _none(hi) else float(hi)
+        if abs(a) = _INF or abs(b) = _INF:
+            raise "qc: floats: the ends of a range are finite (special:True adds the infinities)"
         if not (a <= b):
             raise "qc: floats: the range from " + str(a) + " to " + str(b) + " is empty"
         f : _flt(a, b)
@@ -829,6 +918,8 @@ def specials(xs, g):
     """A value of g, or one time in ten an item of xs: the values that break things."""
     if len(xs) = 0:
         raise "qc: specials of nothing"
+    if _holdsgen(xs):
+        raise "qc: specials takes values, and there is a generator among these: use one_of"
     return Gen(lambda: _spec(xs, lambda: _draw(g)), "spec")
 
 def _spec(xs, f):
@@ -846,19 +937,27 @@ def _dbl(e0, e1):
     return 0.0 - x if s = 1 and m > 0 else x
 
 def _flt(lo, hi):
-    """sign, k, m: m / 2^k, where k starts at the coarsest grid that has a point in the range."""
+    """sign, scale, m: a multiple of a power of two. The scale starts at the coarsest up to 1 with a multiple in
+    the range."""
     s0 : [int(hi < 0), int(lo < 0), int(hi < 0)]
     pos : _grid(max(0.0, lo), hi) if hi >= 0 else None
     neg : _grid(max(0.0, 0.0 - hi), 0.0 - lo) if lo < 0 else None
     return lambda: _flt1(s0, pos, neg)
 
 def _grid(a, b):
-    """How to draw a magnitude from a to b: the powers of two it may be divided by."""
+    """How to draw a magnitude from a to b: m / 2^k for k from "k" to "x", or m * 2^e for e from "e0" to "e1"
+    when b is more than an int counts."""
+    if b > 4.0e18:
+        e1 : 0
+        while b > 4.0e18 * 2.0 ** e1:
+            e1 : e1 + 1
+        e0 : -1022 if a = 0 else e1
+        while e0 > -1022 and a <= 4.0e18 * 2.0 ** (e0 - 1):
+            e0 : e0 - 1
+        return {"a": a, "b": b, "k": -1, "x": 0, "e": [e0, e1, max(e0, 0)]}
     top : 52
     while top > 0 and b * 2.0 ** top > 4.0e18:
         top : top - 1
-    if b > 4.0e18:
-        return {"a": a, "b": b, "k": -1, "x": 0}
     k : 0
     while k <= top and ceil(a * 2.0 ** k) > floor(b * 2.0 ** k):
         k : k + 1
@@ -869,20 +968,25 @@ def _flt1(s0, pos, neg):
     g : neg if s = 1 else pos
     a : g["a"]
     b : g["b"]
-    if g["k"] = -1:                     # past what an int counts: any double, moved into the range
-        e : _ch([-1022, 970, 0], None)
-        m : _ch([0, 9007199254740991, 0], None)
-        x : max(a, min(b, m * 2.0 ** e))
+    if g["k"] = -1:
+        p : 2.0 ** _ch(g["e"], "top")
+        l : int(ceil(a / p)) if p >= 1 or a > 0 else 0
+        most : b / p if p >= 1 else _INF
+        h : 4000000000000000000 if most >= 4.0e18 else int(floor(most))
+        m : _ch([min(l, h), h, min(l, h)], "ends")
+        x : max(a, min(b, m * p))
     elif g["k"] > g["x"]:               # narrower than every grid: the low end and a fraction of the width
         _ch(_OFF, None)
-        m : _ch([0, 4503599627370496, 0], "u")
+        m : _ch([0, 4503599627370496, 0], "ends")
         x : max(a, min(b, a + (b - a) * (m / 4503599627370496)))
     else:
         k : _ch([g["k"], g["x"], g["k"]], "u")
         p : 2.0 ** k
         l : int(ceil(a * p))
-        m : _ch([l, int(floor(b * p)), l], "u")
-        x : m / p
+        h : int(floor(b * p))
+        # an end between two multiples has a place of its own, one past the last
+        m : _ch([l if l / p = a else l - 1, h if h / p = b else h + 1, l], "ends")
+        x : max(a, min(b, m / p))
     return 0.0 - x if s = 1 and x != 0 else x
 
 # ---- dates and times ------------------------------------------------------------------------------
@@ -950,15 +1054,26 @@ def dicts(keys, vals, lo:0, hi:None):
     return Gen(lambda: _dict(keys, vals, lo, hi), "dict")
 
 def _dict(keys, vals, lo, hi):
-    u : _uniq(keys)
+    u : _uniq(keys, _keytext)
     if not _none(u["rem"]):
         hi : len(u["rem"]) if _none(hi) else min(hi, len(u["rem"]))
         if hi < lo:
             raise "qc: dicts: " + str(lo) + " distinct keys, and only " + str(hi) + " to draw"
     d : {}
-    for p in _many(lambda: _pair(u, vals), lo, hi):
+    for p in _many(lambda: _pair(u, vals), lo, hi, True):
         d[p["k"]] : p["v"]
     return d
+
+def _keytext(k):
+    """What a dict takes for one key: 1, 1.0 and True are."""
+    t : type(k)
+    if not _num(t):
+        return t + show(k)
+    if t != "float":
+        return str(int(k))
+    if k = floor(k) and abs(k) < 9.2e18:
+        return str(int(k))
+    return show(k)
 
 def _pair(u, vals):
     k : _udraw(u)
@@ -1013,8 +1128,18 @@ def _table(cols, lo, hi, ks):
         marks[c] : k
         if k["is"] = "uniq":
             st[c] : _uniq(k["a"])
-        if c in ks and k["is"] = "":
-            keyed.append(c)
+    # Key columns that are all plain are drawn as one distinct value. With one that depends on other rows or
+    # columns, the row is drawn again until its key is new. One that is distinct makes any key distinct.
+    plain : True
+    settled : len(ks) = 0
+    for c in ks:
+        plain : plain and marks[c]["is"] = ""
+        settled : settled or marks[c]["is"] = "uniq"
+    redraw : not plain and not settled
+    if plain and not settled:
+        for c in cols:
+            if c in ks:
+                keyed.append(c)
     if len(keyed) > 0:
         st["\nkey"] : _uniq(_keygen(cols, keyed))
     for c, u in st:
@@ -1024,7 +1149,11 @@ def _table(cols, lo, hi, ks):
                 raise "qc: tables: " + str(lo) + " rows, and only " + str(n) + " distinct values to draw"
             hi : n if _none(hi) else min(hi, n)
     last : {}
-    rows : _many(lambda: _rowof(cols, marks, st, keyed, last), lo, hi)
+    if redraw:
+        used : {}
+        rows : _many(lambda: _newrow(cols, marks, st, ks, last, used), lo, hi, True)
+    else:
+        rows : _many(lambda: _rowof(cols, marks, st, keyed, last), lo, hi, len(st.keys()) > 0)
     t : {}
     if len(rows) = 0:
         p : _probe(lambda: _rowof(cols, marks, st, keyed, {}))
@@ -1093,7 +1222,7 @@ def _rowof(cols, marks, st, keyed, last):
             else:
                 r[c] : _draw(g)
         elif w = "asc":
-            if c in last:
+            if not _none(last.get(c)):
                 d : _draw(k["b"])
                 if d < 0:
                     raise "qc: ascending: a step must not be negative"
@@ -1107,6 +1236,29 @@ def _rowof(cols, marks, st, keyed, last):
             f : k["a"]
             r[c] : _draw(_raised(f(_copy(r))))
     return r
+
+def _newrow(cols, marks, st, ks, last, used):
+    """A row whose key is new."""
+    for i in range(_E["cf"]["tries"]):
+        b : _beg()
+        was : {}
+        for c, v in last:
+            was[c] : v
+        r : _rowof(cols, marks, st, [], last)
+        t : ""
+        for c in ks:
+            t : t + _text(r[c]) + "\n"
+        if t not in used:
+            used[t] : True
+            _end(b, "try")
+            return r
+        _end(b, "try", 1)
+        for c in cols:
+            if marks[c]["is"] = "asc":
+                last[c] : was.get(c)
+            elif marks[c]["is"] = "uniq":
+                _undo(st[c])
+    raise "qc.nomore"
 
 def _probe(f):
     """The simplest value f draws, outside the example: nothing of it is recorded. None if there is none."""
@@ -1160,7 +1312,7 @@ def _tree(leaf, node, lo, hi, b):
         t : _span("tree", lambda: _kid(leaf, node, lo, hi, r, j = m - 1))
         r : r - t["k"]
         kids.append(t["v"])
-    return _raised(node(_norm(kids)))
+    return _made(node(_norm(kids)), "trees's node", "it is given children that are drawn already")
 
 def _kid(leaf, node, lo, hi, r, last):
     k : _ch([r, r, r] if last else [0, r, 0], "u")
@@ -1176,8 +1328,10 @@ _KIND["bool"] : bools()
 _KIND["char"] : chars()
 
 def atoms():
-    """An atom of any kind: int, float (nan and the infinities included), bool, char, str, None."""
-    return one_of([ints(), floats(special:True), bools(), chars(), strs(BYTES, 0, 12), None])
+    """An atom of any kind: int, float (nan and the infinities included), bool, char, str, None, date, time,
+    datetime."""
+    day : one_of([dates(), times(), datetimes()])
+    return one_of([ints(), floats(special:True), bools(), chars(), strs(BYTES, 0, 12), None, day])
 
 def errors(msgs:["division by zero", "modulo by zero"]):
     """An error value. (An error that a function of yours returns is taken for a mistake, and raised.)"""
@@ -1216,7 +1370,7 @@ def _tabof(names, c):
     return tables(d, 0, 4)
 
 def values(depth:3):
-    """Any value there is a literal for: atoms, vectors, matrices, tables, and lists and dicts of them."""
+    """Any value that `source` can write: atoms, vectors, matrices, tables, and lists and dicts of them."""
     flat : one_of([atoms(), _anyvec(), _anymat(), _anytab()])
     key : one_of([strs(None, 0, 6), ints(-9, 9)])
     return recursive(flat, lambda kid: one_of([lists(kid, 0, 6), dicts(key, kid, 0, 4)]), depth, 0.4)
@@ -1389,6 +1543,11 @@ def diff(a, b, how:"same"):
     """Where a and b differ: a list of dicts with a path, why, and the two sides as text; [] when they do
     not. how is "same" (types too, nan equal to nan, 0.0 not to -0.0), "loose" (the types of numbers and
     lists set aside, so 1 is 1.0 and [] any empty vector) or [rel, abs], loose and with floats that near."""
+    ok : how = "same" or how = "loose" if type(how) = "str" else False
+    if (type(how) = "list[float]" or type(how) = "list[int]" or type(how) = "list") and len(how) = 2:
+        ok : _num(type(how[0])) and _num(type(how[1]))
+    if not ok:
+        raise "qc: how to compare is \"same\", \"loose\" or [relative, absolute], not " + show(how)
     out : []
     _diff("", a, b, how, out)
     return out
@@ -1403,13 +1562,9 @@ def _bykey(d, strict):
     """The text of each key -> [the key, its value]. A loose comparison takes 1 and 1.0 for one key."""
     r : {}
     for k, v in d:
-        t : type(k)
-        if strict or not _num(t):
-            t : t + show(k)
-        elif t = "float" and k = floor(k) and abs(k) < 1e15:
-            t : str(int(k))
-        else:
-            t : str(int(k)) if t != "float" else show(k)
+        t : _text(k) if strict else _keytext(k)
+        while t in r:                   # a dict can hold nan twice: they are compared in order
+            t : t + "'"
         x : ["", None]                  # filled in place: a list written out with an error in it is the error
         x[0] : k
         x[1] : v
@@ -1440,6 +1595,9 @@ def _diff(p, a, b, how, out):
         _differ(out, p, "type", ta + " " + _cut_to(show(a), 60), tb + " " + _cut_to(show(b), 60))
         return None
     if _seq(ta):
+        if strict and ta.startswith("matrix") and shape(a)[1] != shape(b)[1]:
+            _differ(out, p, "columns", str(shape(a)[1]), str(shape(b)[1]))
+            return None
         if ta = tb and (ta = "list[int]" or ta = "list[char]" or ta = "list[bool]" or ta = "matrix[int]"):
             if len(a) = len(b) and a = b:
                 return None
@@ -1508,6 +1666,7 @@ def close(a, b, rel:1e-9, abs_:0.0):
 
 def note(x):
     """Add x to the report, should this example fail."""
+    _inrun("note")
     _E["N"].append(_copy(x))
     return None
 
@@ -1528,12 +1687,14 @@ def _name(s):
 
 def label(s):
     """Count this example under s."""
+    _inrun("label")
     _E["L"][_name(s)] : True
     return None
 
 def classify(s, ok):
     """Count this example under s if ok."""
     _name(s)
+    _inrun("classify")
     if ok:
         label(s)
     return None
@@ -1546,8 +1707,9 @@ def cover(s, pct, ok):
     """Require ok in at least pct percent of the examples. The run goes on until it can tell, to at most
     cfg["nmax"] tests, and fails when it is confident that the rate is lower."""
     _name(s)
-    if type(pct) != "int" and type(pct) != "float":
-        raise "qc: cover needs a percentage"
+    _inrun("cover")
+    if (type(pct) != "int" and type(pct) != "float") or not (pct >= 0 and pct <= 100):
+        raise "qc: cover needs a percentage, from 0 to 100"
     _Q["need"][s] : float(pct)
     if s not in _Q["count"]:
         _Q["count"][s] : 0
@@ -1591,6 +1753,7 @@ def known(id, family, matches, tolerate:None):
 
 def excuse(family, case, got):
     """The id of a mask for this case and what it gave, or None. The example is counted as `known <id>`."""
+    _inrun("excuse")
     off : _K["off"]
     for m in _K["masks"]:
         if m["id"] in off or "all" in off or family not in m["family"]:
@@ -1674,16 +1837,26 @@ def machine(cmds, start:None, stop:None, inv:None, steps:None):
 def _machine(names, cs, w, start, stop, inv, lo, hi):
     try:
         if type(start) = "function":
-            m : _raised(start())
+            m : _called(start)
         else:
             m : _copy(start)
         rows : _steps(names, cs, w, m, inv, lo, min(hi, lo + _E["sz"]))
     except as e:
-        if not _none(stop):
-            stop()
+        if not _none(stop):             # its own trouble must not hide what went wrong first
+            try:
+                x : stop()
+            except as f:
+                x : f
+            if type(x) = "error":
+                _E["N"].append("stop() failed too: " + _msg(x))
         raise e
     if not _none(stop):
-        _raised(stop())
+        try:
+            x : stop()
+        except as e:
+            x : e
+        if type(x) = "error":
+            _broken(rows, "qc.stop " + _msg(x))
     return rows
 
 def _broken(rows, what):
@@ -1699,8 +1872,17 @@ def _holds(r, what):
         return True
     if t = "list[bool]" or t = "matrix[bool]":
         return len(r) = 0 or min(r)
-    if t = "list" and len(r) = 0:
-        return True
+    if t = "list":                      # bools put together with append, or none
+        ok : True
+        sure : True
+        for x in r:
+            k : type(x)
+            if k = "bool" or k = "list[bool]":
+                ok : ok and (x if k = "bool" else len(x) = 0 or min(x))
+            else:
+                sure : False
+        if sure:
+            return ok
     raise "qc: " + what + " gave " + _cut_to(show(r), 60) + ", not True or False"
 
 def _steps(names, cs, w, m, inv, lo, hi):
@@ -1732,7 +1914,7 @@ def _steps(names, cs, w, m, inv, lo, hi):
         at : len(s["C"])
         if len(dead) > 0:
             s["V"][at] : dead
-        old : s["m"] = 1 and at < len(s["P"])
+        old : s["ls"] and at < len(s["P"])
         if len(can) = 1:
             h : can[0]
         else:
@@ -1802,16 +1984,17 @@ def _steps(names, cs, w, m, inv, lo, hi):
 
 # ---- one example ---------------------------------------------------------------------------------------
 
-_ENG : {"qc.discard": True, "qc.overrun": True, "qc.toodeep": True, "qc.toolarge": True, "qc.misaligned": True}
+_ENG : {"qc.discard": True, "qc.overrun": True, "qc.toodeep": True, "qc.toolarge": True, "qc.misaligned": True, "qc.nomore": True}
 
 def _failure(t):
     """A failure of the property, wherever it was raised: a machine fails while it draws."""
-    return t.startswith("qc.eq") or t.startswith("qc.post") or t.startswith("qc.run") or t.startswith("qc.inv")
+    return t.startswith("qc.eq") or t.startswith("qc.post") or t.startswith("qc.run") or t.startswith("qc.stop") or t.startswith("qc.inv")
 
 def _one(gen, app):
     """Draw, apply, judge: {"st": "pass"}, {"st": "disc", "why"} or {"st": "fail", "err", "ph"} and what goes
     with a failure. An error is one whether it was raised or is the property's value."""
     ph : "gen"
+    x : None
     try:
         x : _draw(gen)
         ph : "prop"
@@ -1829,7 +2012,11 @@ def _one(gen, app):
     if ph = "gen" and _failure(t):
         ph : "machine"
     s : _E
-    return {"st": "fail", "err": t, "ph": ph, "C": s["C"], "N": s["N"], "T": s["T"], "D": s["D"]}
+    if ph = "gen":
+        x : None
+    r : {"st": "fail", "err": t, "ph": ph, "C": s["C"], "N": s["N"], "T": s["T"], "D": s["D"]}
+    r["x"] : x                          # in place, as it may be an error
+    return r
 
 def _params(f, k):
     """The names of f's first k parameters, without running it: a call that lacks an argument says which, and
@@ -1872,22 +2059,51 @@ def _apply(gen, prop):
             ns.append("x" + str(len(ns)))
         return {"call": lambda x: prop(*x), "names": ns, "how": "each"}
     if type(gen) = "dict" and not is_gen(gen) and "__class__" not in gen:
-        ns : _params(prop, len(gen.keys()))
-        if len(ns) > 0 and ns[0] in gen:
-            by : []
-            for n in ns:
-                if n in gen:
-                    by.append(n)
-            return {"call": lambda x: _byname(prop, x, by), "names": by, "how": "name"}
-        return {"call": prop, "names": ["x"], "how": "whole"}
+        by : _names(prop, gen)
+        if len(by) = 0:
+            return {"call": prop, "names": ["x"], "how": "whole"}
+        p : []
+        for i in range(len(by)):
+            p.append(by[i] + ":a[" + str(i) + "]")
+        f : _raised(eval("lambda f, a: f(" + ", ".join(p) + ")"))
+        return {"call": lambda x: _byname(f, prop, x, by), "names": by, "how": "name"}
     ns : _params(prop, 1)
     return {"call": prop, "names": ns if len(ns) = 1 and ns[0] != "\n" else ["x"], "how": "one"}
 
-def _byname(f, x, ns):
-    a : []
+def _byname(f, prop, x, ns):
+    a : _times(None, len(ns))
+    for i in range(len(ns)):
+        a[i] : x[ns[i]]
+    return f(prop, a)
+
+def _names(f, gen):
+    """The order in which f takes the values of a dict of generators: every one of them, each by its name. None
+    when f has one parameter, of another name, and so takes the dict."""
+    ns : _params(f, len(gen.keys()) + 1)
+    if "\n" in ns:
+        ns : ns[:-1]
+    if len(ns) = 1 and ns[0] not in gen:
+        return []
     for n in ns:
-        a.append(x[n])
-    return f(*a)
+        if n not in gen:
+            raise "qc: the property's parameter " + repr(n) + " has no generator"
+    for k in gen.keys():
+        if k not in ns:
+            ok : type(k) = "str"
+            if ok:
+                ok : re_match("^[A-Za-z_][A-Za-z0-9_]*$", k)
+            if ok:
+                try:                    # refused for its name, or for the one that nothing has
+                    x : eval("lambda f, a: f(*a, " + k + ":None, qc_probe:None)")(f, _times(None, len(ns)))
+                except as e:
+                    x : e
+                ok : not (type(x) = "error" and str(x) = "Error: unexpected keyword argument '" + k + "'")
+            if not ok:
+                if len(ns) = 0:
+                    return []
+                raise "qc: the property has no parameter " + repr(k) + ", so what is drawn for it would not be seen"
+            ns.append(k)
+    return ns
 
 # ---- the runner ------------------------------------------------------------------------------------------
 
@@ -1901,6 +2117,16 @@ def _conf(kw):
         c[k] : v
     if type(c["n"]) != "int" or c["n"] < 1:
         raise "qc: n is the number of tests, at least 1"
+    for k in ["size", "shrinks", "disc", "tries", "depth", "choices", "rows", "v"]:
+        if type(c[k]) != "int" or c[k] < 0:
+            raise "qc: " + k + " is an int from 0, not " + show(c[k])
+    if not _none(c["nmax"]) and (type(c["nmax"]) != "int" or c["nmax"] < 1):
+        raise "qc: nmax is the most tests, at least 1, or None"
+    if not _none(c["secs"]) and (type(c["secs"]) != "int" and type(c["secs"]) != "float" or not (c["secs"] >= 0)):
+        raise "qc: secs is a number of seconds, or None"
+    for k in ["same", "clamp", "rerun"]:
+        if type(c[k]) != "bool":
+            raise "qc: " + k + " is True or False, not " + show(c[k])
     if not _none(c["seed"]) and type(c["seed"]) != "int":
         raise "qc: a seed is an int"
     if not _none(c["db"]) and type(c["db"]) != "str":
@@ -1942,22 +2168,46 @@ def _wilson(n, of, sign):
     p : n / of
     return (p + z * z / (2 * of) + sign * z * sqrt(p * (1 - p) / of + z * z / (4.0 * of * of))) / (1 + z * z / of)
 
+# Coverage is judged on examples drawn at random, one more after another until it is settled. Looking again
+# after each test is many chances to be misled, so the evidence that a rate is too low is a likelihood ratio that
+# may be looked at any number of times: the chance of the outcome averaged over every rate (it is
+# 1 / ((of + 1) * binomial(of, n))) over its chance at the rate asked for. If the true rate is the one asked for
+# or more, that ever reaches a million less than once in a million runs.
+
+def _toolow(n, of, need):
+    p : need / 100.0
+    if of < 1 or n >= p * of:
+        return False
+    if p >= 1:
+        return True
+    k : min(n, of - n)
+    b : 0.0
+    if k > 0:
+        i : range(1, k + 1) * 1.0
+        b : sum(log((of - k + i) / i))
+    return 0.0 - log(of + 1.0) - b - n * log(p) - (of - n) * log(1 - p) >= 13.815510557964274
+
 def _covered(tests):
-    """A row for each label."""
+    """A row for each label: its state is "met", "low" or, when nobody can tell yet, "open"."""
     r : []
     of : max(1, tests)
     for l, n in _Q["count"]:
         need : _Q["need"].get(l)
-        lo : 100 * _wilson(n, of, -1)
-        hi : 100 * _wilson(n, of, 1)
+        lo : max(0.0, 100 * _wilson(n, of, -1))
+        hi : min(100.0, 100 * _wilson(n, of, 1))
+        st : "met"
+        if not _none(need):
+            if _toolow(n, tests, need):
+                st : "low"
+            elif lo < need and not (need = 100 and n = tests) and need > 0:
+                st : "open"
         r.append({"label": l, "n": n, "pct": 100.0 * n / of, "need": need, "lo": lo, "hi": hi,
-                  "ok": True if _none(need) else hi >= need})
+                  "state": st, "ok": st != "low"})
     return r
 
 def _open(tests):
-    """Is some coverage question still open, with the rate it needs inside the confidence interval?"""
     for r in _covered(tests):
-        if not _none(r["need"]) and r["lo"] < r["need"] and r["need"] <= r["hi"]:
+        if r["state"] = "open":
             return True
     return False
 
@@ -1966,6 +2216,13 @@ def _allcovered(tests):
         if not r["ok"]:
             return False
     return True
+
+def _recount():
+    """Start the labels again. The examples of a listing are not drawn with the odds of the generator, so they
+    say nothing about a rate."""
+    for l in _Q["count"].keys():
+        _Q["count"][l] : 0
+    return None
 
 # Small spaces. While the ranges along an example's choices multiply to no more than n, every input can be
 # tried within n tests, so they are, in order: the next one changes the last choice that has a value left,
@@ -2020,28 +2277,64 @@ def _advance(prev, pre, n):
 def _dbfile(c):
     if _none(c["db"]) or _none(c["name"]):
         return None
-    return path_join(c["db"], re_sub("[^A-Za-z0-9_.-]", "_", c["name"]) + ".json")
+    # a readable part and a number that the whole name makes, since the file system may not tell Foo from foo
+    n : c["name"]
+    a : 7
+    b : 11
+    for i in range(len(n)):
+        a : _mix((a + ord(n[i])) % _M1, _M1)
+        b : _mix((b + ord(n[i])) % _M2, _M2)
+    return path_join(c["db"], re_sub("[^A-Za-z0-9_.-]", "_", n)[:60] + "-" + str(a) + str(b) + ".json")
 
-def _dbread(f):
-    """Saved choices, or None."""
+def _dbread(f, name):
+    """A saved failure: its choices and the settings it needs; or None."""
     if not path_exists(f):
         return None
-    t : read(f)
+    t : _raised(read(f))
     if type(t) != "str" or t.strip() = "":
         return None
-    v : json_loads(t)
-    if type(v) != "dict":
-        raise "qc: the saved failure " + f + " is not one: delete it"
     try:
-        p : _prefix(v.get("choices"))
+        v : _raised(json_loads(t))
+        p : _prefix(v["choices"])
+        st : {}
+        for k, x in v["settings"]:
+            if k not in _KEEP or type(x) != "int":
+                raise "no"
+            st[k] : x
+        ok : v["name"] = name
     except as e:
         raise "qc: the saved failure " + f + " is not one: delete it"
-    return p
+    return {"choices": p, "settings": st} if ok else None
 
-def _dbwrite(c, f, x):
-    if not path_exists(c["db"]):
-        mkdir(c["db"])
-    return write(f, json_dumps({"choices": x}) + "\n" if not _none(x) else "")
+def _dbwrite(c, f, res):
+    """Save a failure, or with None forget it. The answer is "", or why it could not be done."""
+    t : ""
+    if not _none(res):
+        t : json_dumps({"name": c["name"], "choices": res["choices"], "settings": res["settings"]}) + "\n"
+    try:
+        x : ""
+        if not path_exists(c["db"]):
+            x : mkdir(c["db"])
+        if type(x) != "error":
+            x : write(f, t)
+    except as e:
+        x : e
+    return _msg(x) if type(x) = "error" else ""
+
+# The settings that decide what an example is, or whether it is one: a failure needs those it was found with.
+_KEEP : ["size", "choices", "depth", "tries"]
+_SHIPPED : {}
+for _x in _KEEP:
+    _SHIPPED[_x] : cfg[_x]
+
+def _kept(c, size):
+    """Those of c that are not as the library has them, so that a rerun anywhere can be given them."""
+    r : {}
+    for k in _KEEP:
+        x : size if k = "size" else c[k]
+        if x != _SHIPPED[k]:
+            r[k] : x
+    return r
 
 def _run(gen, prop, app, c):
     e : _E
@@ -2066,33 +2359,55 @@ def _run(gen, prop, app, c):
     pre : range(0)
     prev : []
     late : False
+    drawn : 0                           # the tests that coverage is judged on
+    mixed : False                       # are examples of the listing among them?
+    listed : False                      # was everything listed?
     f : _dbfile(c)
     if not _none(f):
-        p : _dbread(f)
+        p : _dbread(f, c["name"])
         if not _none(p):
-            _reset(p, size, 0)
+            c1 : {}
+            for k, v in c:
+                c1[k] : v
+            for k in _KEEP:
+                c1[k] : p["settings"].get(k, _SHIPPED[k])
+            e["cf"] : c1
+            _reset(p["choices"], c1["size"], 1)
             r : _one(gen, call)
             if r["st"] = "fail":
-                r["size"] : size
+                r["size"] : c1["size"]
                 bad : r
+                c : c1
             else:
+                e["cf"] : c
                 _dbwrite(c, f, None)
     while _none(bad) and nd <= n * c["disc"]:
+        asked : len(_Q["need"].keys()) > 0
         if type(pre) = "str":
+            listed : True
+            listing : False
+        if asked and mixed and not listing:
+            _recount()
+            mixed : False
+            drawn : 0
+        if listed and not asked:
             break
-        if not listing and tests >= n:
-            if not _open(tests) or tests >= nmax:
+        k : drawn if listed else tests
+        if not listing and k >= n:
+            if not _open(drawn) or k >= nmax:
                 break
             more : True
-        if not _none(c["secs"]) and clock() - t0 > c["secs"]:
+        if not _none(c["secs"]) and tests + nd > 0 and clock() - t0 > c["secs"]:
             late : True
             break
-        sz : size if listing else min(size, size * tests // n)
+        sz : size if listing else min(size, size * k // n)
         if listing:
             _reset(pre, size, 1)
+            e["ls"] : True
         else:
             _reset(range(0), sz, 0)
         r : _one(gen, call)
+        mixed : mixed or listing
         if listing:
             nxt : _advance(prev, pre, n)
             prev : e["R"]
@@ -2102,6 +2417,7 @@ def _run(gen, prop, app, c):
                 pre : nxt
         if r["st"] = "pass":
             tests : tests + 1
+            drawn : drawn + 1
             for l in e["L"]:
                 _Q["count"][l] : _Q["count"].get(l, 0) + 1
             for h in e["H"]:
@@ -2119,26 +2435,27 @@ def _run(gen, prop, app, c):
         stop : "fail"
     elif gaveup:
         stop : "gaveup"
-    elif type(pre) = "str":
+    elif listed:
         stop : "exhausted"
     elif late:
         stop : "secs"
     elif more:
-        stop : "nmax" if _open(tests) else "cover"
-    cov : _covered(tests)
-    good : _allcovered(tests)
+        stop : "nmax" if _open(drawn) else "cover"
+    cov : _covered(drawn)
+    good : _allcovered(drawn)
     res : {"ok": False, "why": "ok", "stop": stop, "n": tests, "shrinks": 0, "attempts": 0, "seed": sd,
            "x": None, "args": None, "err": "", "notes": [], "trace": None, "diff": None, "cover": cov,
-           "choices": e["C"], "size": size, "hist": [], "disc": disc, "known": hits, "stale": False,
-           "flaky": False, "secs": 0.0}
+           "choices": e["C"], "size": size, "settings": {}, "hist": [], "disc": disc, "known": hits,
+           "stale": False, "flaky": False, "hint": "", "unsaved": "", "secs": 0.0}
     if not _none(bad):
         _shrink(gen, call, c, bad, res)
         _LF["gen"] : gen
         _LF["prop"] : prop
         _LF["choices"] : res["choices"]
-        _LF["size"] : res["size"]
+        _LF["settings"] : {"size": res["size"], "choices": c["choices"], "depth": c["depth"], "tries": c["tries"]}
+        res["settings"] : _kept(c, res["size"])
         if not _none(f):
-            _dbwrite(c, f, res["choices"])
+            res["unsaved"] : _dbwrite(c, f, res)
         _inputs(gen, app, res)
     elif gaveup:
         res["why"] : "gaveup"
@@ -2154,7 +2471,7 @@ def _inputs(gen, app, res):
     if res["why"] != "falsified":
         return None
     _E["sp"] : False
-    _reset(res["choices"], res["size"], 0)
+    _reset(res["choices"], res["size"], 1)
     try:
         x : _draw(gen)
     except as e:
@@ -2184,19 +2501,20 @@ def again(**kw):
     """The last failure once more: how you see that a fix worked."""
     if _none(_LF["choices"]):
         raise "qc: nothing has failed yet"
-    if "size" not in kw:
-        kw["size"] : _LF["size"]
+    for k, v in _LF["settings"]:
+        if k not in kw:
+            kw[k] : v
     return _recheck(_LF["gen"], _LF["prop"], _LF["choices"], kw)
 
 def last_failure():
-    """Its generator, property, choices and size, as a dict."""
+    """Its generator, property, choices, and the settings that recheck needs, as a dict."""
     r : {}
     for k, v in _LF:
         r[k] : v
     return r
 
 def recheck(gen, prop, choices, **kw):
-    """Run prop on the one example that these choices give."""
+    """Run prop on the one example that these choices give; any that are missing are at their origins."""
     return _recheck(gen, prop, choices, kw)
 
 def _recheck(gen, prop, choices, kw):
@@ -2221,7 +2539,7 @@ def _recheck1(gen, app, c, p):
     _Q["need"] : {}
     e["cf"] : c
     e["run"] : True
-    _reset(p, c["size"], 0)
+    _reset(p, c["size"], 1)
     o : _one(gen, app["call"])
     got : e["C"]
     stale : show(got) != show(p) and not (len(got) = 0 and len(p) = 0)
@@ -2232,8 +2550,8 @@ def _recheck1(gen, app, c, p):
             _Q["count"][l] : 1
     res : {"ok": st = "pass", "why": "ok", "stop": "n", "n": tests, "shrinks": 0, "attempts": 0, "seed": None,
            "x": None, "args": None, "err": "", "notes": [], "trace": None, "diff": None, "cover": _covered(tests),
-           "choices": got, "size": c["size"], "hist": [], "disc": {}, "known": {}, "stale": stale,
-           "flaky": False, "secs": 0.0}
+           "choices": got, "size": c["size"], "settings": _kept(c, c["size"]), "hist": [], "disc": {}, "known": {},
+           "stale": stale, "flaky": False, "hint": "", "unsaved": "", "secs": 0.0}
     if st = "disc":
         res["why"] : "gaveup"
         res["stop"] : "gaveup"
@@ -2308,9 +2626,49 @@ def _less(c, r, c1, r1):
     return False
 
 def _kindof(o):
-    """What a failure is, for `same`: its phase and message, with the numbers in it set aside, since a
-    message may quote the input."""
-    return o["ph"] + ":" + re_sub("[0-9]+", "#", o["err"])
+    """What a failure is, for `same`: its phase and message, setting aside the numbers in it and the strs of the
+    input, since a message may quote them."""
+    t : re_sub("[0-9]+", "#", o["err"])
+    ss : []
+    x : o["x"]
+    _strsin(x, ss)
+    for s in sorted(ss, key: lambda s: 0 - len(s)):
+        t : _without(t, re_sub("[0-9]+", "#", s))
+    return o["ph"] + ":" + re_sub(" +", " ", t).strip()
+
+def _strsin(x, out):
+    """The strs in a value, the first 50."""
+    t : type(x)
+    if len(out) >= 50:
+        return None
+    if t = "str":
+        if len(x) > 0 and x not in out:
+            out.append(x)
+    elif t = "list" or (t = "dict" and "__class__" not in x):
+        for y in (x if t = "list" else x.values()):
+            _strsin(y, out)
+    elif t = "table":
+        for k in x.keys():
+            _strsin(x[k], out)
+    return None
+
+def _wordy(c):
+    return re_match("^[A-Za-z_]$", c)
+
+def _without(t, s):
+    """t without s, where it stands as words of its own."""
+    i : 0
+    while True:
+        j : t[i:].find(s)               # find takes no place to start from
+        if j < 0:
+            return t
+        j : i + j
+        k : j + len(s)
+        if (j > 0 and _wordy(t[j - 1]) and _wordy(s[0])) or (k < len(t) and _wordy(t[k]) and _wordy(s[-1])):
+            i : j + 1
+        else:
+            t : t[:j] + t[k:]
+            i : j
 
 def _attempt(p, mode):
     _reset(p, _S["size"], mode)
@@ -2343,6 +2701,7 @@ def _shrink(gen, call, c, bad, res):
     s["seen"] : {}
     s["hist"] : []
     s["pass"] : ""
+    s["alt"] : None
     _E["sp"] : True
     # The same choices must fail again, or the property is not a function of them. They are run at the full
     # size, where `recheck` will run them; a generator that reads the size may need the one it was drawn at.
@@ -2372,6 +2731,10 @@ def _shrink(gen, call, c, bad, res):
     res["shrinks"] : s["ns"]
     res["attempts"] : s["na"]
     res["hist"] : s["hist"]
+    a : s["alt"]
+    if not _none(a):
+        if _less(a["C"], a["R"], s["c"], s["r"]):
+            res["hint"] : a["err"]
     res["size"] : s["size"]
     s["o"] : None
     s["gen"] : None
@@ -2422,7 +2785,13 @@ def _test(c):
         return False
     s["na"] : s["na"] + 1
     o : _attempt(c, 2)
-    ok : o["st"] = "fail" and (not s["same"] or _kindof(o) = s["kind"])
+    ok : o["st"] = "fail"
+    if ok and s["same"]:
+        ok : _kindof(o) = s["kind"]
+        if not ok:                      # the simplest failure of another kind is worth a word in the report
+            a : s["alt"]
+            if _none(a) or _less(_E["C"], _E["R"], a["C"], a["R"]):
+                s["alt"] : {"C": _E["C"], "R": _E["R"], "err": o["err"]}
     s["seen"][k] : ok
     if ok:
         e : _E
@@ -3182,7 +3551,7 @@ def _report(r, c):
     after : " after " + str(r["n"]) + (" test" if r["n"] = 1 else " tests")
     sd : "" if _none(r["seed"]) else "seed " + str(r["seed"])
     if r["ok"]:
-        x : {"exhausted": ", every input tried", "cover": ", coverage settled", "nmax": ", coverage undecided",
+        x : {"exhausted": ", every input tried", "cover": ", coverage settled", "nmax": "",
              "secs": ", out of time"}.get(r["stop"], "")
         out.append("ok " + str(r["n"]) + (" test" if r["n"] = 1 else " tests") + x + ("" if sd = "" else " (" + sd + ")"))
     elif r["why"] = "gaveup":
@@ -3222,16 +3591,22 @@ def _report(r, c):
                 out.append(l)
         if r["flaky"]:
             out.append("flaky: the same choices did not fail when run again, so this was not shrunk")
+        if r["hint"] != "":
+            out.append("a simpler input fails in another way (same:False would take it): " + _cut_to(r["hint"], 80))
+        if r["unsaved"] != "":
+            out.append("not saved for the next run: " + r["unsaved"])
         if r["stale"]:
             out.append("stale: the generator does not take these choices as they were recorded")
         if c["rerun"]:
-            x : "" if r["size"] = cfg["size"] else ", size:" + str(r["size"])
+            x : ""
+            for k, v in r["settings"]:
+                x : x + ", " + k + ":" + str(v)
             out.append("rerun: qc.again()  or  qc.recheck(gen, prop, " + rerun(r["choices"]) + x + ")")
     if len(r["cover"]) > 0:
         rows : []
         for s in r["cover"]:
             need : "" if _none(s["need"]) else _r2(s["need"])
-            rows.append([s["label"], str(s["n"]), _r2(s["pct"]), need, "" if s["ok"] else "<- too few"])
+            rows.append([s["label"], str(s["n"]), _r2(s["pct"]), need, {"met": "", "low": "<- too few", "open": "undecided"}[s["state"]]])
         for l in _columns(["label", "n", "%", "needs", ""], rows, max(c["rows"], 20)):
             out.append("  " + l)
     return out
@@ -3277,9 +3652,6 @@ def suite(tests, **kw):
 def _suite(tests, kw):
     if type(tests) != "dict" or is_gen(tests):
         raise "qc: a suite is a dict of name -> [generator, property]"
-    for n, t in tests:
-        if type(t) != "list" or len(t) < 2 or len(t) > 3 or not (_none(t[1]) or type(t[1]) = "function"):
-            raise "qc: the entry " + repr(n) + " is [generator, property] or [generator, property, settings]"
     v : _conf(kw)["v"]
     out : []
     for n, t in tests:
@@ -3287,28 +3659,44 @@ def _suite(tests, kw):
         for a, b in kw:
             k[a] : b
         x : None
-        if len(t) = 3:
-            for a, b in t[2]:
-                if a = "xfail":
-                    x : b
-                else:
-                    k[a] : b
-        k["v"] : 0
-        r : _check(t[0], t[1], k)
+        # a mistake in one entry is that entry's failure: the others still run
+        try:
+            if type(t) != "list" or len(t) < 2 or len(t) > 3 or not (_none(t[1]) or type(t[1]) = "function"):
+                raise "qc: the entry " + repr(n) + " is [generator, property] or [generator, property, settings]"
+            if len(t) = 3:
+                if type(t[2]) != "dict":
+                    raise "qc: the settings of the entry " + repr(n) + " are a dict"
+                for a, b in t[2]:
+                    if a = "xfail":
+                        x : b
+                    else:
+                        k[a] : b
+            k["v"] : 0
+            c : _conf(k)
+            r : _check(t[0], t[1], k)
+            lines : _report(r, c)
+        except as e:
+            lines : [_msg(e)]
+            r : {"ok": False, "why": "mistake", "stop": "", "n": 0, "shrinks": 0, "seed": None, "secs": 0.0}
         ok : r["ok"]
         why : r["why"]
         if not _none(x):
             ok : why = "falsified"
-            why : "known " + str(x) if ok else "passes, not failing as " + str(x)
+            if ok:
+                why : "known " + str(x)
+            elif r["ok"]:
+                why : "passes, not failing as " + str(x)
+            else:
+                why : why + ", not failing as " + str(x)
         if v > 0:
             if ok:
-                print(("ok   " if _none(x) else "xfail ") + str(n) + ": " + (_report(r, _conf(k))[0][3:] if _none(x) else str(x)))
+                print(("ok   " if _none(x) else "xfail ") + str(n) + ": " + (lines[0][3:] if _none(x) else str(x)))
                 if v > 1:
-                    for l in _report(r, _conf(k))[1:]:
+                    for l in lines[1:]:
                         print("     " + l)
             else:
                 print("FAIL " + str(n) + ("" if _none(x) else ": " + why))
-                for l in _report(r, _conf(k)):
+                for l in lines:
                     print("     " + l)
         out.append({"name": n, "ok": ok, "why": why, "stop": r["stop"], "n": r["n"], "shrinks": r["shrinks"],
                     "seed": r["seed"], "secs": r["secs"]})
@@ -3333,6 +3721,8 @@ def main(args:None, tests:None, **kw):
                 if n.find(a[i + 1]) >= 0:
                     t[n] : x
             ts : t
+            if len(t.keys()) = 0:
+                raise "qc: no property has " + repr(a[i + 1]) + " in its name"
         elif o[2:] in _OPT:
             if not re_match("^[0-9]+$", a[i + 1]):
                 raise "qc: " + o + " takes a number"
@@ -3340,6 +3730,8 @@ def main(args:None, tests:None, **kw):
         else:
             raise "qc: there is no option " + o
         i : i + 2
+    if len(ts.keys()) = 0:
+        raise "qc: there are no properties to run"
     rs : _suite(ts, kw)
     bad : 0
     for r in rs:

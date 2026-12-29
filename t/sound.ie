@@ -1,0 +1,268 @@
+# Runs that must not pass, or claim more than they did, and the settings a failure needs to come again.
+import h
+qc : h.qc
+T : h.t
+h.start("sound")
+
+# ---- a second copy of qc: nothing drawn or counted there may go unseen
+def two(body):
+    f : path_join("t", "mod", "two_tmp.ie")
+    write(f, "import qc\nimport gens\nqc.cfg[\"db\"] : None\nqc.cfg[\"seed\"] : 7\n" + body)
+    o : h.script(f)
+    sh("rm -f '" + f + "'")
+    return o["out"]
+o : two("""r : qc.check(gens.pair, lambda p: p[1] < 3)
+r : qc.check(qc.bools(), lambda b: gens.pair()[1] < 3)
+r : qc.check(qc.lists(gens.pair, 1, 3), lambda ps: True)
+""")
+T("a function of an unjoined module is refused, as a generator, in a property and in a list", [len(o.split("outside a check")) = 4, "ok " not in o])
+o : two("""r : qc.check(qc.ints(0, 999), lambda x: gens.counted(x), v:0)
+print(r["err"])
+qc.join(gens.qc)
+r : qc.check(gens.pair, lambda p: p[1] < 3, v:0)
+print(r["why"], r["args"])
+r : qc.check(qc.ints(0, 999), lambda x: gens.counted(x), v:0)
+print(r["why"])
+""")
+T("so is what it asks of an example; joined, both work", ["qc: cover outside a check" in o, "falsified [[0, 3]]" in o, o.endswith("cover\n")])
+T("draw outside a check is refused, and example is for that", [h.says(lambda: qc.draw(qc.ints()), "qc: draw outside a check"), type(qc.example(qc.ints())) = "int", h.says(lambda: qc.note(1), "qc: note outside"), h.says(lambda: qc.label("a"), "qc: label outside"), h.says(lambda: qc.classify("a", True), "qc: classify outside"), h.says(lambda: qc.excuse("a", 1, 1), "qc: excuse outside")])
+
+# ---- a generator that comes out where a value should
+r : qc.check(qc.ints, lambda x: type(x) = "int" and x < 5)
+T("the name of a generator function without its brackets is drawn from", [r["why"] = "falsified", r["args"] = [5]])
+def later():
+    n : qc.draw(qc.ints(1, 3))
+    return qc.lists(qc.ints(0, 9), n, n)
+r : qc.check(later, lambda xs: len(xs) < 2)
+T("so is the generator that a drawing function gives", r["x"]["xs"] = [0, 0])
+T("and that composite's does, and a machine's start", [type(qc.example(qc.composite(later))) = "list[int]", qc.check(qc.machine({"a": {}}, start:later, inv:lambda m: type(m) = "list[int]"), None)["ok"]])
+def pair_():
+    return [1, qc.ints()]
+T("a generator inside what a function gives is refused", h.err(lambda: qc.example(pair_)).startswith("qc: a function that draws gave a generator"))
+T("map that should be bind", [h.err(lambda: qc.example(qc.ints(1, 3).map(lambda n: qc.ints(0, n)))).startswith("qc: map's f gave a generator"), h.err(lambda: qc.example(qc.ints(1, 3).map(lambda n: {"a": [qc.ints(0, n), 1]}))).startswith("qc: map's f gave a generator")])
+T("trees, elements and specials", [h.says(lambda: qc.example(qc.resize(5, qc.trees(1, lambda k: qc.ints())).filter(lambda t: type(t) != "int")), "qc: trees's node gave a generator"), h.says(lambda: qc.elements([qc.ints(), 3]), "qc: elements takes values"), h.says(lambda: qc.specials([qc.ints()], 3), "qc: specials takes values")])
+
+# ---- properties by name
+def pd(n, k:3):
+    return k != 4
+nk : {"n": qc.ints(0, 9), "k": qc.ints(0, 5)}
+r : qc.check(nk, pd)
+T("an argument with a default is given what is drawn for it", [r["why"] = "falsified", r["x"]["k"] = 4, r["x"].keys() = ["n", "k"]])
+def both(n:1, k:3):
+    return k != 4
+T("also when all have one", qc.check(nk, both)["x"]["k"] = 4)
+T("what is drawn for no parameter is refused", h.says(lambda: qc.check(nk, lambda n: True), "qc: the property has no parameter \"k\""))
+T("so is a parameter that nothing is drawn for", h.says(lambda: qc.check(nk, lambda n, k, z: True), "qc: the property's parameter \"z\" has no generator"))
+T("one parameter of another name still takes the dict", qc.check(nk, lambda r: r["k"] < 9)["ok"])
+def rest(n, **r):
+    return r["k"] != 4
+T("a property that takes any keyword gets them all", qc.check(nk, rest)["x"]["k"] = 4)
+
+# ---- distinct values
+def dup(xs):
+    s : {}
+    for x in xs:
+        s[qc.show(x)] : True
+    return len(s.keys()) = len(xs)
+rep : qc.elements([1, 1, 2])
+T("a choice list with repeats: lists, dicts, columns and keys are distinct all the same", [
+    qc.check(qc.lists(rep, 0, 3, unique:True), dup)["ok"],
+    qc.check(qc.dicts(rep, 0, 2, 2), lambda d: len(d.keys()) = 2)["ok"],
+    qc.check(qc.tables({"k": qc.distinct(rep)}, 1, 2), lambda t: dup(t.k))["ok"],
+    qc.check(qc.tables({"k": rep, "j": 1}, 1, 2, key:"k"), lambda t: dup(t.k))["ok"]])
+T("three distinct of two are refused", h.says(lambda: qc.example(qc.lists(rep, 3, 3, unique:True)), "qc: lists: 3 distinct"))
+mixed : qc.dicts(qc.one_of([qc.ints(0, 3), qc.floats(0.0, 3.0), qc.bools()]), 0, 3, 3)
+T("a dict takes 1, 1.0 and True for one key, so keys are distinct by that", [qc.check(mixed, lambda d: len(d.keys()) = 3)["ok"], h.says(lambda: qc.example(qc.dicts(qc.elements([1, 1.0, True]), 0, 2, 2)), "qc: dicts: 2 distinct")])
+few : qc.lists(qc.strs("ab", 1, 1), unique:True)
+r : qc.check(few, lambda xs: qc.collect(len(xs)))
+T("when distinct values run out the list ends, and nothing is discarded", [r["ok"], r["disc"].keys() = [], len(r["cover"]) = 3])
+
+def keyed(t):
+    s : []
+    for i in range(len(t)):
+        s.append([t.at[i], t.s[i]])
+    return dup(s)
+at : {"at": qc.ascending(qc.ints(0, 9), qc.ints(0, 2)), "s": qc.elements(["x", "y"])}
+r : qc.check(qc.tables(at, key:["at", "s"]), lambda t: len(t) < 3)
+T("a key with an ascending column: its pairs are distinct, not each column", [qc.check(qc.tables(at, key:["at", "s"]), keyed, n:200)["ok"], r["why"] = "falsified", qc.same(r["x"]["t"], table(at:[0, 0, 1], s:["x", "y", "x"]))])
+de : {"at": qc.ints(0, 2), "s": qc.dependent(lambda r: qc.ints(0, r["at"]))}
+T("the same with a dependent column", [qc.check(qc.tables(de, 0, 6, key:["at", "s"]), keyed, n:200)["ok"], not qc.check(qc.tables(de, 0, 6, key:["at", "s"]), lambda t: len(t) < 6, n:300)["ok"]])
+T("a key of one such column", [
+    qc.check(qc.tables({"at": qc.ascending(qc.ints(0, 9), qc.ints(0, 2))}, key:"at"), lambda t: dup(t.at), n:200)["ok"],
+    qc.check(qc.tables({"a": 1, "at": qc.dependent(lambda r: qc.ints(0, 3))}, key:"at"), lambda t: dup(t.at), n:200)["ok"]])
+un : {"at": qc.distinct(qc.ints(0, 5)), "s": qc.dependent(lambda r: qc.ints(0, 1))}
+T("with a distinct column any key is", [qc.check(qc.tables(un, key:["at", "s"]), keyed)["ok"], not qc.check(qc.tables(un, key:["at", "s"]), lambda t: len(t) < 6)["ok"]])
+
+# ---- floats over the whole of a range, and its ends
+def share(xs, f):
+    n : 0
+    for x in xs:
+        if f(x):
+            n : n + 1
+    return n / len(xs)
+xs : qc.sample(qc.floats(1e19, 1e20), 500)
+T("floats: large ranges are filled", [share(xs, lambda x: x = 1e19) < 0.2, share(xs, lambda x: x > 1e19 and x < 1e20) > 0.7, share(xs, lambda x: x > 5e19) > 0.05])
+for e in [[-1e6, 1e6], [0.0, 1.0], [0.1, 0.7], [-1e20, 1e20], [1e300, 1e308], [2.5, 2.6], [-3.3, -1.1]]:
+    xs : qc.sample(qc.floats(e[0], e[1]), 2000)
+    T("floats: both ends of " + repr(e) + " come up, and 0 if it is there", [e[0] in xs, e[1] in xs, e[0] > 0 or e[1] < 0 or 0.0 in xs, min(xs) >= e[0], max(xs) <= e[1]])
+T("floats: an infinite end is refused", h.says(lambda: qc.floats(0.0, 1e308 * 10), "qc: floats: the ends"))
+T("bulk: so do the ends of a block's", [max(max@ qc.sample(qc.bulk(-5, 1000000, 1), 60)) = 1000000, min(min@ qc.sample(qc.bulk(-5, 1000000, 1), 60)) = -5])
+
+# ---- coverage
+T("cover: 100% that always holds, at any n", h.every(40, lambda s: qc.check(qc.ints(), lambda x: qc.cover("all", 100, True), n:3 * s, seed:s)["ok"]))
+r : qc.check(qc.ints(), lambda x: qc.cover("all", 100, x < 1000000000))
+T("cover: one miss of 100% is enough", [not r["ok"], r["n"] <= 100])
+T("cover: of a listed space, by the odds of its generator", [
+    qc.check(qc.frequency([[95, 0], [1, 1], [1, 2], [1, 3], [1, 4], [1, 5]]), lambda x: qc.cover("zero", 80, x = 0))["ok"],
+    qc.check(qc.bools(), lambda x: qc.cover("t", 90, x))["why"] = "cover",
+    qc.check(qc.bools(), lambda x: qc.cover("t", 40, x))["stop"] = "exhausted",
+    qc.check(qc.bools(0.9), lambda x: qc.cover("t", 80, x))["ok"]])
+big : qc.ints(0, 1000000)
+def at_rate(p, need, s):
+    return qc.check(big, lambda x: qc.cover("c", need, qc.draw(qc.bools(p))), seed:s)["ok"]
+T("cover: a rate that is just what is asked is not refused", h.every(60, lambda s: at_rate(0.5, 50, s)))
+T("cover: one that is well under is", h.every(20, lambda s: not at_rate(0.3, 50, s)))
+T("cover: no percentage", [qc.check(1, lambda x: qc.cover("a", 101, True))["err"].startswith("qc: cover needs"), qc.check(1, lambda x: qc.cover("a", -1, True))["err"].startswith("qc: cover needs")])
+r : qc.check(big, lambda x: qc.cover("c", 50, qc.draw(qc.bools(0.5))), nmax:200, seed:1)
+T("cover: what is not settled says so", ["undecided" in "\n".join(qc.report(r)), r["ok"], r["cover"][0]["state"] = "open", r["n"] = 200])
+
+# ---- missing choices are at their origins
+g : [qc.ints(0, 9), qc.ints(0, 1000), qc.ints(5, 90)]
+T("replay and recheck: what is missing is simplest", [h.every(10, lambda s: qc.replay([s % 9], g) = [s % 9, 0, 5]), h.every(10, lambda s: qc.recheck(g, lambda a, b, c: False, [3])["args"] = [3, 0, 5])])
+
+# ---- the settings a failure needs
+sz : qc.sized(lambda s: qc.just(s))
+def not20(s):
+    return s != 20
+long_ : qc.lists(qc.ints(), 5000, 5000)
+def nested(n):
+    return 0 if n = 0 else 1 + qc.draw(lambda: nested(n - 1))
+qc.check(long_, lambda xs: False, choices:100000, shrinks:0)
+T("again: with the choices it was allowed", [qc.again()["why"] = "falsified", qc.last_failure()["settings"]["choices"] = 100000])
+r : qc.check(lambda: nested(200), lambda x: False, depth:500)
+T("again: and the depth", [qc.again()["why"] = "falsified", r["settings"] = {"depth": 500}, qc.report(r)[-1].endswith(", depth:500)")])
+def third():
+    n : {"k": 0}
+    return qc.draw(qc.ints(0, 9).filter(lambda x: tick(n) = 60))
+def tick(n):
+    n["k"] : n["k"] + 1
+    return n["k"]
+r : qc.check(third, lambda x: False, tries:100)
+T("again: and the tries", [qc.again()["why"] = "falsified", r["settings"] = {"tries": 100}])
+r : qc.check(sz, not20)
+T("the size in the line too", [r["settings"] = {"size": 20}, qc.recheck(sz, not20, r["choices"], size:20)["why"] = "falsified", qc.report(r)[-1].endswith(", size:20)")])
+r : qc.check(sz, lambda s: s != 80, size:80)
+T("also when the check was given it", qc.report(r)[-1].endswith(", size:80)"))
+
+d : h._tmp(".db")
+def files():
+    return len(listdir(d))
+qc.check(sz, not20, name:"sz", db:d)
+r : qc.check(sz, not20, name:"sz", db:d, n:3)
+T("a saved failure is run at the size it needs", [r["why"] = "falsified", r["n"] = 0, r["args"] = [20]])
+qc.check(long_, lambda xs: False, choices:100000, shrinks:0, name:"long", db:d)
+r : qc.check(long_, lambda xs: False, shrinks:0, name:"long", db:d)
+T("and with the choices", [r["why"] = "falsified", r["n"] = 0, qc.again()["why"] = "falsified"])
+T("and forgotten once it passes", [qc.check(sz, lambda s: True, name:"sz", db:d)["ok"], qc.check(sz, not20, name:"sz", db:d, n:3)["ok"]])
+names : ["a b", "a_b", "Foo", "foo", "a/b", "é", "è", "x" + "".join(qc.sample("long", 40)), "x" + "".join(qc.sample("long", 40)) + "2"]
+n0 : files()
+for n in names:
+    qc.check(qc.ints(0, 1000), lambda x: x < 500, name:n, db:d)
+T("each name has a file of its own", files() = n0 + len(names))
+kept : 0
+for n in names[1:]:
+    qc.check(qc.ints(0, 1000), lambda x: True, name:names[0], db:d)
+    if qc.check(qc.ints(0, 1000), lambda x: x < 500, name:n, db:d, n:1)["why"] = "falsified":
+        kept : kept + 1
+T("a pass under one name forgets no other's failure", kept = len(names) - 1)
+sh("rm -rf '" + d + "'")
+r : qc.check(qc.ints(), lambda x: x < 5, name:"zz", db:path_join(d, "no", "such"))
+T("a directory that cannot be made: the failure is reported, and that it was not saved", [r["why"] = "falsified", r["args"] = [5], "not saved for the next run: " in "\n".join(qc.report(r))])
+
+# ---- comparisons
+nan : 1e308 * 10 - 1e308 * 10
+T("an unknown way to compare is refused", [h.says(lambda: qc.same(1, 1.0, "strict"), "qc: how to compare"), h.says(lambda: qc.eq(1, 1, "Same"), "qc: how"), h.says(lambda: qc.diff(1, 1, [1]), "qc: how"), h.says(lambda: qc.diff(1, 1, 5), "qc: how"), h.says(lambda: qc.diff(1, 1, ["a", "b"]), "qc: how")])
+a : [[1, 2]][:0]
+b : [[1, 2, 3]][:0]
+T("empty matrices of different widths differ", [not qc.same(a, b), qc.same(a, [[5, 6]][:0]), qc.diff(a, b)[0]["why"] = "columns", not qc.same({"a": [a]}, {"a": [b]})])
+x : {}
+x[nan] : 1
+x[nan] : 2
+y : {}
+y[nan] : 9
+y[nan] : 2
+T("dicts with nan twice", [qc.same(x, x), not qc.same(x, y), len(qc.diff(x, y)) = 1])
+
+# ---- runs of nothing
+r : qc.check(qc.ints(), lambda x: False, secs:0)
+T("secs:0 still tests one", [r["why"] = "falsified", qc.check(qc.ints(), lambda x: True, secs:0)["n"] = 1])
+T("settings that make no sense are refused", [h.says(lambda: qc.check(1, None, size:"a"), "qc: size"), h.says(lambda: qc.check(1, None, secs:"a"), "qc: secs"), h.says(lambda: qc.check(1, None, shrinks:-1), "qc: shrinks"), h.says(lambda: qc.check(1, None, nmax:0), "qc: nmax"), h.says(lambda: qc.check(1, None, same:1), "qc: same")])
+M : "import qc\nqc.cfg[\"db\"] : None\n@qc.given(\"fine\", qc.ints())\ndef _(x):\n    return True\nqc.main(argv)\n"
+o : h.child(M, "--only", "nosuch")
+T("main: --only that matches nothing fails", [o["code"] != 0, "qc: no property has \"nosuch\" in its name" in o["out"]])
+o : h.child("import qc\nqc.main(argv)\n")
+T("main: so does a script with no properties", [o["code"] != 0, "qc: there are no properties" in o["out"]])
+
+# ---- suites
+r : qc.suite({"a": 5, "b": [qc.ints(), lambda x: True], "c": [qc.ints(), lambda x: True, {"sede": 1}], "d": [qc.ints(0, 9), lambda x: x < 5], "e": [[qc.ints(), 1], lambda x: True]})
+w : []
+for x in r:
+    w.append(x["why"])
+T("a mistake in an entry is its own failure, and the rest run", w = ["mistake", "ok", "mistake", "falsified", "mistake"])
+r : qc.suite({"k": [lambda: 1 // 0, None, {"xfail": "F1"}], "l": [qc.ints(), lambda x: qc.assume(False), {"xfail": "F1"}], "m": [qc.ints(), lambda x: True, {"xfail": "F1"}]})
+T("xfail: says what happened instead", [r[0]["why"] = "error, not failing as F1", r[1]["why"] = "gaveup, not failing as F1", r[2]["why"] = "passes, not failing as F1", not r[0]["ok"]])
+
+# ---- messages
+def quotes(s):
+    if len(s) > 2:
+        raise "bad value " + s
+r : qc.check(qc.strs(), quotes)
+T("a message that quotes a str of the input does not stop the shrinking", [r["args"] = ["aaa"], r["err"] = "bad value aaa"])
+def quotes2(r):
+    if len(r["s"]) > 1 and r["n"] > 3:
+        raise "in '" + r["s"] + "' at " + str(r["n"]) + ": bad"
+T("nor one inside a record, in quotes", qc.check({"s": qc.strs(), "n": qc.ints(0, 99)}, lambda r: quotes2(r))["args"][0] = {"s": "aa", "n": 4})
+r : qc.check(qc.strs("fals", 0, 5), lambda s: len(s) < 2)
+T("nor does a str that is part of a word of the message", [len(r["args"][0]) = 2, r["err"] = "false"])
+def words(s):
+    if len(s) > 4:
+        raise "too long"
+    if len(s) > 1:
+        raise "too short"
+hinted : False
+for s in range(1, 9):
+    r : qc.check(qc.ints(0, 999), lambda x: words("ttttttttttt"[:min(11, x // 90)]), seed:s)
+    if r["err"] = "too long":
+        hinted : "a simpler input fails in another way (same:False would take it): too short" in qc.report(r)
+T("a simpler failure of another kind is mentioned", hinted)
+
+# ---- verdicts, generators, machines
+def built(xs):
+    r : []
+    for x in xs:
+        r.append(x < 9)
+    return r
+T("a list of bools built with append is a verdict", [qc.check(qc.lists(qc.ints(0, 8)), built)["ok"], qc.check(qc.lists(qc.ints(0, 9)), built)["args"][0][0] = 9, qc.check(qc.lists(qc.ints(0, 9)), built)["err"] = "false"])
+T("elements of a matrix are its rows", qc.replay([1], qc.elements([[1, 2], [3, 4]])) = [3, 4])
+k : {}
+for v in qc.sample(qc.values(), 600):
+    k[type(v)] : True
+T("values: dates and times are among them", ["date" in k, "time" in k, "datetime" in k])
+def stp():
+    raise "stop broke"
+def bad_post(m, a, r):
+    return False
+seen : {"on": False}
+def stp2():
+    if seen["on"]:
+        raise "stop broke"
+def on(a):
+    seen["on"] : True
+def off():
+    seen["on"] : False
+    return 0
+r : qc.check(qc.machine({"a": {"run": on, "post": bad_post}}, start:off, stop:stp2), None)
+T("an error in stop does not hide what failed", [r["err"] = "qc.post", len(r["trace"]) = 1, r["notes"][0] = "stop() failed too: stop broke"])
+r : qc.check(qc.machine({"a": {"run": on}}, start:off, stop:stp2), None)
+T("and is a failure when nothing else did", [r["why"] = "falsified", r["err"] = "qc.stop stop broke", len(r["trace"]) = 1])
+h.done()

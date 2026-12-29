@@ -8,18 +8,18 @@ def pos(x):
     return x > 0
 
 # drawing goes through lists and dicts and leaves anything else as it is
-T("draw: a constant is itself", [qc.draw(1) = 1, qc.draw([1, 2, 3]) = [1, 2, 3], qc.same(qc.draw([1, "a", None]), [1, "a", None]), qc.draw("ab") = "ab"])
+T("draw: a constant is itself", [qc.example(1) = 1, qc.example([1, 2, 3]) = [1, 2, 3], qc.same(qc.example([1, "a", None]), [1, "a", None]), qc.example("ab") = "ab"])
 tb : table(a:[1, 2], b:["x", "y"])
-T("draw: a table is a constant", qc.same(qc.draw(tb), tb))
-d : qc.draw({"a": qc.ints(0, 9), "b": [qc.ints(0, 9), "k"]})
+T("draw: a table is a constant", qc.same(qc.example(tb), tb))
+d : qc.example({"a": qc.ints(0, 9), "b": [qc.ints(0, 9), "k"]})
 T("draw: dicts and lists are drawn through", [d.keys() = ["a", "b"], d["a"] >= 0, d["a"] <= 9, d["b"][1] = "k"])
-T("draw: a list of ints comes as a literal would", type(qc.draw([qc.ints(0, 9), qc.ints(0, 9)])) = "list[int]")
+T("draw: a list of ints comes as a literal would", type(qc.example([qc.ints(0, 9), qc.ints(0, 9)])) = "list[int]")
 f : lambda x: x + 1
-T("just: a value that would be taken for a generator", qc.draw(qc.just(f)) = f)
+T("just: a value that would be taken for a generator", qc.example(qc.just(f)) = f)
 def two():
     n : qc.draw(qc.ints(1, 9))
     return qc.draw(qc.lists(qc.bools(), n, n))
-T("a function is a generator", len(qc.draw(two)) in range(1, 10))
+T("a function is a generator", len(qc.example(two)) in range(1, 10))
 k0 : [1, 2]
 def spoil(xs):
     xs.append(9)
@@ -45,30 +45,30 @@ T("minimal: a tree is a leaf", qc.minimal(qc.trees(0, lambda k: k)) = 0)
 ls : qc.sample(qc.lists(qc.ints(0, 9), 3, 5), 200)
 T("lists: lengths in the range, typed", [min(len@ ls) = 3, max(len@ ls) = 5, len(filter(lambda x: type(x) != "list[int]", ls)) = 0])
 T("lists: capped by the size", max(len@ qc.sample(qc.lists(qc.ints(0, 9)), 100)) <= 50)
-T("lists: at size 0, empty", len(qc.draw(qc.resize(0, qc.lists(qc.ints(0, 9))))) = 0)
-T("lists: rows of one length are a matrix, as a literal is", type(qc.draw(qc.lists(qc.lists(qc.ints(), 2, 2), 2, 2))) = "matrix[int]")
-T("lists: unique", len(group(qc.draw(qc.lists(qc.ints(0, 9), 10, 10, unique:True)))) = 10)
-T("lists: more distinct items than there are is refused", h.says(lambda: qc.draw(qc.lists(qc.bools(), 3, unique:True)), "qc: lists: 3 distinct"))
+T("lists: at size 0, empty", len(qc.example(qc.resize(0, qc.lists(qc.ints(0, 9))))) = 0)
+T("lists: rows of one length are a matrix, as a literal is", type(qc.example(qc.lists(qc.lists(qc.ints(), 2, 2), 2, 2))) = "matrix[int]")
+T("lists: unique", len(group(qc.example(qc.lists(qc.ints(0, 9), 10, 10, unique:True)))) = 10)
+T("lists: more distinct items than there are is refused", h.says(lambda: qc.example(qc.lists(qc.bools(), 3, unique:True)), "qc: lists: 3 distinct"))
 T("lists: a length that is none is refused", [h.says(lambda: qc.lists(1, 5, 2), "qc: lists: from 5 to 2"), h.says(lambda: qc.lists(1, -1), "qc: lists: the least")])
 
 # choosing
-T("elements: from a list, a str, a vector", [qc.draw(qc.elements(["a", "b"])) in ["a", "b"], qc.draw(qc.elements("xy")) in "xy", qc.draw(qc.elements([4, 5])) in [4, 5]])
+T("elements: from a list, a str, a vector", [qc.example(qc.elements(["a", "b"])) in ["a", "b"], qc.example(qc.elements("xy")) in "xy", qc.example(qc.elements([4, 5])) in [4, 5]])
 T("one_of: draws each", len(group(qc.sample(qc.one_of([qc.ints(0, 0), 5, "a"]), 60))) = 3)
 T("frequency: a weight of 0 is never chosen", 9 not in qc.sample(qc.frequency([[1, 1], [0, 9], [2, 2], [0, 9]]), 200))
 T("nothing to choose from is refused", [h.says(lambda: qc.elements([]), "qc: elements of nothing"), h.says(lambda: qc.one_of([]), "qc: one_of of nothing"), h.says(lambda: qc.elements({"a": 1}), "qc: elements takes"), h.says(lambda: qc.one_of({"a": 1}), "qc: one_of takes")])
 T("frequency: weights that are not are refused", [h.says(lambda: qc.frequency([[0, 1], [0, 2]]), "qc: frequency: every"), h.says(lambda: qc.frequency([[-1, 1]]), "qc: frequency: a weight"), h.says(lambda: qc.frequency([["a", 1]]), "qc: frequency takes")])
 T("filter: the condition holds", min(qc.sample(qc.ints(-9, 9).filter(pos), 100)) > 0)
-T("filter: a condition that never holds discards", h.err(lambda: qc.draw(qc.ints(0, 9).filter(lambda x: False))) = "qc.discard")
-T("map, bind", [qc.draw(qc.ints(3, 3).map(lambda x: x * 2)) = 6, len(qc.draw(qc.ints(3, 3).bind(lambda n: qc.lists(0, n, n)))) = 3])
+T("filter: a condition that never holds discards", h.err(lambda: qc.example(qc.ints(0, 9).filter(lambda x: False))) = "qc.discard")
+T("map, bind", [qc.example(qc.ints(3, 3).map(lambda x: x * 2)) = 6, len(qc.example(qc.ints(3, 3).bind(lambda n: qc.lists(0, n, n)))) = 3])
 T("map, filter, bind refuse what is not a function", [h.says(lambda: qc.ints().map(3), "qc: map's f"), h.says(lambda: qc.ints().filter(None), "qc: filter's f"), h.says(lambda: qc.ints().bind(3), "qc: bind's f"), h.says(lambda: qc.sized(3), "qc: sized's f")])
-T("map: an error value from f is raised, not drawn", h.err(lambda: qc.draw(qc.ints(0, 0).map(lambda x: 1 // x))) = "division by zero")
-T("errors: an error value that is meant", type(qc.draw(qc.errors())) = "error")
+T("map: an error value from f is raised, not drawn", h.err(lambda: qc.example(qc.ints(0, 0).map(lambda x: 1 // x))) = "division by zero")
+T("errors: an error value that is meant", type(qc.example(qc.errors())) = "error")
 
 # budgets
 def deep():
     return qc.draw(deep)
-T("depth: a generator with no end is qc.toodeep", h.err(lambda: qc.draw(deep)) = "qc.toodeep")
-T("and leaves the engine fit for the next draw", type(qc.draw(qc.ints())) = "int")
+T("depth: a generator with no end is qc.toodeep", h.err(lambda: qc.example(deep)) = "qc.toodeep")
+T("and leaves the engine fit for the next draw", type(qc.example(qc.ints())) = "int")
 r : qc.check(qc.lists(qc.ints(0, 9), 60, 60), lambda x: True, choices:100)
 T("choices: too many is a counted discard", [r["why"] = "gaveup", r["disc"]["toolarge"] > 0])
 r : qc.check(deep, lambda x: True)
@@ -166,9 +166,9 @@ l : qc.last_failure()
 T("again: the last failure", [l["choices"] = [5], qc.again()["args"] = [5]])
 T("replay, strict", [qc.replay([1, 7, 0], g) = [7], qc.strict([1, 7, 0], g) = [7], h.err(lambda: qc.strict([1, 7], g)) = "qc.overrun"])
 T("replay: choices that are not ints are refused", [h.says(lambda: qc.replay([1.5], g), "qc: choices"), h.says(lambda: qc.recheck(g, p, "a"), "qc: choices")])
-qc.draw([qc.ints(0, 9), qc.ints(0, 9)])
+qc.example([qc.ints(0, 9), qc.ints(0, 9)])
 T("choices: those of the last draw", len(qc.choices()) = 2)
-T("a draw that raises leaves the engine fit for the next", [h.err(lambda: qc.draw(qc.small(lambda: boom(1)))) = "boom", len(qc.draw(qc.lists(1, 9, 9))) = 9])
+T("a draw that raises leaves the engine fit for the next", [h.err(lambda: qc.example(qc.small(lambda: boom(1)))) = "boom", len(qc.example(qc.lists(1, 9, 9))) = 9])
 
 # a failure that comes and goes
 n : {"k": 0}

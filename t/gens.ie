@@ -98,7 +98,7 @@ def draws(g, p):
     for z in [0, 1, 2, 10, 50]:
         i : 0
         while i < 12:
-            x : qc.draw(qc.resize(z, g))
+            x : qc.example(qc.resize(z, g))
             ok : p(x)
             if not ok:
                 print("  size", z, qc.show(x))
@@ -145,7 +145,7 @@ for v in qc.sample(qc.values(), 600):
         bad : bad + 1
         print("  source", qc.source(v), qc.show(x))
 T("source: values() there and back", bad = 0)
-T("source: an error too", h.err(lambda: eval(qc.source(qc.draw(qc.errors(["modulo by zero"]))))) = "modulo by zero")
+T("source: an error too", h.err(lambda: eval(qc.source(qc.example(qc.errors(["modulo by zero"]))))) = "modulo by zero")
 nan : 1e308 * 10 - 1e308 * 10
 T("source: floats with every digit, nan, infinity, -0.0", [eval(qc.source(0.1 + 0.2)) = 0.1 + 0.2, qc.same(eval(qc.source([nan, 0.0 - 1e308 * 10, 0.1 + 0.2, -0.0])), [nan, 0.0 - 1e308 * 10, 0.1 + 0.2, -0.0])])
 T("source: empty things keep their types", [qc.same(eval(qc.source([])), []), qc.same(eval(qc.source({})), {}), qc.same(eval(qc.source([1.0][:0])), [1.0][:0]), qc.same(eval(qc.source("")), "")])
@@ -175,10 +175,10 @@ T("mistakes are refused", [
     h.says(lambda: qc.trees(1, 5), "qc: trees"),
     h.says(lambda: qc.recursive(1, 5), "qc: recursive"),
     h.says(lambda: qc.dicts(qc.ints(), qc.ints(), 3, 1), "qc: dicts"),
-    h.says(lambda: qc.draw(qc.dicts(qc.bools(), qc.ints(), 3, 3)), "qc: dicts"),
+    h.says(lambda: qc.example(qc.dicts(qc.bools(), qc.ints(), 3, 3)), "qc: dicts"),
     h.says(lambda: qc.tables({"a": qc.ints()}, 3, 1), "qc: tables"),
     h.says(lambda: qc.dependent(5), "qc: dependent"),
-    h.says(lambda: qc.draw(qc.tables({"a": qc.ascending(0, qc.ints(-3, -1))}, 3, 3)), "qc: ascending"),
+    h.says(lambda: qc.example(qc.tables({"a": qc.ascending(0, qc.ints(-3, -1))}, 3, 3)), "qc: ascending"),
     h.says(lambda: qc.resize(-1, 5), "qc: resize"),
     h.says(lambda: qc.check(1, None, n:0), "qc: n is"),
     h.says(lambda: qc.check(1, None, db:False), "qc: db"),

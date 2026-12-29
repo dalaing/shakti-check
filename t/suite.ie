@@ -12,7 +12,7 @@ S : {
 r : qc.suite(S)
 T("suite: a row for each", [len(r) = 3, r[0]["name"] = "good", r[0]["ok"], not r[1]["ok"], r[1]["why"] = "falsified", r[2]["n"] = 10])
 T("suite: settings for all, and an entry's own over them", [qc.suite(S, n:20)[0]["n"] = 20, qc.suite(S, n:20)[2]["n"] = 10])
-T("suite: mistakes are refused", [h.says(lambda: qc.suite([1]), "qc: a suite is a dict"), h.says(lambda: qc.suite({"a": 1}), "qc: the entry"), h.says(lambda: qc.suite({"a": [1, 2]}), "qc: the entry"), h.says(lambda: qc.suite({"a": [1, None, {"sede": 1}]}), "qc: there is no setting")])
+T("suite: mistakes are refused", [h.says(lambda: qc.suite([1]), "qc: a suite is a dict"), qc.suite({"a": 1})[0]["why"] = "mistake", qc.suite({"a": [1, 2]})[0]["why"] = "mistake", qc.suite({"a": [1, None, {"sede": 1}]})[0]["why"] = "mistake"])
 x : qc.suite({"k": [qc.ints(0, 1000), lambda x: x < 5, {"xfail": "F1"}], "gone": [qc.ints(0, 1000), lambda x: True, {"xfail": "F2"}]})
 T("xfail: ok while it fails, not once it passes", [x[0]["ok"], x[0]["why"] = "known F1", not x[1]["ok"], x[1]["why"] = "passes, not failing as F2"])
 x : qc.suite({"k": [lambda: 1 // 0, None, {"xfail": "F1"}]})
@@ -22,19 +22,18 @@ T("must: gives the result, or raises the report", [qc.must(qc.ints(), lambda x: 
 
 # saved failures
 d : h._tmp(".db")
-def rare(x):
-    return x != 77777
 g : qc.ints(0, 100000)
 qc.check(g, lambda x: x < 70000, n:1000, name:"rare/one", db:d)
-T("a named failure is saved", read(path_join(d, "rare_one.json")) = "{\"choices\":[70000]}\n")
+f : path_join(d, listdir(d)[0])
+T("a named failure is saved", [path_basename(f).startswith("rare_one-"), json_loads(read(f))["choices"] = [70000], json_loads(read(f))["name"] = "rare/one", len(listdir(d)) = 1])
 r : qc.check(g, lambda x: x < 70000, n:1000, name:"rare/one", db:d, seed:99)
 T("and tried first the next time", [r["n"] = 0, r["args"] = [70000]])
 r : qc.check(g, lambda x: True, name:"rare/one", db:d)
-T("once it passes it is forgotten", [r["ok"], r["n"] = 100, read(path_join(d, "rare_one.json")) = ""])
+T("once it passes it is forgotten", [r["ok"], r["n"] = 100, read(f) = ""])
 qc.check(g, lambda x: x < 70000, n:1000, db:d)
-T("without a name nothing is saved", read(path_join(d, "rare_one.json")) = "")
-write(path_join(d, "junk.json"), "{\"choices\": \"no\"}")
-T("a file that is not one of ours says so", h.says(lambda: qc.check(g, lambda x: True, name:"junk", db:d), "qc: the saved failure"))
+T("without a name nothing is saved", read(f) = "")
+write(f, "{\"choices\": \"no\"}")
+T("a file that is not one of ours says so", h.says(lambda: qc.check(g, lambda x: True, name:"rare/one", db:d), "qc: the saved failure"))
 sh("rm -rf '" + d + "'")
 
 # main

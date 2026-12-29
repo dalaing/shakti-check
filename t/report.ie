@@ -58,7 +58,7 @@ def cv(x):
     qc.label("any")
 r : qc.check(qc.elements(range(1000)), cv)
 n : r["cover"][0]["n"]
-is_("coverage", r, "FAIL coverage not met after 100 tests (seed 7)\n  label  n    %       needs\n  low    " + str(n) + "   " + str(n) + ".00   90.00  <- too few\n  any    100  100.00")
+is_("coverage: rates are of the 99 examples that were drawn at random, not of the first", r, "FAIL coverage not met after 100 tests (seed 7)\n  label  n   %       needs\n  low    58  58.59   90.00  <- too few\n  any    99  100.00")
 def boom():
     raise "no"
 T("an error in a generator", qc.report(qc.check(boom, None))[0].startswith("FAIL error in a generator after 0 tests"))

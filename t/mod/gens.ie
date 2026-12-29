@@ -4,3 +4,6 @@ small : qc.ints(0, 9)
 def pair():
     a : qc.draw(small)
     return [a, qc.draw(qc.ints(a, 20))]
+def counted(x):
+    qc.cover("never", 50, False)
+    return True
