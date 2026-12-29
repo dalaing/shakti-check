@@ -66,7 +66,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `tries` | 50 | draws a filter makes before it discards the example |
 | `depth` | 100 | how deep generators may nest before the example is discarded |
 | `choices` | 8192 | how many choices an example may make before it is discarded |
-| `secs` | `None` | stop drawing after so many seconds, though not before one example has run |
+| `secs` | `None` | stop drawing after so many seconds, though not before one example has run. A failure is then shrunk for as long again at most, which `unfinished` tells |
 | `same` | `True` | a shrunk example must fail with the same message, setting aside the numbers in it, lists of numbers, and any str of the input that it quotes. When a simpler input fails in another way the report says so |
 | `clamp` | `True` | a replayed choice out of its range is moved into it; `False` discards |
 | `db` | `".qc"` | the directory for the failures of named checks, made when there is one to save, with those above it; `None` for none |
@@ -89,7 +89,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `choices`, `size`, `seed` | what reproduces it |
 | `settings` | those of `size`, `choices`, `depth` and `tries` that it needs and that are not what `qc.cfg` has, or not what the library comes with; the rerun line has them |
 | `hint` | the message of a simpler input that failed in another way, or `""` |
-| `unfinished` | why shrinking stopped before it had no more to try, or `""`: the setting `shrinks` was reached |
+| `unfinished` | why shrinking stopped before it had no more to try, or `""`: the setting `shrinks` was reached, or `secs` |
 | `unsaved` | why the failure could not be saved in `db`, or `""` |
 | `shrinks`, `attempts`, `hist` | simplifications made, examples tried, and each step that got somewhere |
 | `cover` | a row for each label: `label n pct need lo hi state ok`; `state` is `met`, `low` or `open` |
@@ -145,7 +145,7 @@ Each shrinks towards the value given last.
 | `floats(lo, hi, special:False)` | a finite float; with `special`, also nan, the infinities and `-0.0`. The ends of a range, and 0 if it is inside, come up often. In a range whose ends are both under 4e18 the values are multiples of powers of two, so that one with 0 in it gives nothing nearer 0 than a 2^62nd of its greater end, but 0. Towards whole numbers near 0 |
 | `strs(alphabet, lo, hi)` | a str of `lo` to `hi` characters; `qc.AZ` (letters, digits, space) if no alphabet is given, `qc.BYTES` for any byte but 0. Towards `""` and the first characters |
 | `chars(alphabet)` | a char |
-| `dates(lo, hi)` | a date from one to the other, given as dates or `"2024-02-29"`, and `datetimes` likewise. Shakti has dates from 1900-01-01 to 9999-12-31 only. A day that there is not, such as `"2024-02-30"`, is refused |
+| `dates(lo:"1970-01-01", hi:"2069-12-31")` | a date from one to the other, given as dates or `"2024-02-29"`, and `datetimes` likewise, with the same two days if they are left out. Shakti has dates from 1900-01-01 to 9999-12-31 only. A day that there is not, such as `"2024-02-30"`, is refused |
 | `times()` | a time of day |
 | `datetimes(lo, hi)` | a datetime on such a date |
 | `elements(xs)` | an item of a list, vector or str, or a row of a matrix; the first |
@@ -163,7 +163,7 @@ Each shrinks towards the value given last.
 | `ascending(first, step)` | a column that starts at a value of `first` and grows by values of `step`, from 0. A number, or a date (a step is an int of days), time or datetime (of milliseconds); past the last there is, it stays at the last. Anything else is refused |
 | `distinct(g)` | a column of distinct values |
 | `dependent(f)` | a column whose value is drawn from `f(row)`, the row a dict of the columns before it. Write `row.at`, which is an error when no column before it has that name; `row["at"]` is then `None`, and `ints(None, 200)` means "no least" |
-| `trees(leaf, node, lo:2, hi)` | a tree of up to `size` nodes, its leaves not counted; `node(kids)` builds one from the list of its children. Towards a leaf |
+| `trees(leaf, node, lo:2, hi)` | a tree of up to `size` nodes, its leaves not counted; `node(kids)` builds one from the list of its children, of which each has from `lo` to `hi`: just `lo` if `hi` is left out, so two. With a `lo` of 0 a node may be without any. Towards a leaf |
 | `recursive(leaf, extend, depth:4, p:0.6)` | a leaf, or a value of `extend(g)`, where `g` is the same generator a level down |
 | `atoms()` | an int, float, bool, char, str, date, time, datetime or `None` |
 | `errors(messages)` | an error value |

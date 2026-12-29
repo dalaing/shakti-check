@@ -114,6 +114,16 @@ def ninth(x):
     qc.cover("even", 48, x // 14 % 2 = 0)
 r : qc.check(qc.ints(0, 1000000), ninth, seed:1, v:0, n:50, disc:5)
 T("but not more than disc for each", [r["why"] = "gaveup", r["disc"]["discard"] = 5 * max(50, r["n"]) + 1])
+def slow(xs):
+    sleep_a_bit()
+    return len(xs) < 60
+def sleep_a_bit():
+    t : clock()
+    while clock() - t < 0.02:
+        pass
+t : clock()
+r : qc.check(qc.lists(qc.ints(), 0, 200), slow, seed:3, v:0, secs:1.5)
+T("secs: shrinking has as long again", [not r["ok"], r["n"] > 0, "the setting secs, 1.5" in r["unfinished"], r["attempts"] in range(5, 200), clock() - t < 8, "shrinking stopped when it had taken" in "\n".join(qc.report(r))])
 
 # time
 def slow(x):

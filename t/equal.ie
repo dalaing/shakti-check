@@ -1,0 +1,74 @@
+# same goes by whole vectors where it can: it must say what it would item by item.
+import h
+qc : h.qc
+T : h.t
+h.start("equal")
+
+INF : 1e308 * 10
+NAN : INF - INF
+pool : qc.elements([0.0, -0.0, NAN, INF, -INF, 1.0, 1.0 + 1e-12, 1.0 + 1e-6, -1.0, 1e300, 5e-324, 9007199254740993, 9007199254740992.0, 1, 0, True])
+item : qc.elements([0.0, -0.0, NAN, INF, -INF, 1.0, 1.0 + 1e-12, 1.0 + 1e-6, -1.0, 1e300, 5e-324, 3.0])
+HOWS : ["same", "loose", [1e-9, 0.0], [0.0, 1e-9], [1e-5, 1e-9], [0, 0]]
+def vec(xs):
+    r : [0.0][:0]
+    for x in xs:
+        r.append(x)
+    return r
+def byitem(a, b, how):
+    ok : len(a) = len(b)
+    if ok:
+        for i in range(len(a)):
+            ok : ok and qc.same(a[i], b[i], how)
+    return ok
+def agree(a, b):
+    qc.cover("alike", 10, qc.same(a, b, "loose"))
+    for how in HOWS:
+        if qc.same(a, b, how) != byitem(a, b, how):
+            return False
+    return True
+def near_pair():
+    a : qc.draw(qc.lists(item, 0, 6))
+    b : a[:]
+    if len(a) > 0:
+        for i in range(qc.draw(qc.ints(0, 2))):
+            b[qc.draw(qc.ints(0, len(a) - 1))] : qc.draw(item)
+    return [vec(a), vec(b)]
+def pairs_agree(p):
+    return agree(p[0], p[1])
+r : qc.check(near_pair, pairs_agree, n:1500, v:0, seed:2)
+T("vectors of floats are compared as their items are", [r["ok"], r["n"] >= 1500, type(vec([1.0])) = "list[float]"])
+ints_ : qc.elements([0, 1, 2, 9007199254740993, -9007199254740993, qc._MAX, qc._MIN, 3])
+def mixed():
+    a : qc.draw(qc.lists(ints_, 1, 4))
+    b : vec(a) if qc.draw(qc.bools()) else a[:]
+    if qc.draw(qc.bools()):
+        b[0] : float(qc.draw(ints_)) if type(b) = "list[float]" else qc.draw(ints_)
+    return [a, b]
+def loosely(p):
+    for how in HOWS[1:]:
+        if qc.same(p[0], p[1], how) != byitem(p[0], p[1], how):
+            return False
+    return True
+r : qc.check(mixed, loosely, n:1000, v:0, seed:2)
+T("and of ints with floats, past 2^53 too", r["ok"])
+
+n : 100000
+f : range(n) * 1.5
+def ms(g):
+    t : clock()
+    g()
+    return (clock() - t) * 1000
+last : range(n) * 1.5
+last[n - 1] : 0.5
+T("large ones are quick", [ms(lambda: qc.same(f, range(n) * 1.5)) < 300, ms(lambda: qc.same(f * NAN, f * NAN)) < 300, ms(lambda: qc.same(f, f + 1e-12, [1e-9, 1e-9])) < 300, ms(lambda: qc.same(range(n), range(n) * 1.0, "loose")) < 300, ms(lambda: qc.same(f * 0.0, f * 0.0)) < 600,
+    ms(lambda: qc.diff(f, last)) < 300, ms(lambda: qc.diff(f, f + 1.0)) < 300])
+d : qc.diff(f, last)
+T("the one item that differs", [len(d) = 1, d[0]["path"] = "[99999]", d[0]["b"] = "0.5"])
+z : range(1000) * 1.0
+z[700] : -0.0
+y : range(1000) * 1.0
+y[700] : 0.0
+T("0.0 is not -0.0, wherever it is", [qc.diff(z, y)[0]["path"] = "[700]", qc.same(z, y, "loose"), len(qc.diff(f, f + 1.0)) = 50, len(qc.diff([1.0, 2.0], [1.0])) = 1, not qc.same([1.0], [1]), qc.same([1.0][:0], [2.0][:0])])
+z[3] : NAN
+T("nan, with one more difference further on", [len(qc.diff(z, y)) = 2, not qc.same([NAN, 1.0], [1.0, NAN], "loose")])
+h.done()

@@ -219,7 +219,8 @@ On an Apple M2 with some other work running, Shakti 0.17.0, tests a second of a 
 | `qc.values()` | 640 |
 | `qc.tables` of two columns, up to 50 rows | 220 |
 
-`t/bench.ie` measures them again. Shrinking takes from ten to a few hundred attempts, each about the price of a test.
+`t/bench.ie` measures them again. Shrinking takes from ten to a few hundred attempts for most failures, each about the price of a test of that
+input. For a large one that cannot be made much smaller it is up to 2000, the setting `shrinks`: a table of at least 200 rows can take over a minute. The setting `secs` limits it by time.
 
 ## Tests
 

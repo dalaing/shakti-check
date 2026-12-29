@@ -81,4 +81,12 @@ T("a key and its value are compared as they are", [len(qc.diff({0.5: 1}, {0.5: 1
 r : qc.check(qc.tables({"a": qc.ints(9007199254740992, 9007199254740995), "b": qc.floats(0.0, 1.0)}, 0, 4, key:["a", "b"]), None)
 T("the columns of a key are not made alike", [r["ok"], r["disc"].keys() = []])
 T("a list of what is alike is packed", [type(qc.example([qc.ints(), qc.ints()])) = "list[int]", type(qc.example([qc.vectors("int", 2, 2), qc.vectors("int", 2, 2)])) = "matrix[int]"])
+def rest(x1, *more):
+    return x1 + sum(more) < 5
+r : qc.check([qc.ints(0, 9), qc.ints(0, 9), qc.ints(0, 9)], rest, v:0, seed:1)
+T("a parameter that has the name of one that is made up", [len(r["x"].keys()) = 3, len(r["args"]) = 3, r["x"]["x1"] = r["args"][0], sum(r["args"]) = 5])
+def more_(x2, x3, *more):
+    return False
+r : qc.check([qc.ints(5, 9), qc.ints(6, 9), qc.ints(7, 9), qc.ints(8, 9)], more_, v:0)
+T("and two of them", [r["args"] = [5, 6, 7, 8], len(r["x"].keys()) = 4])
 h.done()

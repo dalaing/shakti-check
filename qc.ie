@@ -2090,8 +2090,45 @@ def _near2(a, b, how):
         return False
     return abs(a - b) <= max(how[1], how[0] * max(abs(a), abs(b)))
 
+def _floats(x):
+    """x as floats, when it is a vector of numbers that are the same ones as floats; else None."""
+    t : type(x)
+    if t = "list[float]":
+        return x
+    if t = "list[int]" and (len(x) = 0 or max(x) < 9000000000000000 and min(x) > -9000000000000000):
+        return x * 1.0
+    return None
+
+def _alike(a, b, how, strict):
+    """Is there surely no difference between two vectors of one length? Quick, by whole vectors; False when it cannot tell."""
+    t : type(a)
+    if t = type(b) and (t = "list[int]" or t = "list[char]" or t = "list[bool]" or t = "matrix[int]"):
+        if a = b:
+            return True
+    if strict and t != "list[float]":
+        return False
+    a : _floats(a)
+    b : _floats(b)
+    if _none(a) or _none(b):
+        return False
+    f : a <= _INF                       # not so for nan, which must be in the same places
+    g : b <= _INF
+    if not (f = g):
+        return False
+    a : a[f]
+    b : b[g]
+    if a = b:                           # to which 0.0 is -0.0
+        return not strict or repr(a[a = 0.0]) = repr(b[b = 0.0])
+    if type(how) = "str":
+        return False
+    d : abs(a - b)                      # near enough by |a| alone is near enough by the larger of them too
+    return min(d <= how[1]) or min(d - how[0] * abs(a) <= 0.0)
+
+_MOST : 50                             # differences that are looked for
+_BLOCK : 256
+
 def _diff(p, a, b, how, out):
-    if len(out) >= 50:
+    if len(out) >= _MOST:
         return None
     ta : type(a)
     tb : type(b)
@@ -2107,15 +2144,24 @@ def _diff(p, a, b, how, out):
         if strict and ta.startswith("matrix") and shape(a)[1] != shape(b)[1]:
             _differ(out, p, "columns", str(shape(a)[1]), str(shape(b)[1]))
             return None
-        if ta = tb and (ta = "list[int]" or ta = "list[char]" or ta = "list[bool]" or ta = "matrix[int]"):
-            if len(a) = len(b) and a = b:
-                return None
+        n : min(len(a), len(b))
         if len(a) != len(b):
             _differ(out, p, "count", str(len(a)), str(len(b)))
-        for i in range(min(len(a), len(b))):
-            x : a[i]
-            y : b[i]
-            _diff(p + "[" + str(i) + "]", x, y, how, out)
+        elif _alike(a, b, how, strict):
+            return None
+        for k in range(0, n, _BLOCK):   # the blocks with a difference are found first, and gone through
+            m : min(n, k + _BLOCK)
+            if n > _BLOCK and _alike(a[k:m], b[k:m], how, strict):
+                continue
+            for i in range(k, m):
+                if len(out) >= _MOST:
+                    return None
+                x : a[i]
+                y : b[i]
+                if type(x) = "str" and type(y) = "str":
+                    if x = y:           # what is below comes to this, and takes longer
+                        continue
+                _diff(p + "[" + str(i) + "]", x, y, how, out)
         return None
     if ta = "dict" and tb = "dict" and _kindofdict(a) != _kindofdict(b):
         _differ(out, p, "type", _which(a), _which(b))
@@ -2711,8 +2757,11 @@ def _apply(gen, prop):
         if "\n" in ns:
             raise "qc: the property takes fewer arguments than the " + str(len(gen)) + " generators"
         _nolack(gen)
-        while len(ns) < len(gen):
-            ns.append("x" + str(len(ns)))
+        while len(ns) < len(gen):       # the rest go to *args
+            t : "x" + str(len(ns))
+            while t in ns:
+                t : t + "_"
+            ns.append(t)
         return {"call": lambda x: prop(*x), "names": ns, "how": "each"}
     if type(gen) = "dict" and not is_gen(gen) and "__class__" not in gen and not _isclass(gen):
         by : _names(prop, gen)
@@ -3431,6 +3480,8 @@ def _shrink(gen, call, c, bad, res):
     s["gen"] : gen
     s["call"] : call
     s["max"] : c["shrinks"]
+    s["secs"] : c["secs"]
+    s["t0"] : clock()
     s["same"] : c["same"]
     s["kind"] : _kindof(bad)
     s["na"] : 0
@@ -3474,6 +3525,8 @@ def _shrink(gen, call, c, bad, res):
             res["unfinished"] : "shrinking went round in the pass " + s["pass"] + " and was stopped: a fault in qc"
         elif s["na"] >= s["max"]:
             res["unfinished"] : "shrinking stopped at its limit of " + str(s["max"]) + " attempts; a larger setting shrinks may find a simpler input"
+        elif _late():
+            res["unfinished"] : "shrinking stopped when it had taken as long as the setting secs, " + str(s["secs"]) + "; a larger one may find a simpler input"
     res["shrinks"] : s["ns"]
     res["attempts"] : s["na"]
     res["hist"] : s["hist"]
@@ -3563,7 +3616,11 @@ _IDLE : 20000
 
 def _spent():
     s : _S
-    return s["na"] >= s["max"] or s["idle"] > _IDLE + 10 * s["max"]
+    return s["na"] >= s["max"] or s["idle"] > _IDLE + 10 * s["max"] or _late()
+
+def _late():
+    """Has shrinking had as long as the setting `secs` gives the run?"""
+    return not _none(_S["secs"]) and clock() - _S["t0"] > _S["secs"]
 
 # edits of a choice vector, each giving a new one
 
