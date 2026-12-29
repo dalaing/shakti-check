@@ -95,7 +95,7 @@ What to know of it:
 - **A crash that you know of**: `xcrash:"F17"` in the settings of the property, or in `given`. It is ok while the property ends its process or never returns, and not when it fails in the ordinary way, or passes. Without `crash` such a property is not run, and is not ok. `xfail` does not cover a death.
 - **The input is shown** as text that was written down before the property ran. When the generator itself is what crashes there is no input to show, only the choices.
 - Without `crash`, a saved input that ended an earlier run is tried first all the same, and ends this one too; a line that says so comes before it.
-- It needs `sh`, `ps`, `awk` and `mkdir`, as macOS and Linux have them, and an interpreter that may start processes; without, the script stops and says so. The time it adds to a run in which nothing dies is one start of the script, about 0.1 s, and a millisecond or so for each property.
+- It needs `sh`, `ps`, `awk` and `mkdir`, as macOS and Linux have them, and an interpreter that may start processes; without, the script stops and says so. The time it adds to a run in which nothing dies is one start of the script, about 0.1 s, and a few milliseconds for each property.
 
 Without `crash`, the status of a script does not tell a suite that ended from one that called `exit(0)` on the way. The last line does, `12 of 12 properties ok`: `shakti suite.ie > out.txt && tail -1 out.txt | grep -q "properties ok"`.
 
