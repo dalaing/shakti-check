@@ -1,0 +1,70 @@
+# A listing that claims to be of every input has all that random draws find, and nothing else: for each generator
+# of every.ie, and for the small ones inside others. For one kind only: t/whole.ie NAME.
+import every
+h : every.h
+qc : h.qc
+T : h.t
+G : every.G
+names : every.names(argv)
+h.start("whole")
+listed : {}
+
+def shown(x):
+    return type(x) + " " + qc.show(x)
+
+def honest(name, gen):
+    """A listing that is said to be whole: every random draw is in it, and all of it can be drawn."""
+    seen : {}
+    def see(x):
+        if not qc._E["ls"]:             # it samples, so no claim is made
+            return False
+        seen[shown(x)] : True
+    r : qc.check(gen, see, n:400, shrinks:0)
+    if r["err"] = "false":
+        return True
+    if not r["ok"]:
+        print("  " + name + ": " + qc.show([r["why"], r["err"]]))
+        return False
+    if r["stop"] != "exhausted":
+        return True
+    listed[name] : True
+    n : len(seen.keys())
+    got : {}
+    qc.seed(5)
+    for i in range(20):
+        for x in qc.sample(gen, 200):
+            t : shown(x)
+            if t not in seen:
+                print("  " + name + ": the listing of " + str(n) + " lacks " + t)
+                return False
+            got[t] : True
+        if len(got.keys()) = n or n > 40:
+            return True
+    print("  " + name + ": listed and not drawn: " + str(n - len(got.keys())))
+    return False
+
+bad : []
+for k in names:
+    ok : honest(k, G[k][0])
+    if not ok:
+        bad.append(k)
+T("a listing said to be whole is: " + ", ".join(bad), len(bad) = 0)
+bad : []
+whole : 0
+small : []
+for k in names:
+    if k in listed:
+        whole : whole + 1
+        if "60 to" not in k:            # slow, and no different
+            small.append(k)
+for k in small:
+    a : G[k][0]
+    for w in [["in a list", qc.lists(a, 0, 1)], ["in a list, unique", qc.lists(a, 0, 2, unique:True)], ["optional", qc.optional(a)], ["in a record", {"a": a, "b": qc.bools()}], ["with another", qc.one_of([a, 0])],
+              ["in a table", qc.tables({"a": a}, 0, 1)], ["as an argument", every.tuple([a, a])], ["mapped", qc.mapped(a, lambda x: x)], ["bound", qc.bound(a, lambda x: qc.just(x))], ["filtered", qc.filtered(a, lambda x: True)]]:
+        ok : honest(k + " " + w[0], w[1])
+        if not ok:
+            bad.append(k + " " + w[0])
+T("nor does it leave anything out inside another: " + ", ".join(bad), len(bad) = 0)
+if len(argv) < 2:
+    T("a good many of them can be listed: " + str(whole), whole > 60)
+h.done()

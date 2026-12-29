@@ -1,0 +1,218 @@
+# Every generator with a spread of arguments, and what each is said to give: for ends.ie and whole.ie. A new
+# generator, or a new kind of argument, belongs here first.
+import h
+qc : h.qc
+h.start("every")
+
+M : 9223372036854775807
+L : -M - 1
+BIG : 1.7976931348623157e308
+TINY : 2.0 ** -1074
+inf : 1e308 * 10
+
+def is(v):
+    return lambda x: qc.same(x, v)
+def long(n):
+    return lambda x: len(x) = n
+def has(v):
+    """A list with this value in it."""
+    def f(xs):
+        for x in xs:
+            if qc.same(x, v):
+                return True
+        return False
+    return f
+def deep(f):
+    """A list with an item for which f holds."""
+    def g(xs):
+        for x in xs:
+            if f(x):
+                return True
+        return False
+    return g
+def on(k, f):
+    return lambda x: f(x[k])
+def nodes(k):
+    n : 1
+    for x in k:
+        n : n + x
+    return n
+class Acc:
+    def __init__(self, n):
+        self.n : n
+    def add(self, k):
+        self.n : self.n + k
+        return self.n
+
+G : {}                                  # name -> [generator, what must come up, the examples to find it in]
+def g(name, gen, *ends):
+    if name in G:
+        raise "twice: " + name
+    G[name] : [gen, ends, 4000]
+def rare(name, gen, n, *ends):
+    G[name] : [gen, ends, n]
+
+# ints, at every kind of place
+def irange(lo, hi, o):
+    r : qc.ints(lo, hi) if type(o) = "NoneType" else qc.ints(lo, hi, o)
+    nm : "ints " + str(lo) + " " + str(hi) + " " + str(o)
+    w : hi - lo
+    if type(w) = "int" and w < 9:
+        e : []
+        for k in range(w + 1):
+            e.append(is(lo + k))
+        G[nm] : [r, e, 4000]
+        return None
+    # the ends and the places next to them, and the middle of each side; where the range is wide, some near the ends
+    o : qc.minimal(r)
+    a : lo // 2 + o // 2
+    b : hi // 2 + o // 2
+    e : [is(lo), is(hi), is(o)]
+    if a > lo:
+        e.append(lambda x: x <= a and x > lo)
+    if b < hi:
+        e.append(lambda x: x >= b and x < hi)
+    G[nm] : [r, e, 4000]
+    return None
+for r in [[L, M], [L, L], [M, M], [L, L + 1], [L, L + 3], [M - 1, M], [M - 3, M], [-1, 1], [0, 0], [0, 1], [0, 5], [-5, 0], [-3, 4], [5, 9], [-9, -5],
+          [0, 1000], [-100000, 100000], [0, M], [L, 0], [L, -1], [1, M], [-5, M], [L, 5], [M - 100, M], [L, L + 100], [L + 1, M], [M // 2, M]]:
+    irange(r[0], r[1], None)
+for r in [[L, M, L], [L, M, M], [L, L + 1, L + 1], [L, L + 3, L + 1], [M - 1, M, M], [M - 3, M, M - 1], [0, 5, 3], [-5, 5, 5], [0, M, M], [L, 0, L], [L, M, -5], [M - 100, M, M]]:
+    irange(r[0], r[1], r[2])
+g("ints", qc.ints(), is(L), is(M), is(0), is(1), is(-1), lambda x: x > M // 2, lambda x: x < L // 2)
+g("ints widening", qc.ints(qc.widening(3, 90)), is(3), is(90))
+g("ints widening far", qc.ints(qc.widening(0, M)), is(0), is(M))
+g("widening in a list", qc.lists(qc.ints(qc.widening(0, 40)), 0, 5), has(40), long(5))
+
+# floats
+g("floats", qc.floats(), is(0.0), is(BIG), is(-BIG), lambda x: x > 1e308, lambda x: x < -1e308, lambda x: x != 0 and abs(x) < 1e-307, lambda x: x * 2 = inf, lambda x: abs(x) = 1)
+g("floats special", qc.floats(special:True), lambda x: x != x, is(inf), is(-inf), is(-0.0), is(0.0))
+U : 2.0 ** -52
+def frange(a, b, *more):
+    e : [is(float(a)), is(float(b))]
+    for x in more:
+        e.append(is(x))
+    m : a / 2 + b / 2
+    if m > a and m < b and len(more) = 0:
+        e.append(lambda x: x > a and x <= m)
+        e.append(lambda x: x >= m and x < b)
+    G["floats " + qc.show(float(a)) + " " + qc.show(float(b))] : [qc.floats(a, b), e, 4000]
+    return None
+for r in [[0, 1], [-1, 1], [0.1, 0.9], [-0.3, 0.7], [0, 1e-20], [-1e-300, 1e-300], [1e300, BIG], [-BIG, BIG], [0, BIG], [-BIG, 0], [-BIG, -1e300], [1, 1], [0, 0], [-1e17, 5], [3e18, 5e18], [5e18, 6e18], [1e-310, 1e308], [0, 1e19]]:
+    frange(r[0], r[1])
+frange(0.0, 3 * TINY, TINY, 2 * TINY)
+frange(-TINY, TINY, 0.0)
+frange(1.0, 1.0 + 3 * U, 1.0 + U, 1.0 + 2 * U)
+frange(-1.0 - 2 * U, -1.0, -1.0 - U)
+frange(1.0 - U, 1.0 + U, 1.0 - U / 2, 1.0)
+frange(BIG - 2.0 ** 971 * 2, BIG, BIG - 2.0 ** 971)
+frange(-BIG, -BIG + 2.0 ** 971)
+frange(1e16, 1e16 + 4, 1e16 + 2)
+frange(2.0 ** 1000, 2.0 ** 1000 * (1 + 2 * U), 2.0 ** 1000 * (1 + U))
+g("floats from", qc.floats(5), is(5.0), is(BIG))
+g("floats to", qc.floats(None, -5), is(-5.0), is(-BIG))
+
+# choices
+g("bools", qc.bools(), is(True), is(False))
+g("bools rarely", qc.bools(0.1), is(True), is(False))
+g("bools never", qc.bools(0), is(False))
+g("bools always", qc.bools(1), is(True))
+g("elements", qc.elements([1, "a", None, 2.5]), is(1), is("a"), is(None), is(2.5))
+g("elements of a str", qc.elements("xyz"), is("x"), is("z"))
+g("elements many", qc.elements(range(500)), is(0), is(499))
+g("one_of", qc.one_of([1, qc.ints(5, 6), "a"]), is(1), is(5), is(6), is("a"))
+g("frequency", qc.frequency([[1, "a"], [5, "b"], [0, "c"], [0.5, "d"]]), is("a"), is("b"), is("d"))
+g("optional", qc.optional(qc.ints(0, 1)), is(None), is(0), is(1))
+g("specials", qc.specials([77, 78], qc.ints(0, 2)), is(77), is(78), is(0), is(2))
+g("filter", qc.ints(0, 9).filter(lambda x: x % 4 = 1), is(1), is(5), is(9))
+g("filter at the end", qc.ints(M - 5, M).filter(lambda x: x % 2 = 1), is(M), is(M - 4))
+g("map", qc.ints(-2, 2).map(lambda x: x * x), is(0), is(1), is(4))
+g("bind", qc.ints(0, 2).bind(lambda n: qc.lists(n, n, n)), long(0), long(1), long(2))
+g("just", qc.just(3), is(3))
+g("an instance", qc.just(Acc(2)), lambda x: x.add(1) = 3)
+g("like an instance", qc.like(Acc(2)), lambda x: x.n = L, lambda x: x.n = M)
+g("sized", qc.sized(lambda s: qc.just(s)), is(50))
+g("small", qc.small(qc.lists(qc.bools())), long(0), long(25))
+g("resize", qc.resize(7, qc.lists(qc.bools())), long(0), long(7))
+g("a function", lambda: qc.draw(qc.ints(0, 1)) * 2 + qc.draw(qc.ints(0, 1)), is(0), is(3))
+g("a record", {"a": qc.ints(0, 1), "b": qc.bools()}, is({"a": 0, "b": False}), is({"a": 1, "b": True}))
+def tuple(gs):
+    return qc.mapped(gs, lambda x: x)   # one argument, not one for each
+g("a tuple", tuple([qc.ints(0, 1), qc.bools()]), lambda x: x[0] = 1 and x[1], lambda x: x[0] = 0 and not x[1])
+g("no fields", {}, is({}))
+g("composite", qc.composite(lambda: qc.draw(qc.ints(L, L + 1))), is(L), is(L + 1))
+
+# containers: with no most, with one, with one past the size, with a least, of one length
+def sizes(name, make):
+    f : make
+    rare(name + ", no most", f(0, None), 800, long(0), long(50))
+    rare(name + ", from 3", f(3, None), 800, long(3), long(53))
+    rare(name + ", 0 to 2", f(0, 2), 400, long(0), long(1), long(2))
+    rare(name + ", 0 to 90", f(0, 90), 1200, long(0), long(90))
+    rare(name + ", 60 to 61", f(60, 61), 100, long(60), long(61))
+    rare(name + ", 4 to 4", f(4, 4), 40, long(4))
+    rare(name + ", 0 to 0", f(0, 0), 40, long(0))
+    return None
+sizes("lists", lambda lo, hi: qc.lists(qc.bools(), lo, hi))
+sizes("strs", lambda lo, hi: qc.strs("ab", lo, hi))
+sizes("vectors", lambda lo, hi: qc.vectors("bool", lo, hi))
+sizes("lists unique", lambda lo, hi: qc.lists(qc.ints(), lo, hi, unique:True))
+rare("lists unique, all there are", qc.lists(qc.ints(0, 59), 0, 60, unique:True), 800, long(0), long(60))
+sizes("tables", lambda lo, hi: qc.tables({"a": qc.ints(0, 1)}, lo, hi))
+sizes("machine", lambda lo, hi: qc.machine({"a": {}}, steps:[lo, hi]) if type(hi) = "int" else qc.machine({"a": {}}))
+G["machine, from 3"] : [qc.machine({"a": {}, "b": {}}), [long(0), long(50)], 800]
+def keys(lo, hi):
+    return qc.dicts(qc.ints(), 1, lo, hi).map(lambda d: d.keys())
+sizes("dicts", keys)
+g("lists of few, unique", qc.lists(qc.ints(M - 2, M), unique:True), long(0), long(3))
+g("dicts of few", qc.dicts(qc.bools(), qc.bools()).map(lambda d: d.keys()), long(0), long(2))
+g("matrices", qc.matrices("int"), lambda m: shape(m)[0] = 1 and shape(m)[1] = 4, lambda m: shape(m)[0] = 4 and shape(m)[1] = 1)
+rare("matrices given", qc.matrices("bool", [0, 60], [2, 9]), 600, long(0), lambda m: len(m) = 60, lambda m: len(m) > 0 and shape(m)[1] = 9)
+for k in ["int", "float", "bool", "char"]:
+    g("vectors of " + k, qc.vectors(k, 0, 3), long(0), long(3))
+g("vectors of float, the largest", qc.vectors("float", 0, 9), has(BIG), has(inf), has(-0.0))
+g("vectors of int, the ends", qc.vectors("int", 0, 9), has(L), has(M))
+rare("bulk", qc.bulk(-5, 5), 200, long(0), long(50000), has(-5), has(5))
+rare("bulk given", qc.bulk(0, 9, 2, 100000), 200, long(2), long(100000))
+g("bulk small", qc.bulk(L, L + 3, 0, 3), long(0), long(3), has(L), has(L + 3))
+rare("trees", qc.trees(0, nodes), 1000, is(0), is(1), is(50))
+rare("trees 0 to 3", qc.trees(0, nodes, 0, 3), 1000, is(0), is(50))
+g("recursive", qc.recursive(0, lambda k: k.map(lambda x: x + 1), 5), is(0), is(5))
+g("recursive always", qc.recursive(0, lambda k: k.map(lambda x: x + 1), 3, 1.0), is(3))
+rare("lists in lists", qc.lists(qc.lists(qc.bools(), 0, 60), 0, 5), 400, long(5), deep(long(60)))
+rare("lists in lists, no most", qc.lists(qc.lists(qc.bools())), 600, long(50), deep(long(15)))
+g("strs in a record in a list", qc.lists({"s": qc.strs("a", 0, 40)}, 1, 3), deep(on("s", long(40))))
+g("a table in a list", qc.lists(qc.tables({"a": 1}, 0, 60), 1, 2), deep(long(60)))
+g("ends in a list", qc.lists(qc.ints(L, L + 1), 0, 2), has(L), has(L + 1))
+g("a column that is distinct", qc.tables({"a": qc.distinct(qc.ints(0, 9))}).map(lambda t: t.a), long(0), long(10))
+g("a key", qc.tables({"a": qc.ints(0, 2), "b": qc.bools()}, 0, 6, key:["a", "b"]), long(0), long(6))
+g("a column that ascends", qc.tables({"a": qc.ascending(qc.ints(L, L + 1), qc.ints(0, 1))}, 1, 2).map(lambda t: list(t.a)), lambda x: x[0] = L, lambda x: x[-1] = L + 2)
+g("a column that depends", qc.tables({"a": qc.ints(0, 1), "b": qc.dependent(lambda r: qc.ints(0, r["a"]))}, 0, 2), long(2), lambda t: len(t) > 0 and max(t.b) = 1)
+
+# text and time
+g("strs", qc.strs(), lambda s: "a" in s, lambda s: "9" in s, lambda s: " " in s)
+g("chars", qc.chars(), is(char(0)), is(char(255)), is(char(97)), is(char(200)))
+g("chars of", qc.chars("xyz"), is(char(120)), is(char(122)))
+g("strs of every byte", qc.strs(qc.BYTES, 0, 9), lambda s: chr(255) in s, lambda s: chr(1) in s)
+g("dates", qc.dates(), is(date("1970-01-01")), is(date("2069-12-31")))
+g("dates given", qc.dates("1999-12-30", "2000-03-01"), is(date("1999-12-30")), is(date("2000-02-29")), is(date("2000-03-01")))
+g("dates before", qc.dates("1900-02-27", "1900-03-01"), is(date("1900-02-27")), is(date("1900-02-28")), is(date("1900-03-01")))
+g("one date", qc.dates("2024-02-29", "2024-02-29"), is(date("2024-02-29")))
+g("times", qc.times(), is(time_ms(0)), is(time_ms(86399999)))
+g("datetimes", qc.datetimes("2024-01-01", "2024-01-02"), is(datetime("2024.01.01T00:00:00.000")), is(datetime("2024.01.02T23:59:59.999")))
+g("atoms", qc.atoms(), is(None), is(True), is(""), is(L), is(M), is(inf), is(BIG), is(char(255)))
+def typed(t):
+    return lambda x: type(x) = t
+V : []
+for t in ["int", "float", "bool", "char", "str", "NoneType", "date", "time", "datetime", "list", "dict", "table", "list[int]", "list[float]", "list[bool]", "list[char]", "matrix[int]", "matrix[float]", "matrix[bool]", "matrix[char]"]:
+    V.append(typed(t))
+G["values"] : [qc.values(), V, 4000]
+g("errors", qc.errors(["a", "b"]).map(lambda e: str(e)), is("Error: a"), is("Error: b"))
+
+def names(argv):
+    """Those with the script's argument in them, or all."""
+    r : []
+    for k in G.keys():
+        if len(argv) < 2 or argv[1] in k:
+            r.append(k)
+    return r

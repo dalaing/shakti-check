@@ -1,0 +1,60 @@
+# What a generator is said to give comes up in a check at the default settings, both ends of it first of all; and a
+# check that always fails, or fails only at an end, does not go on for ever. For one kind only: t/ends.ie NAME.
+import every
+h : every.h
+qc : h.qc
+T : h.t
+G : every.G
+names : every.names(argv)
+h.start("ends")
+
+def comes(name):
+    """Does all that must come up do so, in a check, before its last example?"""
+    gen : G[name][0]
+    ends : G[name][1]
+    left : range(len(ends))
+    st : {"left": list(left)}
+    def see(x):
+        l : []
+        for i in st["left"]:
+            f : ends[i]
+            if not f(x):
+                l.append(i)
+        st["left"] : l
+        return len(l) > 0               # it "fails" once everything has been seen
+    r : qc.check(gen, see, n:G[name][2], shrinks:0)
+    # a listing that ends has seen it all or never will
+    if len(st["left"]) = 0:
+        return True
+    print("  " + name + ": of " + str(len(ends)) + " never seen: " + qc.show(st["left"]) + " in " + qc.show([r["stop"], r["n"], r["disc"], r["err"]]))
+    return False
+
+def ends_well(name):
+    """Checks that fail always, and only at an end, come to an end themselves, and with the same failure again."""
+    gen : G[name][0]
+    r : qc.check(gen, lambda x: False, n:50, shrinks:300)
+    m : qc.outcome(qc.minimal, gen)     # a filter may refuse it
+    if r["ok"] or (m["ok"] and not qc.same(r["args"][0], m["value"])):
+        print("  " + name + ": the simplest is " + qc.show(m["value"]) + ", not " + qc.show(r["args"]))
+        return False
+    f : G[name][1][-1]
+    # the setting n is what finds it at all: no matter if it does not
+    r : qc.check(gen, lambda x: not f(x), n:300, shrinks:60)
+    if r["why"] = "falsified":
+        c : qc.recheck(gen, lambda x: not f(x), r["choices"], size:r["size"])
+        return c["why"] = "falsified" and not r["flaky"]
+    return r["ok"]
+
+bad : []
+for k in names:
+    ok : comes(k)
+    if not ok:
+        bad.append(k)
+T("what a generator is said to give comes up in a check: " + ", ".join(bad), len(bad) = 0)
+bad : []
+for k in names:
+    ok : ends_well(k)
+    if not ok:
+        bad.append(k)
+T("checks that fail come to an end, at the simplest: " + ", ".join(bad), len(bad) = 0)
+h.done()
