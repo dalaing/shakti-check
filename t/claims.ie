@@ -301,7 +301,7 @@ class Two:
     def k(self):
         return 2
 T("distinct: dicts are one in any order; two classes are two", [
-    h.says(lambda: qc.example(qc.lists(qc.elements([{"a": 1, 2: 0}, {2: 0.0, "a": True}]), 2, 2, unique:True)), "and only 1 to draw"),
+    h.says(lambda: qc.example(qc.lists(qc.elements([{"a": 1, 2: 0}, {2: 0.0, "a": True}]), 2, 2, unique:True)), "qc: lists: 2 distinct items, and only 1 to draw"),
     len(qc.example(qc.lists(qc.elements([One(), Two()]), 2, 2, unique:True))) = 2,
     len(qc.example(qc.lists(qc.elements([{1: 2}, {2: 1}, {"1": 2}]), 3, 3, unique:True))) = 3])
 h.done()
