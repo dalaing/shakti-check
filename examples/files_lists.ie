@@ -1,0 +1,12 @@
+# The properties of lists, for examples/files.ie.
+import qc
+
+ints : qc.lists(qc.ints(0, 99))
+
+@qc.given("lists: reversing twice", ints)
+def _(xs):
+    return reverse(reverse(xs)) = xs
+
+@qc.given("lists: already sorted", ints)        # false, so that the script shows a failure
+def _(xs):
+    return qc.eq(xs, sorted(xs))

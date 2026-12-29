@@ -15,12 +15,12 @@ def diffline(a, b):
             print("  line " + str(i + 1) + " expects " + r)
             return None
 
-for f in ["reverse", "tree", "stack", "order", "asof", "programs", "suite", "oms"]:
+for f in ["reverse", "tree", "stack", "order", "asof", "programs", "suite", "files", "oms"]:
     o : h.script(path_join("examples", f + ".ie"))
     want : read(path_join("examples", f + ".out"))
     if o["out"] != want:
         diffline(o["out"], want)
-    T("examples/" + f + ".ie prints what its .out file says", [o["out"] = want, o["code"] = (1 if f = "suite" else 0)])
+    T("examples/" + f + ".ie prints what its .out file says", [o["out"] = want, o["code"] = (1 if f in ["suite", "files"] else 0)])
 
 # In a document, a block of python followed by one of text is a script and what it prints, at seed 7.
 def blocks(path):

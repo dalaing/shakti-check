@@ -1,0 +1,13 @@
+# The properties of a function on text, for examples/files.ie, with a finding that is not yet fixed.
+import qc
+
+def title(s):
+    """The first letter as a capital. (The bug: an empty str gives None.)"""
+    return s[0].upper() + s[1:] if len(s) > 0 else None
+
+qc.known("TEXT-1", "title", lambda s: s = "", lambda s, got: type(got) = "NoneType")
+
+@qc.given("text: a title is as long as its text", qc.strs())
+def _(s):
+    t : title(s)
+    return type(t) = "str" and len(t) = len(s) or bool(qc.excuse("title", s, t))

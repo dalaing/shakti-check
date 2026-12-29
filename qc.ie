@@ -76,7 +76,8 @@ _E : {
     "kw": False,         # did the property just asked for its parameters take one that nothing has, and run?
     "probe": False,      # finding out a property's parameters: a draw is refused
     "cf": cfg,           # the settings of the run
-    "ids": {}            # the copies of qc that share this state
+    "ids": {},           # the copies of qc that share this state
+    "mods": {}           # the same, as modules, but for the one that joined them
 }
 _ID : int(clock() * 1000000000)         # this copy
 _L : {}                                 # span labels: name -> int
@@ -1685,19 +1686,51 @@ def _msg(e):
 # imports both import qc, there are two engines, and a draw in one is not recorded by the other.
 
 def join(other):
-    """Make `other`, another copy of qc, share this one's engine, settings and everything else. After `import qc`
-    and `import mygens`, say qc.join(mygens.qc)."""
+    """Make `other`, another copy of qc, one with this: after `import qc` and `import mygens`, say
+    qc.join(mygens.qc). What `other` has registered by then (properties, masks and what they excused) is added to
+    what is here, and so are the copies that it has joined. The settings and the seed are this one's."""
+    if type(other) != "dict" or "_ID" not in other or "_REG" not in other:
+        _raised(other)
+        raise "qc: join takes a module's copy of qc, as in qc.join(m.qc)"
+    id : other["_ID"]
+    if id = _ID or id in _E["ids"]:
+        return None
+    mods : {}                           # every copy that is to share what this one has
+    mods[id] : other
+    for k, m in other["_E"]["mods"]:
+        mods[k] : m
+    for k in other["_E"]["ids"]:
+        if k not in mods:
+            raise "qc: that copy of qc has been joined to another: join the other, in the module that did it"
+    new : other["_REG"]["tests"]
+    for n in new:                       # before anything is changed
+        if n in _REG["tests"]:
+            raise "qc: there are two properties named " + repr(n) + ", one of them in a module that is joined"
+    for n, x in new:
+        _REG["tests"][n] : x
+    k0 : other["_K"]
+    for m in k0["masks"]:
+        _K["masks"].append(m)
+    for n, x in k0["hits"]:
+        _K["hits"][n] : _K["hits"].get(n, 0) + x
+    for n in k0["off"]:
+        _K["off"][n] : True
+    if _none(_LF["gen"]):
+        for n, x in other["_LF"]:
+            _LF[n] : x
     _E["ids"][_ID] : True
-    _E["ids"][other["_ID"]] : True
-    other["cfg"] : cfg
-    other["_E"] : _E
-    other["_L"] : _L
-    other["_Q"] : _Q
-    other["_LF"] : _LF
-    other["_G"] : _G
-    other["_K"] : _K
-    other["_REG"] : _REG
-    other["_S"] : _S
+    for k, m in mods:
+        _E["ids"][k] : True
+        _E["mods"][k] : m
+        m["cfg"] : cfg
+        m["_E"] : _E
+        m["_L"] : _L
+        m["_Q"] : _Q
+        m["_LF"] : _LF
+        m["_G"] : _G
+        m["_K"] : _K
+        m["_REG"] : _REG
+        m["_S"] : _S
     return None
 
 # ---- comparing and showing ---------------------------------------------------------------------------
@@ -3984,7 +4017,7 @@ def must(gen, prop, **kw):
         raise "qc: " + "\n".join(_report(r, _conf(kw)))
     return r
 
-_REG : {"names": [], "tests": {}}
+_REG : {"tests": {}}
 
 def given(name, gen, **kw):
     """Decorates a property to add it to the suite that main(argv) runs:
@@ -4097,7 +4130,7 @@ def main(args:None, tests:None, **kw):
             raise "qc: there is no option " + o
         i : i + 2
     if len(ts.keys()) = 0:
-        raise "qc: there are no properties to run"
+        raise "qc: there are no properties to run (those that a module registers are seen once its qc is joined: qc.join(m.qc))"
     _conf(over)
     rs : _suite(ts, kw, over)
     bad : 0

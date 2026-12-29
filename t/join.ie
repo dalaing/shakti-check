@@ -1,0 +1,93 @@
+# Scripts of several files: every module that imports qc has a copy of its own, and join makes them one.
+import h
+qc : h.qc
+T : h.t
+h.start("join")
+
+D : h._tmp(".d")
+mkdir(D)
+def files(d):
+    """Write modules, by name, and run the one called main."""
+    for n, x in d:
+        write(path_join(D, n + ".ie"), x)
+    return h.script(path_join(D, "main.ie"), "--seed", "3")
+
+LAW : "import qc\n@qc.given(\"NAME\", qc.ints(0, 9), n:50)\ndef _(x):\n    return x < 50\n"
+def law(name):
+    return LAW.replace("NAME", name)
+BAD : LAW.replace("NAME", "false in a module").replace("< 50", "< 5")
+END : "qc.cfg[\"db\"] : None\nqc.main(argv)\n"
+
+# what a module registered when it was imported, which is before any join
+o : files({"a": BAD, "main": law("mine") + "import a\nqc.join(a.qc)\n" + END})
+T("a property of a module is run, and fails the suite", [o["code"] = 1, "ok   mine" in o["out"], "FAIL false in a module" in o["out"], "1 of 2 properties ok" in o["out"]])
+o : files({"a": BAD, "main": "import qc\nimport a\nqc.join(a.qc)\n" + law("mine").replace("import qc\n", "") + END})
+T("so it is when the script's own come after", [o["code"] = 1, "1 of 2 properties ok" in o["out"]])
+o : files({"a": BAD.replace("n:50", "xfail:\"F1\""), "main": "import qc\nimport a\nqc.join(a.qc)\n" + END})
+T("its settings come with it, xfail among them", [o["code"] = 0, "xfail false in a module: F1" in o["out"]])
+o : files({"a": law("one"), "b": law("two"), "main": "import qc\nimport a\nimport b\nfor m in [a, b]:\n    qc.join(m.qc)\n    qc.join(m.qc)\nqc.join(qc)\n" + END})
+T("several modules, each joined twice, and the script's own", [o["code"] = 0, "2 of 2 properties ok" in o["out"]])
+o : files({"a": law("one") + "def more():\n    qc.given(\"later\", 1)(lambda x: False)\n", "main": "import qc\nimport a\nqc.join(a.qc)\na.more()\n" + END})
+T("what it registers after the join is there too", [o["code"] = 1, "FAIL later" in o["out"]])
+o : files({"a": law("one"), "b": law("one"), "main": "import qc\nimport a\nimport b\nqc.join(a.qc)\nqc.join(b.qc)\n" + END})
+T("a name in two modules is refused", [o["code"] != 0, "there are two properties named \"one\", one of them in a module" in o["out"]])
+o : files({"a": "import qc\nqc.known(\"F\", \"f\", lambda c: True)\nqc.given(\"new\", 1)(lambda x: True)\n" + LAW.replace("import qc\n", "").replace("NAME", "one"), "main": law("one") + """import a
+r : qc.outcome(lambda: qc.join(a.qc))
+print(r["ok"], qc.mask_hits(), qc._REG["tests"].keys(), len(qc._E["ids"].keys()))
+"""})
+T("and nothing of that module is taken", o["out"] = "False {} [\"one\"] 0\n")
+o : files({"a": BAD, "main": "import qc\nimport a\n" + END})
+T("a suite that is all in modules not joined is refused", [o["code"] != 0, "there are no properties to run" in o["out"], "qc.join(m.qc)" in o["out"]])
+o : files({"main": "import qc\nqc.join(5)\n"})
+T("join takes a copy of qc", [o["code"] != 0, "qc: join takes a module's copy of qc" in o["out"]])
+o : files({"a": "import qc\n", "main": "import qc\nimport a\nqc.join(a)\n"})
+T("and not the module that has it", [o["code"] != 0, "qc: join takes a module's copy of qc" in o["out"]])
+
+# masks
+MASK : """import qc
+qc.known("F1", "fam", lambda c: c = 7, None)
+def ask(x):
+    return bool(qc.excuse("fam", x, None))
+qc.check(qc.just(7), ask, n:10, v:0, db:None)
+qc.unmask("F9")
+"""
+o : files({"a": MASK, "main": """import qc
+qc.known("F1", "fam", lambda c: c = 8)
+qc.known("F9", "fam", lambda c: True)
+qc.check(qc.just(8), lambda x: bool(qc.excuse("fam", x, None)), n:5, v:0, db:None)
+import a
+qc.join(a.qc)
+print(qc.mask_hits())
+r : qc.check(qc.ints(0, 9), lambda x: x != 7 or bool(qc.excuse("fam", x, None)), n:200, v:0, db:None)
+print(r["ok"], r["known"]["F1"] > 0, qc.check(qc.ints(0, 9), a.ask, n:200, v:0, db:None)["args"])
+qc.remask()
+print(qc.check(qc.ints(0, 9), a.ask, n:200, v:0, db:None)["ok"])
+"""})
+T("the masks of a module, what they excused and what it unmasked", o["out"] = "{\"F1\": 2, \"F9\": 0}\nTrue True [0]\nTrue\n")
+
+# settings and the rest
+o : files({"a": "import qc\nqc.cfg[\"n\"] : 7\nqc.cfg[\"size\"] : 3\nqc.seed(5)\n", "main": """import qc
+qc.cfg["size"] : 20
+import a
+qc.join(a.qc)
+print(qc.cfg["n"], a.qc.cfg["size"])
+a.qc.cfg["n"] : 30
+print(qc.check(qc.ints(), lambda x: True, v:0)["n"])
+"""})
+T("the settings are the script's, and one from then on", o["out"] = "100 20\n30\n")
+o : files({"a": "import qc\nqc.check(qc.ints(0, 9), lambda x: x < 5, v:0, db:None)\n", "main": "import qc\nimport a\nqc.join(a.qc)\nprint(qc.again(v:0)[\"args\"])\n"})
+T("the last failure, if the script has none", o["out"] = "[5]\n")
+o : files({"a": "import qc\nqc.check(qc.ints(0, 9), lambda x: x < 5, v:0, db:None)\n", "main": "import qc\nimport a\nqc.check(qc.ints(0, 9), lambda x: x < 3, v:0, db:None)\nqc.join(a.qc)\nprint(qc.again(v:0)[\"args\"])\n"})
+T("and the script's if it has", o["out"] = "[3]\n")
+
+# a module that has joined others
+C : "import qc\nqc.given(\"c\", 1)(lambda x: True)\ndef pair():\n    return [qc.draw(qc.ints(0, 9)), qc.draw(qc.ints(0, 9))]\ndef more():\n    qc.given(\"c later\", 1)(lambda x: True)\n"
+B : "import qc\nimport c\nqc.join(c.qc)\nqc.given(\"b\", c.pair)(lambda p: p[0] < 5)\n"
+o : files({"c": C, "b": B, "main": "import qc\nimport b\nqc.join(b.qc)\nb.c.more()\n" + END})
+T("the copies it joined are joined with it", [o["code"] = 1, "FAIL b" in o["out"], "falsified" in o["out"], "ok   c:" in o["out"], "ok   c later" in o["out"]])
+o : files({"c": C, "b": B, "main": "import qc\nimport b\nqc.join(b.c.qc)\n" + END})
+T("one that another has joined is joined by way of that one", [o["code"] != 0, "that copy of qc has been joined to another" in o["out"]])
+o : files({"c": C, "b": B, "main": "import qc\nimport b\nqc.join(b.qc)\nqc.join(b.c.qc)\n" + END})
+T("or after it", [o["code"] = 1, "2 of 3" not in o["out"], "1 of 2 properties ok" in o["out"]])
+sh("rm -r '" + D + "'")
+h.done()

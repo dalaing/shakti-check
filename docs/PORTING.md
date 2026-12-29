@@ -84,6 +84,12 @@ that a listing said to be whole is (`t/whole.ie`).
 - **`seed` in a check is refused**, as it would restart the stream the examples come from.
 - **`draw` outside a check is refused**, and `example` is there for that. Another import of `qc` cannot know that a check
   is running, so this is what stops an unjoined module's function from drawing where nothing is recorded.
+- **`join` merges.** A module registers its properties and masks when it is imported, which is before anybody can join it, so
+  what it has by then is added to the script's. One name in two modules is refused before anything is changed. Masks may share an id, as they may in one module.
+- **The joining script's settings win**, all of them. A module's own would depend on the order of the joins, and one that lowers `n`
+  for itself would lower it for every file.
+- **A copy that is not joined cannot be found** by `main`: modules share no state and the language lists no names. The
+  reference says so first, and shows a layout in which it is hard to miss.
 - **Coverage** fails on evidence of a million to one, by a likelihood ratio (a uniform mixture over the rates) that holds at every
   look. Rates are measured on random examples at the full size, never on a listing or on the small examples a run begins with,
   so the run stops growing its examples from the first `cover` on.
@@ -106,7 +112,7 @@ that a listing said to be whole is (`t/whole.ie`).
 - `return f()` inside `try` does not catch an error value that `f` gives, so results are stored first.
 - `repr` of a vector of floats gives six digits, so `show`, `same` and `source` go item by item.
 - `x = None` compares a list item by item, so the code asks for the type.
-- A module is run once for each importer, and shares nothing: see `join` in the reference.
+- A module is run once for each importer, and shares nothing, not even through `eval`, which runs at the top of the module that calls it: see `join` in the reference.
 - A call that lacks an argument, or has a keyword it does not know, fails before the body runs; the message has the
   parameter's name. That is how a report knows what to call an input. A property that takes `**kw` is run once more by this,
   when it has no parameter that must be given, or one with a default, or when a dict of generators has names that are not among its parameters.
@@ -116,7 +122,8 @@ that a listing said to be whole is (`t/whole.ie`).
 
 - A module that has its own import of `qc` and was not joined can still call `sample` or `example` inside a property; those
   values are not part of the example, and nothing says so.
-- A check cannot stop a property that never returns.
+- Properties and masks of a module that was not joined are not seen, and `main` says nothing of them.
+- A check cannot stop a property that never returns, and an interpreter that crashes leaves no record of the input.
 - The shrinker is greedy: it ends where no single edit helps. Of 40 arbitrary properties of short lists (`t/self.ie`), it found
   the least counterexample there is for 37.
 - The listing of a small space claims to have tried every input. That is false if a generator reads anything but its

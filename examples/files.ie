@@ -1,0 +1,13 @@
+# A suite of several files: files_lists.ie and files_text.ie register properties, and this script joins them and runs all.
+# Each file that imports qc has a copy of its own, so one that is not joined is not run, and nothing says so:
+# import the files and join them from one list, and see that the last line counts what you expect.
+import qc
+import files_lists
+import files_text
+for m in [files_lists, files_text]:
+    qc.join(m.qc)
+
+qc.cfg["db"] : None                     # the settings are those of this script, whatever the files set
+qc.cfg["seed"] : 7
+
+qc.main(argv)

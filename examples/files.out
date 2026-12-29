@@ -1,0 +1,11 @@
+ok   lists: reversing twice: 100 tests (seed 7)
+FAIL lists: already sorted
+     FAIL falsified after 2 tests, 2 shrinks (58 attempts, seed 7)
+     xs: [1, 0]
+     qc.eq
+       where  why    a  b
+       [0]    value  1  0
+       [1]    value  0  1
+     rerun: qc.again()  or  qc.recheck(gen, prop, [1, 1, 1, 0, 0])
+ok   text: a title is as long as its text: 100 tests (seed 7)
+2 of 3 properties ok

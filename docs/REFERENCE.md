@@ -28,6 +28,14 @@ A property passes with `True`, `None`, an empty list, or a list or matrix of boo
 error raised or given, and any other value are failures. An error value that the property stores and never looks at is
 not seen.
 
+Three things that Shakti does to a property:
+
+- **A method taken from an instance loses the instance**, so `check(gen, c.ok)` calls `ok` without `self`. Write `lambda x: c.ok(x)`.
+- **`eval` runs at the top level of the script or module that calls it**, and what a program binds stays bound. One that
+  binds `qc`, or a name that the property uses, breaks the examples after it. Give the names in generated programs a prefix that nothing else has, such as `v_`.
+- **An input that crashes the interpreter ends the suite there**, with no report, and nothing saved. To find it, run
+  that property by itself with the same seed, and have it `print(qc.show(x))` first: the last line is the input.
+
 `main` reads `--seed`, `--tests`, `--size`, `--secs`, `--shrinks` and `--verbose`, each with a number (`--secs 0.5`, `--seed -3`)
 that goes for every property, whatever its own settings say, and `--only TEXT`, which keeps the properties with `TEXT` in their
 names. Pass it `argv`, since a module cannot see it.
@@ -304,12 +312,39 @@ once it passes.
 
 | | |
 |---|---|
-| `join(other)` | make `other`, another copy of `qc`, share this one's engine and settings |
+| `join(other)` | make `other`, another copy of `qc`, one with this |
 
-Shakti runs a module again for each module that imports it, so a script and a module of generators that both `import qc`
-have an engine each. A generator from one is refused by the other, and so are the `draw`, `cover` and the like of a
-function in the other module, since the check would not see them. After `import qc` and `import mygens`, say
-`qc.join(mygens.qc)`. Each copy takes about 300 of the interpreter's 4096 function slots, so ten modules or so may import it in one process.
+Shakti runs a module again for each module that imports it, so a script and a module that both `import qc` have a copy each,
+with an engine, settings, properties and masks of its own. After `import qc` and `import mygens`, say `qc.join(mygens.qc)`.
+
+**A copy that is not joined is not seen.** If a module registers properties with `given` and the script that calls `main` does
+not join it, they never run, the suite passes without them, and nothing says so: one copy has no way to find another. (Only a
+suite with no property at all is an error.) A mask in such a module excuses nothing outside it. A generator from another copy is refused, and
+so are the `draw`, `cover` and the like of a function in it, with a message that says to join. So for a suite of several files, let one
+script import them, join them from one list and call `main`, and see that the last line counts all the properties. This is
+`examples/files.ie`, with `examples/files_lists.ie` and `examples/files_text.ie`, which have `import qc` and their properties:
+
+```
+import qc
+import files_lists
+import files_text
+for m in [files_lists, files_text]:
+    qc.join(m.qc)
+
+qc.main(argv)
+```
+
+What `join` does with the state of the other copy:
+
+- **Properties** that it has registered are added to those here. A name that is in both is an error, and then nothing is
+  joined: two functions from different copies cannot be compared, so it is one even if both are from one file. Import a file of properties once.
+- **Masks** are added after those here, with their counts in `mask_hits()`. Several masks may have one id, here as in one module. What the module gave to `unmask` is ignored here too.
+- **Settings and the seed are the joining script's.** What the module had set in its `qc.cfg`, or with `qc.seed`, is dropped, whether or not
+  the script sets the same. A property that needs a setting of its own gives it to `given`. From then on there is one `qc.cfg`: a change in either is a change in both.
+- **The last failure**, for `again`, is the script's, or the module's if the script has none.
+- **Copies that it had joined** itself are joined too. One of those cannot be joined by itself, past the one that joined it: that is an error.
+
+Joining a copy twice does nothing. Each copy takes about 300 of the interpreter's 4096 function slots, so ten modules or so may import it in one process.
 
 ## Messages
 
