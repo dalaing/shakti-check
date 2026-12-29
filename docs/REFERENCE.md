@@ -136,7 +136,7 @@ Each shrinks towards the value given last.
 | `just(x)` | `x`, even if it is a function or looks like a generator |
 | `lists(g, lo, hi, unique:False)` | a list of values of `g`; a vector or matrix when a literal of them would be. With `unique` no value comes twice (see [Distinct values](#distinct-values)). Towards the shortest |
 | `vectors(kind, lo, hi, of)` | a vector: `kind` is `"int"`, `"float"`, `"bool"` or `"char"`, even when empty |
-| `matrices(kind, rows, cols, of)` | a matrix; `rows` and `cols` are `[lo, hi]` or a number |
+| `matrices(kind, rows, cols, of)` | a matrix; `rows` and `cols` are `[lo, hi]` or a number, `[1, 4]` if left out. One of no rows has its width all the same, and is shown as `matrix[int](0 by 3)` |
 | `bulk(lo, hi, least, most)` | a long `list[int]` as a single choice, for large data; quick to draw and to shrink. Up to 1000 times the size if `most` is left out |
 | `dicts(keys, vals, lo, hi)` | a dict of `lo` to `hi` distinct keys |
 | `tables(cols, lo, hi, key)` | a table from a dict of generators, one for each column; `key` names columns whose combinations are distinct, whatever kinds of column they are |
@@ -204,7 +204,7 @@ A list that you write is packed before the library sees it. `elements([1, 0.5])`
 ### Distinct values
 
 `unique`, `distinct`, `key` and the keys of `dicts` go by value: numbers that are equal are one, so `1`, `1.0`, `True` and
-`char(1)` are, and `0.0` and `-0.0`, in a list as well as alone. A str and a char are not. Dicts with the same items are one in any order. A generator that has fewer distinct
+`char(1)` are, and `0.0` and `-0.0`, in a list as well as alone. Any one of such equals may come, and the others then do not. A str and a char are not. Dicts with the same items are one in any order. A generator that has fewer distinct
 values than are asked for is refused if its values can be counted, and otherwise the example is discarded.
 
 ### Tables
@@ -243,7 +243,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `discard()` | discard it. An example that is discarded stays so, even if a `try` or `outcome` around the call catches the error |
 | `label(s)`, `classify(s, ok)`, `collect(x)` | count the example under `s`; if `ok`; under its value |
 | `cover(s, pct, ok)` | the same, and ask for at least `pct` percent, from 0 to 100 |
-| `show(v)` | a value as reports write it, with every digit of a float |
+| `show(v)` | a value as reports write it, with every digit of a float; an instance as `instance({"x": 1})`, by its fields, since the language does not tell the name of its class |
 | `source(v)` | text that evaluates to `v` |
 
 `how` is `"same"`: the same types and values, nan the same as nan, `0.0` not the same as `-0.0`, dicts in the same
@@ -283,7 +283,8 @@ commands, so `qc.check(qc.machine(...), None)` is the whole test. `cmds` is a di
 `start()` empties the system and gives the first model (it may draw), or is that model, copied for each sequence (an instance of a
 class field by field; if a field is a function that has hold of the instance, give a `start()`).
 `stop()` runs after every sequence, whatever happened; an error in it is a failure, or a note if something had failed already. `inv(model)` must hold after every step. `steps` is a range for how
-many; left out, up to the size. A sequence is shorter than its least only when no command can run. The trace is in the result as `trace`: a dict for each step with `step cmd arg res model ok`.
+many; left out, up to the size. A sequence is shorter than its least only when no command can run.
+An error in `pre`, `gen` or `next` is a mistake in the test, reported as an error in a generator, with the command's name and the steps before it. The trace is in the result as `trace`: a dict for each step with `step cmd arg res model ok`.
 `examples/stack.ie` and `examples/order.ie` are complete ones.
 
 ## Known findings

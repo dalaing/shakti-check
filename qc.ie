@@ -68,10 +68,12 @@ _E : {
     "L": {},             # labels of this example
     "H": [],             # masks that excused this example
     "T": None,           # the trace of a failed state machine
+    "Tm": "",            # the message of an error in its pre, gen or next, which has a trace too
     "D": None,           # the difference `eq` found
     "sig": None,         # why the example must be discarded; it stands even if the error was caught
     "V": {},             # place -> choices that mean nothing there (a command that cannot run)
     "run": False,        # inside a run or a top-level draw
+    "kw": False,         # did the property just asked for its parameters take one that nothing has, and run?
     "probe": False,      # finding out a property's parameters: a draw is refused
     "cf": cfg,           # the settings of the run
     "ids": {}            # the copies of qc that share this state
@@ -99,6 +101,7 @@ def _reset(p, size, mode):
     s["L"] : {}
     s["H"] : []
     s["T"] : None
+    s["Tm"] : ""
     s["D"] : None
     s["V"] : {}
     s["sig"] : None
@@ -555,10 +558,16 @@ def _prefix(p):
     if type(p) = "list[int]":
         return p
     if type(p) = "list":
+        r : []
         for x in p:
-            if type(x) != "int" and not (type(x) = "dict" and "b" in x):
+            if type(x) = "dict" and "b" in x:
+                b : x["b"]              # an empty one is no list[int] any more once it has been written to a file
+                r.append({"b": range(0) if len(b) = 0 else b})
+            elif type(x) = "int":
+                r.append(x)
+            else:
                 raise "qc: choices must be ints"
-        return p
+        return r
     raise "qc: choices must be ints"
 
 def just(x):
@@ -606,7 +615,13 @@ def _near(r):
 
 def widening(lo, hi):
     """For ints: a range that grows from [lo, lo] to [lo, hi] with the size."""
-    return lambda s: [lo, hi if s >= _E["cf"]["size"] else lo + int((hi - lo) * (s / _E["cf"]["size"]))]
+    return lambda s: [lo, hi if s >= _E["cf"]["size"] else _partway(lo, hi, s / _E["cf"]["size"])]
+
+def _partway(lo, hi, f):
+    d : hi - lo
+    if type(d) = "int":
+        return lo + int(d * f)
+    return max(lo, min(hi, int(lo * (1 - f) + hi * f)))     # further than an int can say
 
 def _odds(p):
     """The range of a bit that is 1 with probability p: what cannot be is not in it."""
@@ -837,7 +852,7 @@ def _fewest(n, lo, hi):
 def _ulist(g, lo, hi):
     u : _uniq(g)
     if not _none(u["rem"]):
-        n : len(u["rem"])
+        n : u["n"]
         if n < lo:
             raise "qc: lists: " + str(lo) + " distinct items, and only " + str(n) + " to draw"
         hi : _fewest(n, lo, hi)
@@ -846,7 +861,9 @@ def _ulist(g, lo, hi):
     return r
 
 # distinct values: from a finite set, by a place among those not used yet, so nothing is retried;
-# otherwise by drawing again. `rem` is a plain list, so items keep their types.
+# otherwise by drawing again. The set has every value that can be told from the others, 0 and False both, and
+# drawing one takes its equals away too. `rem` and `ks`, their keys, are plain lists, so items keep their types; `n` is
+# how many there are that differ.
 
 def _uniq(g):
     c : None
@@ -854,15 +871,20 @@ def _uniq(g):
         h : g["_c"]
         c : h()
     r : None
+    ks : []
+    keys : {}
     if not _none(c):
         r : []
         seen : {}
         for x in c:
-            t : _keytext(x)
+            k : _keytext(x)
+            t : k if type(x) = "int" else k + "\n" + _text(x)
             if t not in seen:
                 seen[t] : True
+                keys[k] : True
                 r.append(x)
-    return {"g": g, "rem": r, "used": {}, "undo": None}
+                ks.append(k)
+    return {"g": g, "rem": r, "ks": ks, "n": len(keys.keys()), "used": {}, "undo": None}
 
 def _text(x):
     return type(x) + show(x)
@@ -872,14 +894,18 @@ def _udraw(u):
         r : u["rem"]
         if len(r) = 0:
             raise "qc.nomore"
+        ks : u["ks"]
         k : _ch([0, len(r) - 1, 0], "u")
         x : r[k]
         n : []
+        nk : []
         for i in range(len(r)):
-            if i != k:
+            if ks[i] != ks[k]:
                 n.append(r[i])
-        u["undo"] : r
+                nk.append(ks[i])
+        u["undo"] : {"rem": r, "ks": ks}
         u["rem"] : n
+        u["ks"] : nk
         return _copy(x)
     for k in range(_E["cf"]["tries"]):
         b : _beg()
@@ -898,7 +924,8 @@ def _undo(u):
     if _none(u["rem"]):
         u["used"][u["undo"]] : False
     else:
-        u["rem"] : u["undo"]
+        u["rem"] : u["undo"]["rem"]
+        u["ks"] : u["undo"]["ks"]
     return None
 
 _KIND : {}                              # filled in below
@@ -943,7 +970,7 @@ def _matrix(g, kind, rlo, rhi, cc):
     c : _ch(cc, "u")
     m : _many(lambda: _row(g, c), rlo, rhi)
     if len(m) = 0:
-        return [_vec([_KIND1[kind]], kind)][:0]
+        return [_norm(_times(_KIND1[kind], c))][:0]     # no rows, and as wide as any
     return _norm(m)
 
 def _row(g, c):
@@ -1177,7 +1204,7 @@ def dicts(keys, vals, lo:0, hi:None):
 def _dict(keys, vals, lo, hi):
     u : _uniq(keys)
     if not _none(u["rem"]):
-        n : len(u["rem"])
+        n : u["n"]
         if n < lo:
             raise "qc: dicts: " + str(lo) + " distinct keys, and only " + str(n) + " to draw"
         hi : _fewest(n, lo, hi)
@@ -1291,7 +1318,7 @@ def _table(cols, lo, hi, ks):
         st["\nkey"] : _uniq(_keygen(cols, keyed))
     for c, u in st:
         if not _none(u["rem"]):
-            n : len(u["rem"])
+            n : u["n"]
             if n < lo:
                 raise "qc: tables: " + str(lo) + " rows, and only " + str(n) + " distinct values to draw"
             hi : _fewest(n, lo, hi)
@@ -1694,14 +1721,28 @@ def show(v):
         return "{" + ", ".join(p) + "}"
     if t = "list" or t = "list[float]" or t = "matrix[float]":
         if len(v) = 0:
-            return "[]" if t = "list" else t + "()"
+            return "[]" if t = "list" else _bare(v, t)
         p : []
         for x in v:
             p.append(show(x))
         return "[" + ", ".join(p) + "]"
     if t != "list[int]" and _seq(t) and len(v) = 0:
-        return t + "()"
+        return _bare(v, t)
+    if t = "dict":                      # an instance; the language does not say of which class
+        return "<generator>" if is_gen(v) else "instance(" + show(_fields(v)) + ")"
     return repr(v)
+
+def _bare(v, t):
+    """An empty vector, or a matrix without rows and its width."""
+    return t + ("(0 by " + str(shape(v)[1]) + ")" if t.startswith("matrix") else "()")
+
+def _classy(x):
+    """An instance with its class, as far as it can be told: by the methods."""
+    p : []
+    for k in x["__class__"].keys():
+        if k != "__bases__":
+            p.append(str(k))
+    return _cut_to(show(x), 60) + ", methods: " + (", ".join(p) if len(p) > 0 else "none")
 
 def diff(a, b, how:"same"):
     """Where a and b differ: a list of dicts with a path, why, and the two sides as text; [] when they do
@@ -1816,7 +1857,7 @@ def _diff(p, a, b, how, out):
     if ta = "dict":                     # an instance: of one class, and then field by field
         e : a["__class__"] = b["__class__"]
         if type(e) = "error" or not e:
-            _differ(out, p, "class", _cut_to(show(a), 60), _cut_to(show(b), 60))
+            _differ(out, p, "class", _classy(a), _classy(b))
             return None
         fa : _fields(a)
         fb : _fields(b)
@@ -2062,6 +2103,22 @@ def _machine(names, cs, w, start, stop, inv, lo, hi):
             _broken(rows, "qc.stop " + _msg(x))
     return rows
 
+def _part(f, what, name, rows, *args):
+    """What a machine's pre, gen or next gives. An error there is one in the test, and is told with its command and
+    with the steps so far."""
+    try:
+        x : f(*args)
+    except as e:
+        x : e
+    if type(x) = "error":
+        t : _msg(x)
+        if not _ENG.get(t):
+            t : what + " of " + repr(name) + ": " + t
+            _E["T"] : rows
+            _E["Tm"] : t
+        raise t
+    return x
+
 def _broken(rows, what):
     _E["T"] : rows
     raise what
@@ -2105,7 +2162,7 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
             f : cs[i].get("pre")
             ok : True
             if not _none(f):
-                ok : _raised(f(m))
+                ok : _part(f, "pre", names[i], rows, m)
             if ok:
                 can.append(i)
             else:
@@ -2139,7 +2196,7 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
         a : None
         f : c.get("gen")
         if not _none(f):
-            a : _draw(_raised(f(m)))
+            a : _part(lambda: _draw(_raised(f(m))), "gen", names[k], rows)
         row : {"step": n, "cmd": names[k], "arg": _copy(a), "res": None, "model": None, "ok": False}
         rows.append(row)
         o : None
@@ -2167,7 +2224,7 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
                 _broken(rows, "qc.post")
         f : c.get("next")
         if not _none(f):
-            m2 : _raised(f(m, a, o))
+            m2 : _part(f, "next", names[k], rows, m, a, o)
             if not _none(m2):
                 m : m2
         row["model"] : _copy(m)
@@ -2220,7 +2277,7 @@ def _one(gen, app):
     if ph = "gen":
         x : None
     r : {"st": "fail", "err": t, "ph": ph, "C": s["C"], "N": s["N"], "T": None, "D": None}
-    if _failure(t):                     # an earlier one, that was caught, is no part of this
+    if _failure(t) or t = s["Tm"]:      # an earlier one, that was caught, is no part of this
         r["T"] : s["T"]
     if t.endswith("qc.eq"):
         r["D"] : s["D"]
@@ -2228,32 +2285,50 @@ def _one(gen, app):
     return r
 
 def _params(f, k):
-    """The names of f's first k parameters, without running it: a call that lacks an argument says which, and
-    one with a keyword that f has not is refused. A parameter with a default ends the list."""
+    """The names of f's first k parameters, and a "\\n" if it takes no more than those. f does not run: a call that lacks
+    an argument says which, and one that has too many, or a keyword that f has not, is refused. Only an f that
+    takes any keyword (**kw) and has a parameter with a default, or none that must be given, does run, once."""
     ns : []
     a : []
     _E["probe"] : True
-    for i in range(k + 1):
-        try:
-            x : f(*a, qc_probe:None)
-        except as e:
-            x : e
-        t : str(x) if type(x) = "error" else ""
-        if not t.startswith("Error: missing argument '"):
-            break
-        ns.append(t[25:-1])
-        a.append(None)
+    _E["kw"] : False
+    done : False
+    while len(ns) <= k and not done:
+        # with its first parameter given twice a call is always refused: for that, or first for being too long
+        if len(ns) > 0 and _asked(ns[0], f, _join(a, [None])) = _MANY:
+            done : True
+        else:
+            t : _asked("", f, a)
+            done : not t.startswith("Error: missing argument '")
+            if done:
+                _E["kw"] : not t.startswith("Error: unexpected keyword")
+            else:
+                ns.append(t[25:-1])
+                a.append(None)
     while len(a) < k:
         a.append(None)
+    many : False
+    if len(ns) > 0:
+        many : _asked(ns[0], f, a) = _MANY
+    elif not _E["kw"]:
+        many : _asked("", f, a) = _MANY
+    _E["probe"] : False
+    if many:
+        ns.append("\n")
+    return ns[:k] if not many else ns
+
+_MANY : "Error: too many arguments"
+
+def _asked(n, f, a):
+    """What a call of f says, with a keyword that nothing has, and n, one of its parameters, by name as well."""
     try:
-        x : f(*a, qc_probe:None)
+        if n = "":
+            x : f(*a, qc_probe:None)
+        else:
+            x : eval("lambda f, a: f(*a, qc_probe:None, " + n + ":None)")(f, a)
     except as e:
         x : e
-    if type(x) = "error":
-        if str(x) = "Error: too many arguments":
-            ns.append("\n")
-    _E["probe"] : False
-    return ns[:k] if "\n" not in ns else ns
+    return str(x) if type(x) = "error" else ""
 
 def _apply(gen, prop):
     """How to call prop on a value of gen, and the names to report its inputs by."""
@@ -2303,12 +2378,14 @@ def _names(f, gen):
             ok : type(k) = "str"
             if ok:
                 ok : re_match("^[A-Za-z_][A-Za-z0-9_]*$", k)
-            if ok:
+            if ok and not _E["kw"]:     # with **kw it takes any
                 try:                    # refused for its name, or for the one that nothing has
                     x : eval("lambda f, a: f(*a, " + k + ":None, qc_probe:None)")(f, _times(None, len(ns)))
                 except as e:
                     x : e
-                ok : not (type(x) = "error" and str(x) = "Error: unexpected keyword argument '" + k + "'")
+                t : str(x) if type(x) = "error" else ""
+                ok : t != "Error: unexpected keyword argument '" + k + "'"
+                _E["kw"] : not t.startswith("Error: unexpected keyword")
             if not ok:
                 if len(ns) = 0:
                     return []
@@ -3852,7 +3929,7 @@ def _report(r, c):
                     out.append(l)
         if r["err"] != "false":
             out.append(r["err"])
-        if not _none(r["trace"]):
+        if not _none(r["trace"]) and (len(r["trace"]) > 0 or _failure(r["err"])):
             rows : []
             for s in r["trace"]:
                 rows.append([str(s["step"]), str(s["cmd"]), _cut_to(show(s["arg"]), 40), _cut_to(show(s["res"]), 40),
@@ -3894,7 +3971,7 @@ def _report(r, c):
 
 def rerun(choices):
     """Choices as the rerun line writes them."""
-    return "[]" if len(choices) = 0 else show(choices)
+    return "[]" if len(choices) = 0 else source(choices)
 
 # ---- suites -----------------------------------------------------------------------------------------------------
 

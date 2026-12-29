@@ -103,4 +103,10 @@ sh("rm -r '" + d + "'")
 r : qc.check(qc.ints(0, 999), lambda x: qc.cover("low", 90, x < 500), nmax:150, n:100)
 u : r["cover"][0]["state"] = "open"
 T("a rate that is not settled is on the first line, which a suite shows", [u, "undecided: low" in qc.report(r)[0]])
+
+d : h._tmp(".db")
+r : qc.check(qc.bulk(0, 9), lambda x: type(x) = "str", name:"b", db:d)
+s : qc.check(qc.bulk(0, 9), lambda x: type(x) = "str", name:"b", db:d)
+T("an empty block is saved and read as one", [s["saved"], type(s["args"][0]) = "list[int]", type(s["choices"][0]["b"]) = "list[int]", type(eval(qc.rerun(s["choices"]))[0]["b"]) = "list[int]"])
+sh("rm -r '" + d + "'")
 h.done()

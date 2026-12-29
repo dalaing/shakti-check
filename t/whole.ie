@@ -1,5 +1,6 @@
 # A listing that claims to be of every input has all that random draws find, and nothing else: for each generator
-# of every.ie, and for the small ones inside others. For one kind only: t/whole.ie NAME.
+# of every.ie, and for the small ones inside others: each in three of the ways there are, by turns, or in all of them when
+# QC_FULL is set, which takes three times as long. For one kind only: t/whole.ie NAME.
 import every
 h : every.h
 qc : h.qc
@@ -57,14 +58,45 @@ for k in names:
         whole : whole + 1
         if "60 to" not in k:            # slow, and no different
             small.append(k)
+full : type(getenv("QC_FULL")) = "str"
+turn : 0
 for k in small:
     a : G[k][0]
-    for w in [["in a list", qc.lists(a, 0, 1)], ["in a list, unique", qc.lists(a, 0, 2, unique:True)], ["optional", qc.optional(a)], ["in a record", {"a": a, "b": qc.bools()}], ["with another", qc.one_of([a, 0])],
-              ["in a table", qc.tables({"a": a}, 0, 1)], ["as an argument", every.tuple([a, a])], ["mapped", qc.mapped(a, lambda x: x)], ["bound", qc.bound(a, lambda x: qc.just(x))], ["filtered", qc.filtered(a, lambda x: True)]]:
-        ok : honest(k + " " + w[0], w[1])
-        if not ok:
-            bad.append(k + " " + w[0])
+    ways : [["in a list", qc.lists(a, 0, 1)], ["in a list, unique", qc.lists(a, 0, 2, unique:True)], ["optional", qc.optional(a)], ["in a record", {"a": a, "b": qc.bools()}], ["with another", qc.one_of([a, 0])],
+              ["in a table", qc.tables({"a": a}, 0, 1)], ["as an argument", every.tuple([a, a])], ["mapped", qc.mapped(a, lambda x: x)], ["bound", qc.bound(a, lambda x: qc.just(x))], ["filtered", qc.filtered(a, lambda x: True)]]
+    for i in range(len(ways)):
+        if full or (i - turn) % len(ways) < 3:
+            w : ways[i]
+            ok : honest(k + " " + w[0], w[1])
+            if not ok:
+                bad.append(k + " " + w[0])
+    turn : turn + 3
 T("nor does it leave anything out inside another: " + ", ".join(bad), len(bad) = 0)
+
+# Distinct values are any that the generator has, 0 and False both, though never the two together.
+def alone(name, gen):
+    a : {}
+    b : {}
+    def one(d):
+        def see(x):
+            d[shown(x)] : True
+        return see
+    r : qc.check(gen, one(a), n:400)
+    s : qc.check(qc.lists(gen, 1, 1, unique:True).map(lambda x: x[0]), one(b), n:400)
+    t : qc.check(qc.dicts(gen, 1, 1, 1).map(lambda x: x.keys()[0]), one(b), n:400)
+    u : qc.check(qc.lists(gen, 1, 1).map(lambda x: x[0]), one(a), n:400)
+    if s["stop"] != "exhausted" or t["stop"] != "exhausted":
+        return True
+    if sorted(a.keys()) = sorted(b.keys()):
+        return True
+    print("  " + name + ": " + str(len(a.keys())) + " values, and " + str(len(b.keys())) + " in lists and dicts of distinct ones")
+    return False
+bad : []
+for k in small:
+    ok : alone(k, G[k][0])
+    if not ok:
+        bad.append(k)
+T("distinct ones are any of them: " + ", ".join(bad), len(bad) = 0)
 if len(argv) < 2:
     T("a good many of them can be listed: " + str(whole), whole > 60)
 h.done()

@@ -89,10 +89,11 @@ that a listing said to be whole is (`t/whole.ie`).
   so the run stops growing its examples from the first `cover` on.
 - **A saved failure** has the settings that decide what an example is, and a file name made from the whole name.
 - **An error in a state machine's `run` is a failure**, unless the command says that errors are answers. An error
-  in `next` is a mistake in the test, and is reported as an error in a generator.
+  in `pre`, `gen` or `next` is a mistake in the test, and is reported as an error in a generator, with the steps so far.
 - **A command's number** is its place among all commands, not among those that can run; the record is corrected to
   what ran. So deleting a step does not change what the later ones mean.
-- **Lists come out as a literal would**: ints are a `list[int]`, rows of one length a matrix.
+- **Lists come out as a literal would**: ints are a `list[int]`, rows of one length a matrix. The values of a list of generators do not: they are
+  arguments, or parts of one value, and each keeps its type, so they are packed only where that changes none of them.
 - **`eq` is strict** by default (types, the sign of zero, the order of a dict), and `"loose"` is there for a model that
   computes in other types.
 - **State** is kept in dicts at the top of `qc.ie`, one for each concern.
@@ -107,7 +108,8 @@ that a listing said to be whole is (`t/whole.ie`).
 - `x = None` compares a list item by item, so the code asks for the type.
 - A module is run once for each importer, and shares nothing: see `join` in the reference.
 - A call that lacks an argument, or has a keyword it does not know, fails before the body runs; the message has the
-  parameter's name. That is how a report knows what to call an input. A property that takes `**kw` would be run once by this.
+  parameter's name. That is how a report knows what to call an input. A property that takes `**kw` is run once more by this,
+  when it has no parameter that must be given, or one with a default, or when a dict of generators has names that are not among its parameters.
 - `find` on a str takes a second argument and ignores it, so a search from a place is a search of the slice.
 
 ## Limits

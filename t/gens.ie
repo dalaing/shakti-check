@@ -204,4 +204,18 @@ for f in [lambda: qc.tables({"a": 1 / 0}), lambda: qc.one_of(e), lambda: qc.elem
     says.append(h.err(f) = "division by zero" or qc.check(1, lambda x: f(), n:1)["err"] = "division by zero")
 T("an error value as an argument", qc._norm(says))
 T("or as the generator", qc.check(e, None)["err"] = "division by zero")
+
+# an instance is shown by its fields, a generator as one, and a matrix without rows by its width
+class Bag:
+    def __init__(self, x):
+        self.x : x
+    def put(self, y):
+        self.x : y
+T("show: what repr does not say well", [qc.show(Bag(1)) = "instance({\"x\": 1})", qc.show([Bag("a"), None]) = "[instance({\"x\": \"a\"}), None]", qc.show(qc.ints()) = "<generator>", qc.show(qc.example(qc.matrices("int", 0, 3))) = "matrix[int](0 by 3)"])
+r : qc.check(qc.ints().map(lambda x: Bag(x)), lambda b: b.x < 5)
+T("in a report too", "instance({\"x\": 5})" in "\n".join(qc.report(r)))
+T("two classes are told by their methods", "methods: __init__, put" in qc.diff(Bag(1), Pt(1, "a"))[0]["a"])
+T("source of a matrix without rows", h.every(3, lambda s: qc.check(qc.matrices("float", [0, 1], [1, 4]), lambda m: qc.eq(eval(qc.source(m)), m), seed:s)["ok"]))
+M : 9223372036854775807
+T("widening: from one end of the ints to the other", [qc.check(qc.ints(qc.widening(-M - 1, M)), None, n:500)["ok"], qc.widening(-M - 1, M)(0) = [-M - 1, -M - 1], qc.widening(-M - 1, M)(50) = [-M - 1, M], qc.widening(-M, M)(25)[1] in range(-1025, 1025)])
 h.done()

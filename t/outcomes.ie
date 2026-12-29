@@ -96,4 +96,29 @@ T("and the depth", [r["ok"], r["disc"].keys() = []])
 T("assume and discard outside a check", [h.says(lambda: qc.assume(True), "qc: assume outside a check"), h.says(lambda: qc.discard(), "qc: discard outside a check")])
 
 T("no generators and no parameters", [qc.check({}, lambda: True)["ok"], qc.check([], lambda: True)["ok"], qc.check({}, lambda: False)["why"] = "falsified", qc.check({}, lambda x: x.keys() = [])["ok"]])
+
+# to learn its parameters a property is not run
+ran : [0]
+def first(a, **kw):
+    ran[0] : ran[0] + 1
+def second(a, b, **kw):
+    ran[0] : ran[0] + 1
+    return kw.keys() = []
+def rest(a, *xs):
+    ran[0] : ran[0] + 1
+def some(a, b:2):
+    ran[0] : ran[0] + 1
+def times(g, f):
+    ran[0] : 0
+    r : qc.check(g, f, n:1)
+    return ran[0] if r["ok"] else -1
+T("a property is run for its examples alone", [times(1, first) = 1, times([1], first) = 1, times([1, 2], second) = 1, times({"b": 1, "a": 2}, second) = 1, times([1, 2, 3], rest) = 1, times([1, 2], some) = 1, times({"a": 1}, some) = 1])
+def any(**kw):
+    ran[0] : ran[0] + 1
+def extra(a, **kw):
+    ran[0] : ran[0] + 1
+    return kw["b"] = 7 and kw["c"] = 8
+T("or once more, with **kw and nothing else to tell by", [times({"a": 1, "b": 7, "c": 8}, extra) = 2, times({}, any) <= 2])
+r : qc.check({"a": qc.ints(), "b": 7, "c": 8}, extra)
+T("and **kw gets the rest by name", [r["ok"], r["n"] = 100])
 h.done()

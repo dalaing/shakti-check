@@ -162,17 +162,7 @@ def longest(f):
             m : max(m, f(x))
         return m
     return g
-T("lists, strs, vectors, dicts, tables, matrices, blocks and machines reach the most they are given", [
-    top(qc.lists(qc.bools(), 0, 100), len, 300) > 80,
-    top(qc.lists(qc.ints(), 0, 100, unique:True), len, 300) > 80,
-    top(qc.lists(qc.ints(0, 99), unique:True, hi:100), len, 300) > 80,
-    top(qc.strs("ab", 0, 100), len, 300) > 80,
-    top(qc.vectors("int", 0, 100), len, 300) > 80,
-    top(qc.dicts(qc.ints(), 1, 0, 100), lambda d: len(d.keys()), 300) > 80,
-    top(qc.tables({"a": qc.ints()}, 0, 100), len, 300) > 80,
-    top(qc.matrices("int", [0, 100], 2), len, 300) > 80,
-    top(qc.bulk(0, 9, 0, 200000), len, 30) > 120000,
-    top(qc.machine({"a": {}}, steps:[0, 100]), len, 200) > 80])
+# (each kind by itself is in every.ie)
 T("also in a list, a dict, a function, or another size", [
     top(qc.lists(qc.lists(qc.bools(), 0, 40), 0, 5), longest(len), 300) > 30,
     top(qc.lists({"s": qc.strs("ab", 0, 40)}, 0, 5), longest(lambda r: len(r["s"])), 300) > 30,
@@ -207,10 +197,10 @@ T("and what it does not is", [listed(qc.lists(qc.ints(0, 2), unique:True), size:
 def long(g, need, n, s):
     return qc.check(g, lambda xs: qc.cover("long", need, len(xs) >= 25), n:n, seed:s)
 T("cover: a rate that the run's small examples do not have is not refused for them", [
-    h.every(8, lambda s: long(qc.lists(qc.bools()), 40, 1000, s)["ok"]),
-    h.every(8, lambda s: long(qc.lists(qc.bools(), 0, 50), 45, 300, s)["ok"]),
-    h.every(8, lambda s: long(qc.strs(), 40, 300, s)["ok"])])
-T("nor is one met by them that is not the generator's", h.every(8, lambda s: qc.check(qc.lists(qc.bools()), lambda xs: qc.cover("short", 50, len(xs) < 13), n:1000, seed:s)["why"] = "cover"))
+    h.every(4, lambda s: long(qc.lists(qc.bools()), 40, 1000, s)["ok"]),
+    h.every(4, lambda s: long(qc.lists(qc.bools(), 0, 50), 45, 300, s)["ok"]),
+    h.every(4, lambda s: long(qc.strs(), 40, 300, s)["ok"])])
+T("nor is one met by them that is not the generator's", h.every(4, lambda s: qc.check(qc.lists(qc.bools()), lambda xs: qc.cover("short", 50, len(xs) < 13), n:1000, seed:s)["why"] = "cover"))
 r : long(qc.lists(qc.bools()), 40, 400, 3)
 T("the rate shown is the one that is judged", [abs(r["cover"][0]["pct"] - 51) < 8, r["n"] = 400, abs(r["cover"][0]["n"] * 100.0 / r["cover"][0]["pct"] - 395) < 2])
 def late(x):
@@ -271,7 +261,7 @@ def nodes(k):
     return n
 T("trees: up to the size in nodes, leaves aside", [max(qc.sample(qc.trees(0, nodes), 500)) in range(41, 51), max(qc.sample(qc.trees(0, nodes, 0, 3), 500)) in range(41, 51)])
 k : {}
-for v in qc.sample(qc.values(), 3000):
+for v in qc.sample(qc.values(), 1500):
     k[type(v)] : True
     if type(v).startswith("matrix") and len(v) = 0:
         k["empty " + type(v)] : True

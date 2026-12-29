@@ -168,6 +168,20 @@ g("lists of few, unique", qc.lists(qc.ints(M - 2, M), unique:True), long(0), lon
 g("dicts of few", qc.dicts(qc.bools(), qc.bools()).map(lambda d: d.keys()), long(0), long(2))
 g("matrices", qc.matrices("int"), lambda m: shape(m)[0] = 1 and shape(m)[1] = 4, lambda m: shape(m)[0] = 4 and shape(m)[1] = 1)
 rare("matrices given", qc.matrices("bool", [0, 60], [2, 9]), 600, long(0), lambda m: len(m) = 60, lambda m: len(m) > 0 and shape(m)[1] = 9)
+def wide(r, c):
+    return lambda m: shape(m)[0] = r and shape(m)[1] = c
+for k in ["int", "float", "bool", "char"]:
+    e : []
+    for r in range(3):
+        for c in range(1, 4):
+            e.append(wide(r, c))
+    G["matrices of " + k + ", 0 to 2 by 1 to 3"] : [qc.matrices(k, [0, 2], [1, 3]), e, 4000]
+g("matrices without rows", qc.matrices("bool", 0, [1, 3]), wide(0, 1), wide(0, 2), wide(0, 3))
+g("matrices without rows, one width", qc.matrices("int", 0, 3), wide(0, 3))
+g("small matrices", qc.matrices("bool", [0, 1], [1, 2]), wide(0, 1), wide(0, 2), wide(1, 1), wide(1, 2))
+g("equal and not the same", qc.elements([None, 0, False, 0.5, -0.0, char(0)]), is(0), is(False), is(-0.0), is(char(0)))
+g("equal lists", qc.elements([[0], [False], ["a"], [0, 1]]), is([0]), is([False]))
+g("widening, any int", qc.ints(qc.widening(L, M)), is(L), is(M))
 for k in ["int", "float", "bool", "char"]:
     g("vectors of " + k, qc.vectors(k, 0, 3), long(0), long(3))
 g("vectors of float, the largest", qc.vectors("float", 0, 9), has(BIG), has(inf), has(-0.0))

@@ -162,4 +162,19 @@ all : []
 for g in [c, qc.just(c), qc.elements([c]), qc.one_of([c, qc.just(c)]), qc.optional(c, 1), qc.specials([c], qc.just(c)), qc.lists(c, 1, 1).map(lambda x: x[0])]:
     all.append(qc.check(qc.one_of([g, g]), once)["ok"])
 T("each example has an instance of its own", [min(qc._norm(all)), len(all) = 7, c.n = 0])
+
+# a mistake in pre, gen or next is told with its command and the steps before it
+for w in [["pre", lambda m: m.x], ["gen", lambda m: m + "a"], ["next", lambda m, a, r: m + "a"]]:
+    c : {"up": {"next": lambda m, a, r: m + 1}, "bad": {"pre": lambda m: m > 1}}
+    if w[0] = "pre":
+        c["bad"]["pre"] : lambda m: w[1](m) if m > 1 else False
+    else:
+        c["bad"][w[0]] : w[1]
+    r : qc.check(qc.machine(c, 0), None, n:500)
+    p : "\n".join(qc.report(r))
+    T("an error in " + w[0], [r["why"] = "error", r["err"].startswith(w[0] + " of \"bad\": "), len(r["trace"]) = (3 if w[0] = "next" else 2), "  0     up " in p])
+r : qc.check(qc.machine({"a": {"pre": lambda m: 1 / 0}}), None)
+T("before any step there is no table", [r["trace"] = [], "step" not in "\n".join(qc.report(r))])
+r : qc.check(qc.machine({"a": {"pre": lambda m: qc.draw(qc.ints(0, 9)) > 5}}), None, n:20)
+T("a discard in one is still a discard", [qc.check(qc.machine({"a": {"gen": lambda m: qc.ints().filter(lambda x: False)}}, steps:[1, 1]), None, n:3)["why"] = "gaveup", r["ok"]])
 h.done()
