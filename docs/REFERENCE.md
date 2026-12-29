@@ -162,7 +162,7 @@ Each shrinks towards the value given last.
 | `tables(cols, lo, hi, key)` | a table from a dict of generators, one for each column; `key` names columns whose combinations are distinct, whatever kinds of column they are |
 | `ascending(first, step)` | a column that starts at a value of `first` and grows by values of `step`, from 0. A number, or a date (a step is an int of days), time or datetime (of milliseconds); past the last there is, it stays at the last. Anything else is refused |
 | `distinct(g)` | a column of distinct values |
-| `dependent(f)` | a column whose value is drawn from `f(row)`, the row a dict of the columns before it |
+| `dependent(f)` | a column whose value is drawn from `f(row)`, the row a dict of the columns before it. Write `row.at`, which is an error when no column before it has that name; `row["at"]` is then `None`, and `ints(None, 200)` means "no least" |
 | `trees(leaf, node, lo:2, hi)` | a tree of up to `size` nodes, its leaves not counted; `node(kids)` builds one from the list of its children. Towards a leaf |
 | `recursive(leaf, extend, depth:4, p:0.6)` | a leaf, or a value of `extend(g)`, where `g` is the same generator a level down |
 | `atoms()` | an int, float, bool, char, str, date, time, datetime or `None` |
@@ -236,7 +236,7 @@ values than are asked for is refused if its values can be counted, and otherwise
 t : qc.tables({
     "id": qc.distinct(qc.ints(1, 99)),
     "at": qc.ascending(qc.ints(0, 9), qc.ints(1, 5)),
-    "until": qc.dependent(lambda row: qc.ints(row["at"], 200))
+    "until": qc.dependent(lambda row: qc.ints(row.at, 200))
 }, 1, 6)
 qc.check(t, lambda t: qc.eq(min(t.until - t.at) >= 0, True))
 qc.check(t, lambda t: len(t) < 3 or t.at[2] < 9)
@@ -262,7 +262,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `diff(a, b, how)` | where they differ: a list of dicts `path why a b`, at most 50; errors as in `same` |
 | `outcome(f, *args)` | what `f(*args)` does, as data: `{"ok": True, "value": v}` or `{"ok": False, "error": message}`, raised or given |
 | `note(x)` | show `x` in the report if this example fails. An error value fails it, here and in `collect` and `label` |
-| `assume(ok)` | discard the example unless `ok`. Like `note`, `label` and `cover` it is refused outside a check |
+| `assume(ok)` | discard the example unless `ok`. Like `note`, `label` and `cover` it is refused outside a check. An `eq` that fails outside one says so in place of its diff |
 | `discard()` | discard it. An example that is discarded stays so, even if a `try` or `outcome` around the call catches the error |
 | `label(s)`, `classify(s, ok)`, `collect(x)` | count the example under `s`; if `ok`; under its value |
 | `cover(s, pct, ok)` | the same, and ask for at least `pct` percent, from 0 to 100 |

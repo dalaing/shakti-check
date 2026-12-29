@@ -395,6 +395,24 @@ def _holdsgen(v):
                     return True
     return False
 
+_BUILTIN : [["int", 7, "ints()"], ["float", 7.0, "floats()"], ["str", "7", "strs()"], ["bool", True, "bools()"], ["list", ["7"], "lists(g)"]]
+
+def _fnval(f):
+    """What a function has when it stands for a generator. One of the language's own types would be its empty value every
+    time, 0 or "", so that is refused. All functions look alike; those are told by what they make of a "7"."""
+    n : len(_E["C"])
+    r : _called(f)
+    if type(f) = "function" and len(_E["C"]) = n and (type(r) = "list" and len(r) = 0 or type(r) in ["int", "float", "str", "bool"] and (r = "" if type(r) = "str" else r = 0)):
+        x : None
+        try:
+            x : f("7")
+        except as e:
+            x : e
+        for b in _BUILTIN:
+            if type(x) = type(b[1]) and type(r) = type(b[1]) and show(x) = show(b[1]):
+                raise "qc: " + b[0] + " is a type of the language and no generator: use qc." + b[2]
+    return r
+
 def _called(f):
     """The value of a function that draws; one that gives a generator is drawn from that."""
     r : _raised(f())
@@ -482,7 +500,7 @@ def _draw(g):
             d[k] : _draw(x)
         return d
     if t = "function":
-        return _span("fn", lambda: _called(g))
+        return _span("fn", lambda: _fnval(g))
     if t = "list":
         r : []
         for x in g:
@@ -608,7 +626,7 @@ def just(x):
 def composite(f):
     """The generator whose value is f(), where f draws. A plain function will do too; this one has
     map, filter and bind."""
-    return Gen(lambda: _called(f), "fn")
+    return Gen(lambda: _fnval(f), "fn")
 
 def _bind(what, names, need, a, kw):
     """The arguments of a call by name, the settings as "kw". The language makes a call with the wrong arguments an error
@@ -2168,6 +2186,8 @@ def eq(a, b, how:"same"):
     d : diff(a, b, how)
     if len(d) = 0:
         return True
+    if not _E["run"] and not _E["probe"]:
+        raise "qc.eq outside a check, so there is no diff here (qc.diff gives it). If there is a check, this is another import of qc: say qc.join(m.qc) first, for the module m that called it"
     _E["D"] : d
     raise "qc.eq"
 

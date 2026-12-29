@@ -46,6 +46,10 @@ T("and not the module that has it", [o["code"] != 0, "qc: join takes a module's 
 o : files({"a": "import qc\nqc.given(\"half\", 1)\n", "main": law("mine") + "import a\nqc.join(a.qc)\n" + END})
 T("a given of a module that decorates nothing is told of", [o["code"] != 0, "given(\"half\") has no property" in o["out"]])
 
+o : files({"a": "import qc\ndef law(x):\n    return qc.eq(x, 5)\n", "main": "import qc\nimport a\nqc.check(qc.ints(0, 9), a.law, seed:3, db:None)\nqc.join(a.qc)\nqc.check(qc.ints(0, 9), a.law, seed:3, db:None)\n"})
+at : o["out"].split("FAIL")
+T("eq of a module not joined says to join it, and has its difference after", [len(at) = 3, "say qc.join(m.qc) first" in at[1], "where" not in at[1], "x: 0" in at[1], "join" not in at[2], "where" in at[2]])
+
 # masks
 MASK : """import qc
 qc.known("F1", "fam", lambda c: c = 7, None)
