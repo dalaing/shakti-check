@@ -70,6 +70,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `choices`, `size`, `seed` | what reproduces it |
 | `settings` | those of `size`, `choices`, `depth` and `tries` that it needs and that are not what `qc.cfg` has, or not what the library comes with; the rerun line has them |
 | `hint` | the message of a simpler input that failed in another way, or `""` |
+| `unfinished` | why shrinking stopped before it had no more to try, or `""`: the setting `shrinks` was reached |
 | `unsaved` | why the failure could not be saved in `db`, or `""` |
 | `shrinks`, `attempts`, `hist` | simplifications made, examples tried, and each step that got somewhere |
 | `cover` | a row for each label: `label n pct need lo hi state ok`; `state` is `met`, `low` or `open` |

@@ -64,6 +64,8 @@ that a listing said to be whole is (`t/whole.ie`).
   quote the input, and the strs of the input that stand in it as words of their own. A message that quotes the input in some
   other way (part of a str, a length in words) still stops the shrinking early; the report then names the simpler
   failure it saw. `same:False` accepts any failure.
+- **The shrinker always ends.** A pass that asks many thousands of questions in a row and gains nothing is stopped, and the report says so: that is a
+  fault in the library. That the budget of attempts ran out is said too.
 - **The counterexample is drawn again** from its choices before it is reported, because a property may change its input.
 - **A failure that does not come again** with its choices is reported as flaky and not shrunk. The shrunk one is run once more at the
   end, as `recheck` runs it, and is flaky too if it passes.

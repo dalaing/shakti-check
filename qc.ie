@@ -2663,7 +2663,7 @@ def _run(gen, prop, app, c):
     res : {"ok": False, "why": "ok", "stop": stop, "n": tests, "shrinks": 0, "attempts": 0, "seed": sd,
            "x": None, "args": None, "err": "", "notes": [], "trace": None, "diff": None, "cover": cov,
            "choices": e["C"], "size": size, "settings": {}, "hist": [], "disc": disc, "known": hits,
-           "stale": False, "flaky": False, "saved": saved, "hint": "", "unsaved": "", "secs": 0.0}
+           "stale": False, "flaky": False, "saved": saved, "hint": "", "unfinished": "", "unsaved": "", "secs": 0.0}
     if not _none(bad):
         _shrink(gen, call, c, bad, res)
         _LF["gen"] : gen
@@ -2768,7 +2768,7 @@ def _recheck1(gen, app, c, p):
     res : {"ok": st = "pass", "why": "ok", "stop": "n", "n": tests, "shrinks": 0, "attempts": 0, "seed": None,
            "x": None, "args": None, "err": "", "notes": [], "trace": None, "diff": None, "cover": _covered(tests),
            "choices": got, "size": c["size"], "settings": _kept(c, c["size"]), "hist": [], "disc": {}, "known": {},
-           "stale": stale, "flaky": False, "saved": False, "hint": "", "unsaved": "", "secs": 0.0}
+           "stale": stale, "flaky": False, "saved": False, "hint": "", "unfinished": "", "unsaved": "", "secs": 0.0}
     if st = "disc":
         res["why"] : "gaveup"
         res["stop"] : "gaveup"
@@ -2807,9 +2807,12 @@ def _size(c):
     return n
 
 def _far(v, o):
-    """The distance of a choice from its origin, and twice as much again on the far side: an order."""
+    """The distance of a choice from its origin, and which side of it, as [past, d, side], an order: past is 1 when the
+    distance is 2^63 or more, which no int can hold, and d is what there is beyond that."""
     d : v - o
-    return [d, 0] if d >= 0 else [0 - d, 1]
+    if type(d) = "int" and d != _MIN:
+        return [0, d, 0] if d >= 0 else [0, 0 - d, 1]
+    return [1, (v + _MIN) - o, 0] if v > o else [1, (o + _MIN) - v, 1]
 
 def _less(c, r, c1, r1):
     """Is the vector c, with ranges r, simpler than c1?"""
@@ -2836,10 +2839,9 @@ def _less(c, r, c1, r1):
         elif x != y or r[i][2] != r1[i][2]:
             a : _far(x, r[i][2])
             b : _far(y, r1[i][2])
-            if a[0] != b[0]:
-                return a[0] < b[0]
-            if a[1] != b[1]:
-                return a[1] < b[1]
+            for k in range(3):
+                if a[k] != b[k]:
+                    return a[k] < b[k]
     return False
 
 def _kindof(o):
@@ -2923,6 +2925,7 @@ def _shrink(gen, call, c, bad, res):
     s["kind"] : _kindof(bad)
     s["na"] : 0
     s["ns"] : 0
+    s["idle"] : 0
     s["seen"] : {}
     s["hist"] : []
     s["pass"] : ""
@@ -2944,7 +2947,7 @@ def _shrink(gen, call, c, bad, res):
     _take(o)
     if s["max"] > 0:
         going : True
-        while going and s["na"] < s["max"]:
+        while going and not _spent():
             going : False
             for f in _PASSES:
                 n : s["ns"]
@@ -2956,6 +2959,11 @@ def _shrink(gen, call, c, bad, res):
     # once more, as recheck will run it
     o : _attempt(s["c"], 1)
     res["flaky"] : o["st"] != "fail" or _kindof(o) != _kindof(s["o"])
+    if s["max"] > 0:
+        if s["idle"] > _IDLE + 10 * s["max"]:
+            res["unfinished"] : "shrinking went round in the pass " + s["pass"] + " and was stopped: a fault in qc"
+        elif s["na"] >= s["max"]:
+            res["unfinished"] : "shrinking stopped at its limit of " + str(s["max"]) + " attempts; a larger setting shrinks may find a simpler input"
     res["shrinks"] : s["ns"]
     res["attempts"] : s["na"]
     res["hist"] : s["hist"]
@@ -3003,6 +3011,9 @@ def _canon(c):
 def _test(c):
     """Does the candidate fail as the original did? If it is simpler too it becomes the current one."""
     s : _S
+    s["idle"] : s["idle"] + 1
+    if s["idle"] > _IDLE + 10 * s["max"]:
+        return False
     c : _canon(c)
     k : show(c)
     if k = s["key"]:
@@ -3026,6 +3037,7 @@ def _test(c):
         if _less(e["C"], e["R"], s["c"], s["r"]):
             _take(o)
             s["ns"] : s["ns"] + 1
+            s["idle"] : 0
             s["hist"].append({"attempt": s["na"], "pass": s["pass"], "choices": len(e["C"])})
     return ok
 
@@ -3035,8 +3047,13 @@ def _try(c):
     _test(c)
     return _S["ns"] > n
 
+# A pass that asks the same questions again and again would never end, and would spend no attempts, since the answers are
+# known. None should, and this is for the one that does: so many questions with nothing gained are the end of it.
+_IDLE : 20000
+
 def _spent():
-    return _S["na"] >= _S["max"]
+    s : _S
+    return s["na"] >= s["max"] or s["idle"] > _IDLE + 10 * s["max"]
 
 # edits of a choice vector, each giving a new one
 
@@ -3283,9 +3300,9 @@ def _blockkey(x):
         v : s["c"][i]
         if type(v) = "int":
             f : _far(v, s["r"][i][2])
-            p.append(_digits(f[0]) + str(f[1]))
+            p.append(str(f[0]) + _digits(f[1]) + str(f[2]))
         else:
-            p.append(_digits(len(v["b"])) + "2")
+            p.append("0" + _digits(len(v["b"])) + "2")
     return ".".join(p)
 
 def _digits(n):
@@ -3457,7 +3474,8 @@ def _p_steps():
     j : 0
     n : 0
     while j < len(s["c"]) and n < 10 and not _spent():
-        if _isint(j) and _far(s["c"][j], s["r"][j][2])[0] > 4:
+        d : _far(s["c"][j], s["r"][j][2]) if _isint(j) else [0, 0, 0]
+        if d[0] = 1 or d[1] > 4:
             n : n + 1
             k : 2
             while k <= 16 and not _spent():
@@ -3468,10 +3486,10 @@ def _p_steps():
                     break
                 d : _gap(0, abs(was[j] - s["r"][j][2]))
                 ix : [j]
-                if k < d and _most(lambda t: _nearer(was, ix, t * k, len(was), d)) > 0:
-                    k : 2
-                else:
-                    k : k + 1
+                was_ns : s["ns"]
+                if k < d:
+                    _most(lambda t: _nearer(was, ix, t * k, len(was), d))
+                k : 2 if s["ns"] > was_ns else k + 1    # only a shrink that was taken is a reason to begin again
         j : j + 1
     return None
 
@@ -3508,9 +3526,9 @@ def _nearest(j):
         if not _isint(j):
             return None
         d : _far(s["c"][j], s["r"][j][2])
-        if d[0] <= k:
+        if d[0] = 0 and d[1] <= k:
             return None
-        v : _at_dist(j, -1 if d[1] = 1 else 1, k)
+        v : _at_dist(j, -1 if d[2] = 1 else 1, k)
         if not _none(v):
             _try(_set1(s["c"], j, v))
         k : k + 1
@@ -3594,6 +3612,7 @@ def _p_pairs():
     s : _S
     s["pass"] : "pairs"
     i : 0
+    here : 0                            # after so many small gains in one place let the other passes have a go
     while i < len(s["c"]) - 1 and not _spent():
         n : s["ns"]
         if _isint(i):
@@ -3608,8 +3627,10 @@ def _p_pairs():
                             all_ : m = 1 and _shift(was, i, j, d, si, si, d)
                             if not all_:
                                 _most(lambda k: _shift(was, i, j, k, si, si * m, d))
-        if s["ns"] = n:
+        here : here + 1
+        if s["ns"] = n or here > 8:
             i : i + 1
+            here : 0
     return None
 
 _TRADE : 24                             # how far a trade looks
@@ -3851,6 +3872,8 @@ def _report(r, c):
             out.append("flaky: the same choices do not fail every time they are run")
         if r["hint"] != "":
             out.append("a simpler input fails in another way (same:False would take it): " + _cut_to(r["hint"], 80))
+        if r["unfinished"] != "":
+            out.append(r["unfinished"])
         if r["unsaved"] != "":
             out.append("not saved for the next run: " + r["unsaved"])
         if r["stale"]:

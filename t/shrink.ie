@@ -210,4 +210,59 @@ def odd(x):
     qc.assume(x % 13 = 3)
     return x < 5000
 T("and under assume", h.every(5, lambda s: h.smallest(qc.ints(), odd, seed:s, n:200) = [5008]))
+
+# the shrinker ends, on whatever and whichever pass is at work
+def broken(m):
+    raise "no"
+cmds : {"a": {}, "b": {}, "c": {}, "push": {"next": lambda m, a, r: m + 1}, "pop": {"pre": lambda m: m > 0, "next": lambda m, a, r: m - 1}, "peek": {"pre": lambda m: m > 0, "run": broken}}
+T("a machine whose last commands cannot always run", h.every(8, lambda s: len(qc.check(qc.machine(cmds, 0), None, seed:s)["trace"]) = 2))
+M : 9223372036854775807
+T("origins at the ends of the ints", [
+    h.every(3, lambda s: h.smallest(qc.ints(None, None, M), lambda x: x > -5, seed:s) = [-5]),
+    h.every(3, lambda s: h.smallest(qc.ints(None, None, M), lambda x: x > 5, seed:s) = [5]),
+    h.every(3, lambda s: h.smallest(qc.ints(None, None, -M - 1), lambda x: x < M - 5, seed:s, n:1000) = [M - 5]),
+    h.every(3, lambda s: h.smallest(qc.ints(None, None, 5), lambda x: x > 10 - M, seed:s, n:1000) = [10 - M])])
+T("and the least int from the greatest", h.smallest(qc.ints(None, None, M), lambda x: x != -M - 1, n:1000) = [-M - 1])
+f : qc._far
+T("distances are exact, past what an int holds too", [f(-1, M) = [1, 0, 1], f(-2, M) = [1, 1, 1], f(0, M) = [0, M, 1], f(-M - 1, M) = [1, M, 1], f(M, -M - 1) = [1, M, 0], f(-M - 1, 0) = [1, 0, 1], f(3, 5) = [0, 2, 1], f(5, 3) = [0, 2, 0]])
+
+qs : [
+    [qc.machine(cmds, 0), None],
+    [qc.machine({"add": {"gen": lambda m: qc.ints(0, 99), "next": lambda m, a, r: m + a}, "no": {"pre": lambda m: m = 7}}, 0, inv: lambda m: m < 100), None],
+    [qc.lists(qc.ints()), lambda xs: xs = sorted(xs)],
+    [qc.lists(qc.lists(qc.ints(0, 9))), lambda xs: len(xs) < 3 or xs[0] = xs[1]],
+    [[qc.ints(None, None, M), qc.floats()], lambda n, x: n > 3 or x < 2],
+    [qc.trees(qc.ints(0, 9), lambda k: k, 0, 3), lambda t: len(qc.show(t)) < 20],
+    [qc.tables({"a": qc.ascending(qc.ints(), qc.ints(0, 9)), "b": qc.distinct(qc.ints(0, 99))}), lambda t: len(t) < 3 or t.b[0] < 5],
+    [qc.matrices("int", [0, 5], [1, 5]), lambda m: len(m) = 0 or max(max@ m) < 9],
+    [[qc.bulk(-99, 99), qc.strs()], lambda b, s: len(b) < 20 or len(s) < 2],
+    [qc.ints().filter(lambda x: x % 11 = 5), lambda x: x < 1000]]
+passes : list(qc._PASSES)
+bad : []
+def alone(i):
+    """Only this pass, for all of them."""
+    for j in range(len(passes)):
+        qc._PASSES[j] : passes[i]
+    for k in range(len(qs)):
+        for s in [1, 2]:
+            r : qc.check(qs[k][0], qs[k][1], seed:s, shrinks:200, n:200)
+            if "round" in r["unfinished"]:
+                bad.append(str(i) + " on " + str(k))
+for i in range(len(passes)):
+    alone(i)
+for j in range(len(passes)):
+    qc._PASSES[j] : passes[j]
+T("each pass by itself comes to an end: " + ", ".join(bad), len(bad) = 0)
+
+# and if one did not
+def silly():
+    while not qc._spent():
+        qc._test(qc._S["c"])
+qc._PASSES[0] : silly
+r : qc.check(qc.ints(), lambda x: x < 5, shrinks:10)
+qc._PASSES[0] : passes[0]
+T("a pass that goes round is stopped, and the report says so", ["a fault in qc" in r["unfinished"], r["unfinished"] in qc.report(r), r["why"] = "falsified"])
+r : qc.check(qc.lists(qc.ints()), lambda x: len(x) < 5, shrinks:10)
+s : qc.check(qc.lists(qc.ints()), lambda x: len(x) < 5)
+T("and when the attempts run out", ["its limit of 10 attempts" in r["unfinished"], r["unfinished"] in qc.report(r), s["unfinished"] = "", qc.check(qc.ints(), lambda x: x < 5, shrinks:0)["unfinished"] = ""])
 h.done()

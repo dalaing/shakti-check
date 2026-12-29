@@ -33,6 +33,9 @@ def ends_well(name):
     """Checks that fail always, and only at an end, come to an end themselves, and with the same failure again."""
     gen : G[name][0]
     r : qc.check(gen, lambda x: False, n:50, shrinks:300)
+    if "round" in r["unfinished"]:
+        print("  " + name + ": " + r["unfinished"])
+        return False
     m : qc.outcome(qc.minimal, gen)     # a filter may refuse it
     if r["ok"] or (m["ok"] and not qc.same(r["args"][0], m["value"])):
         print("  " + name + ": the simplest is " + qc.show(m["value"]) + ", not " + qc.show(r["args"]))
