@@ -157,7 +157,7 @@ def seed(n):
     _seed(n)
 
 def _seed(n):
-    n : abs(int(n)) % 4611686018427387904
+    n : n % 4611686018427387904         # a negative one is not its opposite
     _G["x"] : _mix(_mix(n % _M1, _M1) + 1 + n // _M1 % 1000000007, _M1)
     _G["y"] : _mix(_mix((n + 40503) % _M2, _M2) + 7 + n // _M2 % 998244353, _M2)
     _G["c"] : 0
@@ -578,6 +578,9 @@ def example(g):
 
 def sample(g, n:10):
     """n values of g, at sizes that grow as a run's do."""
+    _raised(n)
+    if type(n) != "int" or n < 0:
+        raise "qc: sample: n is how many values, an int from 0, not " + show(n)
     r : []
     more : 0                            # as in a run, a size at which nothing comes is left behind
     for i in range(n):
@@ -727,14 +730,30 @@ def _partway(lo, hi, f):
         return lo + int(d * f)
     return max(lo, min(hi, int(lo * (1 - f) + hi * f)))     # further than an int can say
 
+def _prob(p, what):
+    """A probability, as a float."""
+    _raised(p)
+    if (type(p) != "float" and type(p) != "int") or not (p >= 0 and p <= 1):
+        raise "qc: " + what + ": p is a probability, from 0.0 to 1.0, and not a percentage; got " + show(p)
+    return float(p)
+
+def _levels(d, what):
+    _raised(d)
+    if type(d) != "int" or d < 0:
+        raise "qc: " + what + ": the depth is an int from 0, not " + show(d)
+    return d
+
+def _weight(w):
+    """Can w be a weight? Not nan nor an infinity, which no choice can go by."""
+    return (type(w) = "int" or type(w) = "float") and w >= 0 and w < _INF
+
 def _odds(p):
     """The range of a bit that is 1 with probability p: what cannot be is not in it."""
     return _OFF if p <= 0 else _ON if p >= 1 else _BIT
 
 def bools(p:0.5):
     """False or True, True with probability p; False is simpler."""
-    _raised(p)
-    p : float(p)
+    p : _prob(p, "bools")
     r : _odds(p)
     return Gen(lambda: _ch(r, p) = 1, "bool", lambda: [False, True][r[0]:r[1] + 1])
 
@@ -771,8 +790,8 @@ def frequency(ps):
     for p in ps:
         if not type(p).startswith("list") or len(p) != 2 or not (type(p[0]) = "int" or type(p[0]) = "float"):
             raise "qc: frequency takes a list of [weight, generator]"
-        if p[0] < 0:
-            raise "qc: frequency: a weight is negative"
+        if not _weight(p[0]):
+            raise "qc: frequency: a weight is a number from 0, not " + show(p[0])
         if p[0] > 0:                    # one of weight 0 is not there, for the shrinker and the listing too
             w.append(float(p[0]))
             gs.append(p[1])
@@ -784,8 +803,7 @@ def frequency(ps):
 
 def optional(g, p:0.8):
     """None, or a value of g with probability p."""
-    _raised(p)
-    p : float(p)
+    p : _prob(p, "optional")
     r : _odds(p)
     return Gen(lambda: _draw(g) if _ch(r, p) = 1 else None, "opt")
 
@@ -1098,7 +1116,9 @@ def matrices(kind, rows:None, cols:None, of:None):
         rr : [rr, rr]
     if type(cc) = "int":
         cc : [cc, cc]
-    _rng(rr, "matrices")
+    rr : _rng(rr, "matrices")
+    if rr[0] < 0:
+        raise "qc: matrices: the least rows are an int from 0"
     cc : _rng(cc, "matrices")
     if cc[0] < 1:
         raise "qc: matrices: a matrix has at least one column"
@@ -1665,8 +1685,8 @@ def recursive(leaf, extend, depth:4, p:0.6):
     """A value of leaf or of extend(g), where g draws the smaller values inside it, to `depth` levels:
     recursive(ints(), lambda kid: lists(kid)). p is the chance of going down a level."""
     _tofn(extend, "recursive's extend")
-    _raised(p)
-    p : float(p)
+    _levels(depth, "recursive")
+    p : _prob(p, "recursive")
     return Gen(lambda: _rec(leaf, extend, depth, p), "rec")
 
 def _rec(leaf, extend, d, p):
@@ -1764,6 +1784,7 @@ def _tabof(names):
 
 def values(depth:3):
     """Any value that `source` can write: atoms, vectors, matrices, tables, and lists and dicts of them."""
+    _levels(depth, "values")
     flat : one_of([atoms(), _anyvec(), _anymat(), _anytab()])
     key : one_of([strs(None, 0, 6), ints(-9, 9)])
     return recursive(flat, lambda kid: one_of([lists(kid, 0, 6), dicts(key, kid, 0, 4)]), depth, 0.4)
@@ -2073,9 +2094,9 @@ def diff(a, b, how:"same"):
     lists set aside, so 1 is 1.0 and [] any empty vector) or [rel, abs], loose and with floats that near."""
     ok : how = "same" or how = "loose" if type(how) = "str" else False
     if (type(how) = "list[float]" or type(how) = "list[int]" or type(how) = "list") and len(how) = 2:
-        ok : _num(type(how[0])) and _num(type(how[1]))
+        ok : _weight(how[0]) and _weight(how[1])
     if not ok:
-        raise "qc: how to compare is \"same\", \"loose\" or [relative, absolute], not " + show(how)
+        raise "qc: how to compare is \"same\", \"loose\" or [relative, absolute], each a number from 0, not " + show(how)
     out : []
     _diff("", a, b, how, out)
     return out
@@ -2536,7 +2557,7 @@ def machine(cmds, start:None, stop:None, inv:None, steps:None):
             if k != "w" and k != "errors":
                 _tofn(c[k], "machine: the " + k + " of " + repr(n), k = "run" or k = "next")
         x : c.get("w", 1)
-        if not (type(x) = "int" or type(x) = "float") or x <= 0:
+        if not _weight(x) or x = 0:
             raise "qc: machine: the weight of " + repr(n) + " must be positive"
         names.append(n)
         cs.append(c)
@@ -2708,7 +2729,10 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
                 o : e
             if type(o) = "error":
                 t : _msg(o)
-                if _ENG.get(t) or (type(c.get("errors")) != "bool" or not c.get("errors")):
+                bad : type(c.get("errors")) != "bool" or not c.get("errors")
+                if not bad and _none(c.get("post")) and _none(c.get("next")):
+                    bad : _mistaken(t)  # nothing will look at it: it must not hide a name that is misspelt
+                if _ENG.get(t) or bad:
                     _broken(rows, t if _ENG.get(t) else "qc.run " + t)
         row["res"] : _copy(o)
         o : _copy(o)                    # as it is now, whatever the system does with its own later
@@ -2930,6 +2954,9 @@ def _conf(kw):
     for k in ["size", "shrinks", "disc", "tries", "depth", "choices", "rows", "v"]:
         if type(c[k]) != "int" or c[k] < 0:
             raise "qc: " + k + " is an int from 0, not " + show(c[k])
+    for k in ["tries", "depth", "choices"]:
+        if c[k] = 0:
+            raise "qc: " + k + " is at least 1: with 0 every example would be discarded"
     if not _none(c["nmax"]) and (type(c["nmax"]) != "int" or c["nmax"] < 1):
         raise "qc: nmax is the most tests, at least 1, or None"
     if not _none(c["secs"]) and (type(c["secs"]) != "int" and type(c["secs"]) != "float" or not (c["secs"] >= 0)):
@@ -4876,7 +4903,8 @@ _OPT : {"seed": "seed", "tests": "n", "size": "size", "verbose": "v", "secs": "s
 def main(*a, **kw):
     """main(argv, tests, **settings): run a suite, or the properties that `given` has collected, and exit with the number that failed (at
     most 255). argv is the script's (a module cannot see it): it may set --seed, --tests, --size,
-    --secs, --shrinks and --verbose, for every property, whatever its own settings say; and --only TEXT keeps the properties whose name has TEXT in it.
+    --secs, --shrinks and --verbose, for every property, whatever its own settings say; and --only TEXT keeps the properties whose name has TEXT in it (given
+    more than once, any of the texts).
     count is how many properties there are to be, before --only: with any other number nothing is run."""
     v : _bind("main(argv, tests, and settings by name)", ["argv", "tests"], 0, a, kw)
     _sound(v)
@@ -4906,6 +4934,7 @@ def main(*a, **kw):
         raise "qc: main takes the script's argv, not " + show(args)
     a : [] if _none(args) else args[1:]
     over : {}
+    only : {}
     i : 0
     while i < len(a):
         o : a[i]
@@ -4915,9 +4944,9 @@ def main(*a, **kw):
             none : True
             for n in ts:
                 if n.find(a[i + 1]) >= 0:
-                    t[n] : x
-            ts : t
-            if len(t.keys()) = 0:
+                    only[n] : True
+                    none : False
+            if none:
                 raise "qc: no property has " + repr(a[i + 1]) + " in its name"
         elif o[2:] in _OPT:
             t : a[i + 1]
@@ -4930,6 +4959,12 @@ def main(*a, **kw):
         else:
             raise "qc: there is no option " + o
         i : i + 2
+    if len(only.keys()) > 0:            # in the order they have
+        t : {}
+        for n, x in ts:
+            if n in only:
+                t[n] : x
+        ts : t
     if len(ts.keys()) = 0:
         raise "qc: there are no properties to run (those that a module registers are seen once its qc is joined: qc.join(m.qc))"
     _conf(over)

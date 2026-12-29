@@ -189,6 +189,13 @@ def told(m, a, r):
     return (type(r) = "error") = (a > 4)
 r : qc.check(qc.machine({"b": {"gen": lambda m: qc.ints(0, 9), "run": bang, "post": told, "errors": True}}), None)
 T("errors:True gives it to post as the answer", r["ok"])
+def misspelt(a):
+    return srted([a])
+def refuses(a):
+    if a > 4:
+        raise "too big"
+r : qc.check(qc.machine({"b": {"gen": lambda m: qc.ints(0, 9), "run": misspelt, "errors": True}}), None, v:0)
+T("one that nothing looks at must not hide a wrong name", [r["err"] = "qc.run 'srted' is not callable", qc.check(qc.machine({"b": {"gen": lambda m: qc.ints(0, 9), "run": refuses, "errors": True}}), None, v:0)["ok"], qc.check(qc.machine({"b": {"run": misspelt, "errors": True, "post": lambda m, a, r: type(r) = "error"}}), None, v:0)["ok"]])
 r : qc.check(qc.machine({"b": {"post": lambda m, a, r: qc.eq(1, 2)}}), None)
 T("eq in post shows the difference", [r["err"].startswith("qc.post qc.eq"), len(r["diff"]) = 1])
 r : qc.check(qc.machine({"b": {"post": lambda m, a, r: 5}}), None)

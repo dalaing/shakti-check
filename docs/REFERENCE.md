@@ -35,10 +35,12 @@ Three things that Shakti does to a property:
   binds `qc`, or a name that the property uses, breaks the examples after it. Give the names in generated programs a prefix that nothing else has, such as `v_`.
 - **An input that crashes the interpreter ends the suite there**, with no report, and nothing saved. To find it, run
   that property by itself with the same seed, and have it `print(qc.show(x))` first: the last line is the input.
+- **Code under test that calls `exit(0)` ends the suite there too, and as a success.** The status alone cannot tell. The last line of a suite that has ended is `12 of 12 properties ok`, so have the script in CI look for it, as in
+  `shakti suite.ie > out.txt && tail -1 out.txt | grep -q "properties ok"`.
 
 `main` reads `--seed`, `--tests`, `--size`, `--secs`, `--shrinks` and `--verbose`, each with a number (`--secs 0.5`, `--seed -3`)
 that goes for every property, whatever its own settings say, and `--only TEXT`, which keeps the properties with `TEXT` in their
-names. Pass it `argv`, since a module cannot see it.
+names; given again, those with either text. Pass it `argv`, since a module cannot see it.
 
 ### Wrong calls
 
@@ -58,12 +60,12 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | setting | default | |
 |---|---|---|
 | `n` | 100 | tests in a run |
-| `nmax` | `None` | the most a run may take while a coverage question is open; `None` is `10 * n` |
-| `seed` | `None` | an int; `None` takes one from the clock |
+| `nmax` | `None` | the most a run may take while a coverage question is open; `None` is `10 * n`. One under `n` counts as `n` |
+| `seed` | `None` | an int; `None` takes one from the clock. One gives the same run as itself plus a multiple of 2^62 |
 | `size` | 50 | what examples grow to over a run: see [Size](#size) |
 | `shrinks` | 2000 | the most attempts at shrinking; 0 turns it off. Each takes about as long as a test of that input, so for a large one `secs` is the better limit |
 | `disc` | 10 | give up after more than `disc * n` discards, or `disc` for each test made when coverage takes the run past `n`; or, while no example at all has been kept, after more than `n + 10 * disc` |
-| `tries` | 50 | draws a filter makes before it discards the example |
+| `tries` | 50 | draws a filter makes before it discards the example, at least 1, as `depth` and `choices` are |
 | `depth` | 100 | how deep generators may nest before the example is discarded |
 | `choices` | 8192 | how many choices an example may make before it is discarded |
 | `secs` | `None` | stop drawing after so many seconds, though not before one example has run. A failure is then shrunk for as long again at most, which `unfinished` tells |
@@ -72,7 +74,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `db` | `".qc"` | the directory for the failures of named checks, made when there is one to save, with those above it; `None` for none |
 | `name` | `None` | the name a failure is saved under, with the settings it needs: a file for each name, however alike two are. `suite` and `main` name each entry |
 | `rows` | 20 | rows of a table that a report shows |
-| `v` | 1 | 0 prints nothing; 2 has `suite` print the labels of passes too |
+| `v` | 1 | 0 prints nothing; 2 has `suite` print the labels of passes too; more is as 2 |
 | `rerun` | `True` | end a failure's report with the line that reruns it |
 
 ### Results
@@ -141,8 +143,8 @@ Each shrinks towards the value given last.
 |---|---|
 | `ints(lo, hi, origin)` | an int; any at all without a range. Towards the origin: 0, or the end nearest it. `lo` may be a function of the size that gives `[lo, hi]` |
 | `widening(lo, hi)` | such a function: from `[lo, lo]` to `[lo, hi]` as the size grows |
-| `bools(p)` | `True` with probability `p`; towards `False` |
-| `floats(lo, hi, special:False)` | a finite float; with `special`, also nan, the infinities and `-0.0`. The ends of a range, and 0 if it is inside, come up often. In a range whose ends are both under 4e18 the values are multiples of powers of two, so that one with 0 in it gives nothing nearer 0 than a 2^62nd of its greater end, but 0. Towards whole numbers near 0 |
+| `bools(p)` | `True` with probability `p`; towards `False`. `p` is from 0 to 1 here, in `optional` and in `recursive`; anything else is refused, as a percentage would be |
+| `floats(lo, hi, special:False)` | a finite float; with `special`, also nan, the infinities and `-0.0`. The ends of a range, and 0 if it is inside, come up often. In a range whose ends are both under 4e18 the values are multiples of powers of two, so that one with 0 in it gives nothing nearer 0 than a 2^62nd of its greater end, but 0. Towards whole numbers near 0. An end that is an int past 2^53 is rounded to a float |
 | `strs(alphabet, lo, hi)` | a str of `lo` to `hi` characters; `qc.AZ` (letters, digits, space) if no alphabet is given, `qc.BYTES` for any byte but 0. Towards `""` and the first characters |
 | `chars(alphabet)` | a char |
 | `dates(lo:"1970-01-01", hi:"2069-12-31")` | a date from one to the other, given as dates or `"2024-02-29"`, and `datetimes` likewise, with the same two days if they are left out. Shakti has dates from 1900-01-01 to 9999-12-31 only. A day that there is not, such as `"2024-02-30"`, is refused |
@@ -257,7 +259,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | | |
 |---|---|
 | `eq(a, b, how:"same")` | fail with a diff unless they are the same. If `a` or `b` is itself an error value, fail with that error, though both are alike |
-| `close(a, b, rel:1e-9, abs_:0.0)` | `eq` for floats that need only be near; errors as in `eq` |
+| `close(a, b, rel:1e-9, abs_:0.0)` | `eq` for floats that need only be near; errors as in `eq`. The two are finite and not negative: near is within `abs_`, or within `rel` times the larger of the two |
 | `same(a, b, how)` | whether they are, without failing. It only answers: two errors with one message are the same to it, so a name that is misspelt on both sides is too |
 | `diff(a, b, how)` | where they differ: a list of dicts `path why a b`, at most 50; errors as in `same` |
 | `outcome(f, *args)` | what `f(*args)` does, as data: `{"ok": True, "value": v}` or `{"ok": False, "error": message}`, raised or given |
@@ -265,7 +267,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `assume(ok)` | discard the example unless `ok`. Like `note`, `label` and `cover` it is refused outside a check. An `eq` that fails outside one says so in place of its diff |
 | `discard()` | discard it. An example that is discarded stays so, even if a `try` or `outcome` around the call catches the error |
 | `label(s)`, `classify(s, ok)`, `collect(x)` | count the example under `s`; if `ok`; under its value |
-| `cover(s, pct, ok)` | the same, and ask for at least `pct` percent, from 0 to 100 |
+| `cover(s, pct, ok)` | the same, and ask for at least `pct` percent, from 0 to 100. That is 30 for three in ten, and not 0.3 |
 | `show(v)` | a value as reports write it, with every digit of a float; an instance as `instance({"x": 1})`, by its fields, since the language does not tell the name of its class, and `<cycle>` for a dict or instance inside itself. `same` and `eq` cannot compare two of those: "recursion limit exceeded" |
 | `source(v)` | text that evaluates to `v` |
 
@@ -306,7 +308,7 @@ commands, so `qc.check(qc.machine(...), None)` is the whole test. `cmds` is a di
 | `post(model, input, answer)` | was the answer right, by the model before |
 | `next(model, input, answer)` | the model after; `None` keeps the one it was given, for a model changed in place. A function gives its last line, so one that ends in a call such as `model.append(x)` makes what that call gives the model, if it gives anything: end it with `return None` or `return model` |
 | `w` | how likely it is to be chosen (1) |
-| `errors` | `True`: an error from `run` is its answer, given to `post` and `next`, not a failure. `eq` fails with an error that it is given, so ask `same`, or have `run` call `outcome` |
+| `errors` | `True`: an error from `run` is its answer, given to `post` and `next`, not a failure. `eq` fails with an error that it is given, so ask `same`, or have `run` call `outcome`. A command with neither `post` nor `next` has nothing to look at it, so there an error of wrong code, such as a name that is not defined, fails all the same |
 
 The system and the model share nothing that `run` was given or gave, so each may keep it or change it. `run` has the input to itself.
 `post` and `next` are given another copy of it, one for the two of them, and a copy of the answer made as soon as `run` gave it. The trace has its own copies of input, answer and model.
