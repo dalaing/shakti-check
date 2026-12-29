@@ -74,7 +74,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `cover` | a row for each label: `label n pct need lo hi state ok`; `state` is `met`, `low` or `open` |
 | `disc` | why examples were discarded, and how often |
 | `known` | how many examples each mask excused |
-| `flaky` | the failure did not come again with the same choices, so it was not shrunk |
+| `flaky` | the failure does not come every time with the same choices. If it did not come the second time it was not shrunk |
 | `stale` | (`recheck`) the choices no longer fit the generator |
 | `secs` | time taken |
 
@@ -200,7 +200,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `outcome(f, *args)` | what `f(*args)` does, as data: `{"ok": True, "value": v}` or `{"ok": False, "error": message}`, raised or given |
 | `note(x)` | show `x` in the report if this example fails |
 | `assume(ok)` | discard the example unless `ok` |
-| `discard()` | discard it |
+| `discard()` | discard it. An example that is discarded stays so, even if a `try` or `outcome` around the call catches the error |
 | `label(s)`, `classify(s, ok)`, `collect(x)` | count the example under `s`; if `ok`; under its value |
 | `cover(s, pct, ok)` | the same, and ask for at least `pct` percent, from 0 to 100 |
 | `show(v)` | a value as reports write it, with every digit of a float |

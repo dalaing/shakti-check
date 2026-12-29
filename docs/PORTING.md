@@ -63,7 +63,10 @@ distribution, shrinking, stopping, outcomes, machines, reports, the library's ow
   other way (part of a str, a length in words) still stops the shrinking early; the report then names the simpler
   failure it saw. `same:False` accepts any failure.
 - **The counterexample is drawn again** from its choices before it is reported, because a property may change its input.
-- **A failure that does not come again** with its choices is reported as flaky and not shrunk.
+- **A failure that does not come again** with its choices is reported as flaky and not shrunk. The shrunk one is run once more at the
+  end, as `recheck` runs it, and is flaky too if it passes.
+- **A discard cannot be caught.** `assume`, a filter that gives up and a draw past the end of a replay raise errors, which a property's own
+  `try` or `outcome` may catch. The example is discarded all the same: otherwise the shrinker would take the missing draw for a failure.
 - **Size and replay.** The shrinker works at the full size, so the rerun line needs no more than the choices. When a failure
   comes only at the size it was drawn at, the line gives that size, as it does `choices`, `depth` and `tries` that are not
   the defaults.

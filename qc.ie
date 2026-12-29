@@ -67,6 +67,7 @@ _E : {
     "H": [],             # masks that excused this example
     "T": None,           # the trace of a failed state machine
     "D": None,           # the difference `eq` found
+    "sig": None,         # why the example must be discarded; it stands even if the error was caught
     "V": {},             # place -> choices that mean nothing there (a command that cannot run)
     "run": False,        # inside a run or a top-level draw
     "probe": False,      # finding out a property's parameters: a draw is refused
@@ -96,6 +97,7 @@ def _reset(p, size, mode):
     s["T"] : None
     s["D"] : None
     s["V"] : {}
+    s["sig"] : None
 
 def _tidy():
     _reset(range(0), cfg["size"], 0)
@@ -231,16 +233,16 @@ def _ch(r, w):
             v : r[2]
         elif v < r[0] or v > r[1]:
             if not s["cf"]["clamp"]:
-                raise "qc.misaligned"
+                _stop("qc.misaligned")
             v : r[0] if v < r[0] else r[1]
     elif s["m"] = 0:
         v : _fresh(r, w)
     elif s["m"] = 1:
         v : r[2]
     else:
-        raise "qc.overrun"
+        _stop("qc.overrun")
     if j >= s["cf"]["choices"]:
-        raise "qc.toolarge"
+        _stop("qc.toolarge")
     s["C"].append(v)
     s["R"].append(r)
     return v
@@ -272,7 +274,7 @@ def _chn(r, w):
     elif s["m"] = 1:
         v : range(r[3]) * 0 + r[2]
     else:
-        raise "qc.overrun"
+        _stop("qc.overrun")
     s["C"].append({"b": v})
     s["R"].append(r)
     return v[:]
@@ -320,6 +322,11 @@ def _lbl(l):
         n : len(_L)
         _L[l] : n
     return n
+
+def _stop(why):
+    """Discard the example. The error may be caught on its way, by a property's own try, so it is noted too."""
+    _E["sig"] : why
+    raise why
 
 def _beg():
     return len(_E["C"])
@@ -423,7 +430,7 @@ def _span(l, f):
         raise "qc: probing"
     dp : s["dp"] + 1
     if dp > s["cf"]["depth"]:
-        raise "qc.toodeep"
+        _stop("qc.toodeep")
     s["dp"] : dp
     b : len(s["C"])
     r : f()
@@ -626,7 +633,7 @@ def _such(g, f):
             _end(b, "try")
             return x
         _end(b, "try", 1)
-    raise "qc.discard"
+    _stop("qc.discard")
 
 def sized(f):
     """A value of the generator f(size)."""
@@ -703,7 +710,7 @@ def _many(f, lo, hi, few:False):
                 s["dp"] : dp
                 _end(b, "item")
                 if n < lo:
-                    raise "qc.discard"
+                    _stop("qc.discard")
                 return xs
         else:
             x : f()
@@ -1673,12 +1680,12 @@ def note(x):
 def assume(ok):
     """Discard this example unless ok."""
     if not ok:
-        raise "qc.discard"
+        _stop("qc.discard")
     return None
 
 def discard():
     """Discard this example."""
-    raise "qc.discard"
+    _stop("qc.discard")
 
 def _name(s):
     if type(s) != "str":
@@ -1723,6 +1730,8 @@ def outcome(f, *args):
         x : f(*args)
     except as e:
         x : e
+    if _E["run"] and not _none(_E["sig"]):  # the example is discarded: that is no outcome of f
+        raise _E["sig"]
     if type(x) = "error":
         r["ok"] : False
         r["error"] : _msg(x)
@@ -1925,7 +1934,7 @@ def _steps(names, cs, w, m, inv, lo, hi):
         k : _ch([0, nc - 1, can[0]], h)
         if k not in can:
             if old:                     # listing every input: it could run when this place was last visited
-                raise "qc.discard"
+                _stop("qc.discard")
             j : can[0]
             for i in reverse(can):
                 if i > k:
@@ -2005,6 +2014,8 @@ def _one(gen, app):
     except as e:
         t : _msg(e)
         ok : False
+    if not _none(_E["sig"]):
+        return {"st": "disc", "why": _E["sig"][3:]}
     if ok:
         return {"st": "pass"}
     if t in _ENG:
@@ -2014,7 +2025,11 @@ def _one(gen, app):
     s : _E
     if ph = "gen":
         x : None
-    r : {"st": "fail", "err": t, "ph": ph, "C": s["C"], "N": s["N"], "T": s["T"], "D": s["D"]}
+    r : {"st": "fail", "err": t, "ph": ph, "C": s["C"], "N": s["N"], "T": None, "D": None}
+    if _failure(t):                     # an earlier one, that was caught, is no part of this
+        r["T"] : s["T"]
+    if t.endswith("qc.eq"):
+        r["D"] : s["D"]
     r["x"] : x                          # in place, as it may be an error
     return r
 
@@ -2728,6 +2743,9 @@ def _shrink(gen, call, c, bad, res):
                     going : True
     _E["sp"] : False
     _outcome_of(s["o"], res)
+    # once more, as recheck will run it
+    o : _attempt(s["c"], 1)
+    res["flaky"] : o["st"] != "fail" or _kindof(o) != _kindof(s["o"])
     res["shrinks"] : s["ns"]
     res["attempts"] : s["na"]
     res["hist"] : s["hist"]
@@ -3590,7 +3608,7 @@ def _report(r, c):
             for l in _lines("note", x, c["rows"]):
                 out.append(l)
         if r["flaky"]:
-            out.append("flaky: the same choices did not fail when run again, so this was not shrunk")
+            out.append("flaky: the same choices do not fail every time they are run")
         if r["hint"] != "":
             out.append("a simpler input fails in another way (same:False would take it): " + _cut_to(r["hint"], 80))
         if r["unsaved"] != "":
