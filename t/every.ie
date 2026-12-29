@@ -184,7 +184,8 @@ g("equal lists", qc.elements([[0], [False], ["a"], [0, 1]]), is([0]), is([False]
 g("widening, any int", qc.ints(qc.widening(L, M)), is(L), is(M))
 for k in ["int", "float", "bool", "char"]:
     g("vectors of " + k, qc.vectors(k, 0, 3), long(0), long(3))
-g("vectors of float, the largest", qc.vectors("float", 0, 9), has(BIG), has(inf), has(-0.0))
+g("vectors of float, the largest", qc.vectors("float", 0, 9), has(BIG), has(-BIG))
+g("vectors of any float", qc.vectors("float", 0, 9, qc.floats(special:True)), has(BIG), has(inf), has(-0.0))
 g("vectors of int, the ends", qc.vectors("int", 0, 9), has(L), has(M))
 rare("bulk", qc.bulk(-5, 5), 200, long(0), long(50000), has(-5), has(5))
 rare("bulk given", qc.bulk(0, 9, 2, 100000), 200, long(2), long(100000))

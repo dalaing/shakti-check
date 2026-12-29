@@ -161,6 +161,19 @@ for v in qc.sample(qc.values(), 600):
     kinds[type(v)] : True
 want : ["int", "float", "bool", "str", "NoneType", "list", "list[int]", "list[float]", "list[bool]", "dict", "table", "matrix[int]"]
 T("values: every kind comes up", len(filter(lambda k: k not in kinds, want)) = 0)
+def finite(v):
+    for x in v:
+        if x != x or abs(x) = 1e308 * 10:
+            return False
+    return True
+bad : []
+for g in [qc.floats().map(lambda x: [x]), qc.like(1.5).map(lambda x: [x]), qc.vectors("float"), qc.like([1.5, 2.5]), qc.matrices("float").map(join), qc.mapped(qc.like([[1.5, 2.5]]), join),
+          qc.mapped(qc.like({"a": [1.5]}), lambda d: d["a"]), qc.like(table(p:[1.5, 2.5])).map(lambda t: t.p)]:
+    if not qc.check(g, finite, n:400, v:0)["ok"]:
+        bad.append(len(bad))
+T("floats are finite wherever nobody asks for others", len(bad) = 0)
+T("and are not where they do", [not qc.check(qc.vectors("float", 0, 9, qc.floats(special:True)), finite, n:400, v:0)["ok"], not qc.check(qc.values(), lambda v: type(v) != "list[float]" or finite(v), n:3000, v:0)["ok"],
+    not qc.check(qc.values(), lambda v: type(v) != "matrix[float]" or finite(join(v)), n:3000, v:0)["ok"]])
 T("specials: among the draws", [777 in qc.sample(qc.specials([777], qc.ints(0, 9)), 200), 3 in qc.sample(qc.specials([777], qc.ints(0, 9)), 200)])
 T("widening: grows with the size", [qc.widening(0, 100)(0) = [0, 0], qc.widening(0, 100)(50) = [0, 100], qc.widening(0, 100)(25) = [0, 50]])
 T("tries: how often a filter draws", [qc.check(qc.ints(0, 99999).filter(lambda x: x % 5 = 0), lambda x: True, tries:1)["disc"]["discard"] > 100, qc.check(qc.ints(0, 99999).filter(lambda x: x % 5 = 0), lambda x: True)["disc"].keys() = []])
