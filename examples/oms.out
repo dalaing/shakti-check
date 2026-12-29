@@ -5,6 +5,7 @@ ok   fills add up to the order: 100 tests (seed 7)
 ok   the profit is the cash and the shares: 100 tests (seed 7)
 ok   a split keeps the value: 100 tests (seed 7)
 ok   a split keeps orders good: 100 tests (seed 7)
+ok   a dead order stays dead: 100 tests (seed 7)
 
 the whole:
 ok 100 tests (seed 7)

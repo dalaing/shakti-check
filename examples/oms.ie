@@ -126,15 +126,38 @@ def rate_is_the_last(rs, time, ccy):
     for r in rs:
         if r["ccy"] = ccy and r["time"] <= time:
             known.append(r["rate"])
+    if ccy = "USD":
+        known.append(1.0)
     want : {"ok": True, "value": known[-1]} if len(known) > 0 else {"ok": False, "error": "oms: no rate for " + ccy}
     return qc.eq(qc.outcome(rate, time, ccy), want)
 
-def lots_and_ticks(o, more, up):
+def lots_and_ticks(s, sd, qty, px):
+    """An order is taken when its quantity is some lots and its price some ticks, and then kept as it was given."""
     reset()
-    i : INST[o["sym"]]
-    good : more % i["lot"] = 0 and up % i["tick"] = 0
-    qc.classify("refused", not good)
-    return qc.eq(qc.outcome(order, o["sym"], o["side"], o["qty"] + more, o["px"] + up)["ok"], good)
+    i : INST[s]
+    good : qty > 0 and qty % i["lot"] = 0 and px > 0 and px % i["tick"] = 0
+    qc.classify("taken", good)
+    qc.eq(qc.outcome(order, s, sd, qty, px)["ok"], good)
+    want : [{"sym": s, "side": sd, "qty": qty, "left": qty, "px": px, "state": "open"}] if good else []
+    return qc.eq(S["orders"], want)
+
+def dead_stays_dead(o, how, n):
+    """An order that was cancelled, filled or left over at the end of a day takes no more calls, and a split passes it by."""
+    reset()
+    id : place(o)
+    if how = "cancel":
+        cancel(id)
+    elif how = "fill":
+        fill(id, o["qty"], o["px"])
+    else:
+        end()
+    was : qc.outcome(lambda: S["orders"][id]["state"])["value"]
+    qc.eq(was, "filled" if how = "fill" else "cancelled")
+    before : qc.show(S["orders"])
+    qc.eq(qc.outcome(cancel, id), {"ok": False, "error": "oms: cannot cancel, " + was})
+    qc.eq(qc.outcome(fill, id, 1, 1), {"ok": False, "error": "oms: cannot fill, " + was})
+    split(o["sym"], n)
+    return qc.eq(qc.show(S["orders"]), before)
 
 def fills_add_up(o, parts):
     reset()
@@ -178,21 +201,29 @@ def split_keeps_value(s, ds, mid, n):
     split(s, n)
     return qc.close(profit(s), was, 1e-9, 1e-6)
 
-def split_keeps_orders_good(o, n):
+def split_keeps_orders_good(o, done, n):
+    """An order that is alive has n times the shares, and the greatest price on a tick that is no more than an nth, or
+    a tick if there is none."""
     reset()
     id : place(o)
+    done : min(done, o["qty"] - 1)
+    if done > 0:
+        fill(id, done, o["px"])
     split(o["sym"], n)
     x : S["orders"][id]
-    qc.eq(x["left"], n * o["qty"])
-    return qc.eq([x["px"] % INST[o["sym"]]["tick"], x["left"] % INST[o["sym"]]["lot"], x["px"] > 0], [0, 0, True])
+    t : INST[o["sym"]]["tick"]
+    qc.eq([x["qty"], x["left"]], [n * o["qty"], n * (o["qty"] - done)])
+    qc.eq([x["px"] > 0, x["px"] % t], [True, 0])
+    return n * (x["px"] + t) > o["px"] and (x["px"] = t or n * x["px"] <= o["px"])
 
 rules : {
-    "a rate is the last one seen, or refused by name": [[rates, qc.ints(0, 40), qc.elements(["EUR", "JPY"])], rate_is_the_last],
-    "orders are in lots and on ticks": [[an_order, qc.ints(0, 200), qc.ints(0, 9)], lots_and_ticks],
+    "a rate is the last one seen, or refused by name": [[rates, qc.ints(0, 40), qc.elements(["USD", "EUR", "JPY"])], rate_is_the_last],
+    "orders are in lots and on ticks": [[sym, side, qc.one_of([qc.ints(-3, 6).map(lambda n: 100 * n), qc.ints(-9, 300)]), qc.ints(-5, 50)], lots_and_ticks],
     "fills add up to the order": [[an_order, qc.lists(qc.ints(1, 300), 0, 6)], fills_add_up],
     "the profit is the cash and the shares": [[sym, deals, qc.ints(1, 100)], profit_is_cash],
     "a split keeps the value": [[sym, deals, qc.ints(1, 100), qc.ints(2, 4)], split_keeps_value],
-    "a split keeps orders good": [[an_order, qc.ints(2, 4)], split_keeps_orders_good]
+    "a split keeps orders good": [[an_order, qc.ints(0, 9), qc.ints(2, 4)], split_keeps_orders_good],
+    "a dead order stays dead": [[an_order, qc.elements(["cancel", "fill", "end"]), qc.ints(2, 4)], dead_stays_dead]
 }
 
 # ---- the whole: any sequence of calls. The model has the shares, the cash and the mid of each instrument, and
