@@ -62,7 +62,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `seed` | `None` | an int; `None` takes one from the clock |
 | `size` | 50 | what examples grow to over a run: see [Size](#size) |
 | `shrinks` | 2000 | the most attempts at shrinking; 0 turns it off |
-| `disc` | 10 | give up after more than `disc * n` discards |
+| `disc` | 10 | give up after more than `disc * n` discards; or, while no example at all has been kept, after more than `n + 10 * disc` |
 | `tries` | 50 | draws a filter makes before it discards the example |
 | `depth` | 100 | how deep generators may nest before the example is discarded |
 | `choices` | 8192 | how many choices an example may make before it is discarded |
@@ -119,7 +119,7 @@ first called later.
 
 ### Size
 
-A run begins with small examples and grows them to the setting `size`. Where a generator is given no most, that is its least plus the size:
+A run begins with small examples and grows them to the setting `size`, with every example drawn, kept or discarded, so a filter or an `assume` that refuses small ones is soon past them. `sample` does the same. Where a generator is given no most, that is its least plus the size:
 of the items in a list or a str, the rows of a table, the nodes of a tree, the steps of a machine. In a list or a table it is
 smaller, so that nested values stay moderate. A most that is given does not depend on the size: at the full size it can come up,
 in nested lists too, and on the way there it grows with the run. The last quarter of a run is at the full size. So with the default size `lists(g)` has up to 50 items and

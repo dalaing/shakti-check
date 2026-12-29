@@ -1,0 +1,61 @@
+# A run begins with small examples. A filter or an assume that refuses them must not use the run up: the size grows with
+# what is discarded too.
+import h
+qc : h.qc
+T : h.t
+h.start("small")
+
+d9 : qc.ints(0, 9)
+cmds : {"a": {"next": lambda m, a, r: m + 1}, "b": {"gen": lambda m: qc.ints(0, m)}}
+G : {"lists": qc.lists(d9), "lists of lists": qc.lists(qc.lists(d9)), "lists to 200": qc.lists(d9, 0, 200), "lists from 2": qc.lists(d9, 2), "unique": qc.lists(qc.ints(), unique:True), "strs": qc.strs(), "strs to 300": qc.strs(None, 0, 300),
+     "vectors": qc.vectors("float"), "matrices": qc.matrices("int", [0, 30], [1, 9]), "bulk": qc.bulk(0, 9), "dicts": qc.dicts(qc.strs(), d9), "tables": qc.tables({"a": d9, "b": qc.strs()}), "keyed": qc.tables({"a": qc.ints()}, key:"a"),
+     "ascending": qc.tables({"a": qc.ascending(d9, d9)}), "distinct": qc.tables({"a": qc.distinct(qc.ints())}), "trees": qc.trees(d9, lambda k: k), "recursive": qc.recursive(d9, lambda g: qc.lists(g)), "values": qc.values(), "like": qc.like([1, 2]),
+     "widening": qc.ints(qc.widening(0, 100)), "sized": qc.sized(lambda n: qc.ints(0, n)), "small": qc.small(qc.lists(d9)), "bind": qc.sized(lambda n: qc.just(n)).bind(lambda n: qc.lists(d9, n, n)), "map": qc.lists(d9).map(len), "composite": qc.composite(lambda: len(qc.draw(qc.strs()))),
+     "one_of": qc.one_of([qc.lists(d9)]), "optional": qc.optional(qc.lists(d9)), "a record": {"a": qc.lists(d9)}, "two": [qc.lists(d9), qc.strs()], "machine": qc.machine(cmds, start:0)}
+bad : []
+for n, g in G:
+    least : qc.show(qc.minimal(g))
+    for how in ["filter", "assume"]:
+        for sd in [1]:
+            if how = "filter":
+                r : qc.check(qc.filtered(g, lambda x: qc.show(x) != least), lambda x: True, seed:sd, v:0)
+            else:
+                r : qc.check(qc.composite(lambda: qc.draw(g)), lambda x: qc.assume(qc.show(x) != least), seed:sd, v:0)
+            if not r["ok"] or r["n"] != 100:
+                bad.append(n + " by " + how)
+T("what refuses the smallest does not give up: " + ", ".join(bad), len(bad) = 0)
+
+ls : qc.lists(d9)
+bad : []
+for c in [["more than 9", qc.lists(d9, 0, 200).filter(lambda x: len(x) > 9), lambda x: True], ["tables of 3", qc.tables({"a": d9}).filter(lambda t: len(t) > 2), lambda x: True], ["4 steps", qc.machine(cmds, start:0).filter(lambda t: len(t) > 3), lambda x: True],
+          ["two lists", [ls, ls], lambda x, y: qc.assume(len(x) > 0 and len(y) > 0)], ["over 2", ls, lambda x: qc.assume(len(x) > 2)], ["a repeat", ls, lambda x: qc.assume(len(group(x)) < len(x))], ["over 20", ls, lambda x: qc.assume(len(x) > 20)],
+          ["not a leaf", qc.filtered(qc.trees(d9, lambda k: k), lambda t: type(t) != "int"), lambda x: True], ["3 distinct", qc.lists(qc.ints(qc.widening(0, 100)), 3, unique:True), lambda x: True]]:
+    for sd in [1, 2]:
+        r : qc.check(c[1], c[2], seed:sd, v:0)
+        if not r["ok"] or r["n"] != 100:
+            bad.append(c[0])
+T("nor what asks for more than that: " + ", ".join(bad), len(bad) = 0)
+T("what refuses everything does", [qc.check(ls.filter(lambda x: False), lambda x: True, v:0)["why"] = "gaveup", qc.check(ls, lambda x: qc.assume(False), v:0)["why"] = "gaveup"])
+
+# the sizes: from the smallest, and the last quarter at the full one, discards or none
+def sizes(p):
+    seen : range(0)
+    def prop(x):
+        n : qc._E["rs"]
+        qc.assume(x < p)
+        seen.append(n)
+    qc.check(qc.ints(0, 1000000), prop, seed:4, v:0)
+    return seen
+all_ : sizes(1000001)
+half : sizes(500000)
+T("the last quarter is at the full size", [len(all_) = 100, all_[1] < 5, min(all_[75:]) = 50, all_[70] < 50, len(half) = 100, min(half[75:]) = 50, half[1:] = sorted(half[1:]), half[1] < 9])
+long : qc.lists(d9).filter(lambda x: len(x) > 0)
+r : qc.check(long, lambda x: sum(x) < 30, seed:3, v:0)
+T("a failure after discards comes again from its choices", [not r["ok"], not r["flaky"], qc.recheck(long, lambda x: sum(x) < 30, r["choices"], v:0)["args"] = r["args"], qc.again(v:0)["args"] = r["args"]])
+def rate(x):
+    qc.assume(len(x) > 0)
+    qc.cover("even", 40, x[0] % 2 = 0)
+r : qc.check(ls, rate, seed:2, v:0)
+T("cover: its rate is of what was not discarded", [r["ok"], r["cover"][0]["n"] > 40 and r["cover"][0]["pct"] < 70])
+T("sample goes past a size that is refused", [len(qc.sample(long, 20)) = 20, min(len@ qc.sample(long, 20)) = 1, h.err(lambda: qc.sample(ls.filter(lambda x: False), 3)) = "qc.discard"])
+h.done()

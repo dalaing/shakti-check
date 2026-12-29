@@ -52,7 +52,7 @@ T("a trace", body(qc.check(m, None)) = """qc.inv
   step  cmd  arg  res  model
   0     add  5    5    5      <-""")
 r : qc.check(qc.ints(0, 1000000), lambda x: qc.assume(False))
-is_("giving up", r, "FAIL gave up after 0 tests; discarded: discard 1001 (seed 7)")
+is_("giving up", r, "FAIL gave up after 0 tests; discarded: discard 201 (seed 7)")
 def cv(x):
     qc.cover("low", 90, x < 500)
     qc.label("any")

@@ -71,6 +71,8 @@ that a listing said to be whole is (`t/whole.ie`).
   end, as `recheck` runs it, and is flaky too if it passes.
 - **A discard cannot be caught.** `assume`, a filter that gives up and a draw past the end of a replay raise errors, which a property's own
   `try` or `outcome` may catch. The example is discarded all the same: otherwise the shrinker would take the missing draw for a failure.
+- **The size grows with what is drawn, not with what passes.** A filter that refuses the empty list would otherwise be asked for one until the run gave up. The price is that a run which
+  discards much is at the full size sooner. With nothing kept after `n + 10 * disc` examples it gives up, since full-sized ones that are all refused take long.
 - **The last quarter of a run is at the full size**, so that what comes up only there has more than one example to do it in.
 - **A length that is given is kept.** The size caps only what has no most of its own. A range that is given is reached at the full
   size, however deep the generator is, which can make nested examples large: give small ones there.

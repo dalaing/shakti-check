@@ -111,7 +111,8 @@ def _reset(p, size, mode):
     s["sig"] : None
 
 def _ramp(size, k, n):
-    """The size of example k of n: it grows evenly, and the last quarter of them are at the full size."""
+    """The size of example k of n: it grows evenly, and the last quarter of them are at the full size. A run counts those
+    that it discarded in k, or it would stay at a size that a filter refuses."""
     return min(size, size * (k + 1) * 4 // (3 * n))
 
 def _tidy():
@@ -540,8 +541,20 @@ def example(g):
 def sample(g, n:10):
     """n values of g, at sizes that grow as a run's do."""
     r : []
+    more : 0                            # as in a run, a size at which nothing comes is left behind
     for i in range(n):
-        x : _top(range(0), _ramp(cfg["size"], i, n), 0, g)
+        while True:
+            sz : _ramp(cfg["size"], i + more, n)
+            ok : True
+            try:
+                x : _top(range(0), sz, 0, g)
+            except as e:
+                if sz >= cfg["size"] or _msg(e) not in _ENG:
+                    raise e
+                ok : False
+            if ok:
+                break
+            more : more + 1
         r.append(x)
     return r
 
@@ -2853,7 +2866,7 @@ def _run(gen, prop, app, c):
             else:
                 e["cf"] : c
                 _dbwrite(c, f, None)
-    while _none(bad) and nd <= n * c["disc"]:
+    while _none(bad) and nd <= n * c["disc"] and (tests > 0 or nd <= n + 10 * c["disc"]):
         asked : len(_Q["need"].keys()) > 0
         if type(pre) = "str":
             listed : True
@@ -2872,7 +2885,7 @@ def _run(gen, prop, app, c):
         if not _none(c["secs"]) and tests + nd > 0 and clock() - t0 > c["secs"]:
             late : True
             break
-        sz : size if listing or rates else _ramp(size, k, n)
+        sz : size if listing or rates else _ramp(size, k + nd, n)
         if listing:
             _reset(pre, size, 1)
             e["ls"] : True
@@ -2903,6 +2916,7 @@ def _run(gen, prop, app, c):
         else:
             r["size"] : sz
             bad : r
+    # with not one kept, by the time the size has grown and as many again have gone, more would not help
     gaveup : _none(bad) and (nd > n * c["disc"] or (tests = 0 and nd > 0))
     stop : "n"
     if not _none(bad):
