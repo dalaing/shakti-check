@@ -202,4 +202,27 @@ T("what the size ends is never called every input", [
     not listed(qc.sized(lambda s: qc.ints(0, s)), size:2)[0],
     not listed(qc.ints(qc.widening(0, 3)), size:2)[0]])
 T("and what it does not is", [listed(qc.lists(qc.ints(0, 2), unique:True), size:9)[0], listed(qc.dicts(qc.bools(), qc.bools()), size:9)[0], listed(qc.machine({"a": {}}, steps:[0, 3]), size:1)[0], listed(qc.recursive(qc.bools(), lambda k: [k], 2), size:1)[0]])
+
+# ---- a rate is that of the generator at the full size
+def long(g, need, n, s):
+    return qc.check(g, lambda xs: qc.cover("long", need, len(xs) >= 25), n:n, seed:s)
+T("cover: a rate that the run's small examples do not have is not refused for them", [
+    h.every(8, lambda s: long(qc.lists(qc.bools()), 40, 1000, s)["ok"]),
+    h.every(8, lambda s: long(qc.lists(qc.bools(), 0, 50), 45, 300, s)["ok"]),
+    h.every(8, lambda s: long(qc.strs(), 40, 300, s)["ok"])])
+T("nor is one met by them that is not the generator's", h.every(8, lambda s: qc.check(qc.lists(qc.bools()), lambda xs: qc.cover("short", 50, len(xs) < 13), n:1000, seed:s)["why"] = "cover"))
+r : long(qc.lists(qc.bools()), 40, 400, 3)
+T("the rate shown is the one that is judged", [abs(r["cover"][0]["pct"] - 51) < 8, r["n"] = 400, abs(r["cover"][0]["n"] * 100.0 / r["cover"][0]["pct"] - 395) < 2])
+def late(x):
+    qc.label("seen")
+    if x > 900:
+        qc.cover("late", 1, x > 900)
+r : qc.check(qc.ints(0, 1000), late, n:300)
+c : {}
+for x in r["cover"]:
+    c[x["label"]] : x
+T("a rate first asked for in the middle of a run: all labels are counted from there", [r["ok"], c["seen"]["pct"] = 100.0, c["seen"]["n"] < 300, c["late"]["n"] < c["seen"]["n"]])
+sizes : []
+r : qc.check(qc.sized(lambda s: qc.just(s)), lambda s: sizes.append(s))
+T("without one the run grows, and every example counts", [sizes[-1] > 45, sizes[10] < 10])
 h.done()

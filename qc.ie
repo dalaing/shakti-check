@@ -2299,7 +2299,8 @@ def _wilson(n, of, sign):
     p : n / of
     return (p + z * z / (2 * of) + sign * z * sqrt(p * (1 - p) / of + z * z / (4.0 * of * of))) / (1 + z * z / of)
 
-# Coverage is judged on examples drawn at random, one more after another until it is settled. Looking again
+# Coverage is judged on examples drawn at random at the full size, one more after another until it is settled.
+# The small ones a run begins with have other rates, and so have those of a listing. Looking again
 # after each test is many chances to be misled, so the evidence that a rate is too low is a likelihood ratio that
 # may be looked at any number of times: the chance of the outcome averaged over every rate (it is
 # 1 / ((of + 1) * binomial(of, n))) over its chance at the rate asked for. If the true rate is the one asked for
@@ -2349,8 +2350,7 @@ def _allcovered(tests):
     return True
 
 def _recount():
-    """Start the labels again. The examples of a listing are not drawn with the odds of the generator, so they
-    say nothing about a rate."""
+    """Start the labels again, when a rate has been asked for: see _run."""
     for l in _Q["count"].keys():
         _Q["count"][l] : 0
     return None
@@ -2491,7 +2491,7 @@ def _run(gen, prop, app, c):
     prev : []
     late : False
     drawn : 0                           # the tests that coverage is judged on
-    mixed : False                       # are examples of the listing among them?
+    rates : False                       # is a rate asked for? Then only full-size random examples count
     listed : False                      # was everything listed?
     f : _dbfile(c)
     if not _none(f):
@@ -2517,9 +2517,9 @@ def _run(gen, prop, app, c):
         if type(pre) = "str":
             listed : True
             listing : False
-        if asked and mixed and not listing:
+        if asked and not rates and not listing:
             _recount()
-            mixed : False
+            rates : True
             drawn : 0
         if listed and not asked:
             break
@@ -2531,14 +2531,13 @@ def _run(gen, prop, app, c):
         if not _none(c["secs"]) and tests + nd > 0 and clock() - t0 > c["secs"]:
             late : True
             break
-        sz : size if listing else min(size, size * k // n)
+        sz : size if listing or rates else min(size, size * k // n)
         if listing:
             _reset(pre, size, 1)
             e["ls"] : True
         else:
             _reset(range(0), sz, 0)
         r : _one(gen, call)
-        mixed : mixed or listing
         if listing:
             nxt : _advance(prev, pre, n)
             prev : e["R"]

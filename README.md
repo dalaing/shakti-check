@@ -152,14 +152,15 @@ qc.check(qc.lists(qc.ints(0, 99)), prop)
 ```text
 ok 100 tests (seed 7)
   label         n   %      needs
-  has a repeat  73  74.49  20.00
-  empty         12  12.24
+  has a repeat  91  92.86  20.00
+  empty         4   4.08
 ```
 
 `classify`, `label` and `collect` count; `cover` asks for a percentage, and the run goes on until it can tell
-whether the rate is met, to at most ten times `n`. Rates are of the examples drawn at random, 98 here, which leaves out
-the first few. A rate that is met fails less than once in a million runs; a rate a little too low may pass. `qc.assume(cond)` drops an example the rule does not speak of. When
-that is nearly all of them the run fails, rather than pass having tested nothing.
+whether the rate is met, to at most ten times `n`. With a `cover` the examples are of full size from the start, and
+the counts leave out those before it was first called, two here. A rate
+that is met fails less than once in a million runs; a rate a little too low may pass. `qc.assume(cond)` drops an example
+the rule does not speak of. When that is nearly all of them the run fails, rather than pass having tested nothing.
 
 When there are no more inputs than `n`, each is tried once, and the pass is a proof:
 

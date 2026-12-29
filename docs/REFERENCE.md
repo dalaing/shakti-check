@@ -89,8 +89,11 @@ one run in a million. For 100 percent a single miss is a failure. The other way 
 somewhat too low may pass. A rate counts as `met` when the low end of its 95% interval (`lo`) reaches what was asked; when
 neither is clear after `nmax` tests the run passes and the report says `undecided`.
 
-Rates are of examples drawn at random. The examples of a listing of all inputs are not drawn with the odds of
-the generator, so when there is a `cover` the run draws `n` more after the listing, and the counts are of those.
+The rate is that of the examples the generator draws at the full size and the property does not discard. The small examples that a
+run begins with have other rates, and so have those of a listing of all inputs, so neither counts. Once a property has called
+`cover`, the run draws at the full size and counts every label, afresh, from the next example on; after a listing it draws `n` more. So
+the counts are of fewer examples than the tests: by a few when each example calls `cover`, by more when it is
+first called later.
 
 ### Size
 
