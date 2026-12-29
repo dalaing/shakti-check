@@ -29,6 +29,7 @@ follows it is what it prints. The test suite runs them all and requires the outp
 | [Forward fill, by symbol](#forward-fill-by-symbol) | an invariant | `frequency` for gaps |
 | [Large ints](#large-ints) | an invariant over a range | finding a limit |
 | [A call that must refuse](#a-call-that-must-refuse) | a refusal | `outcome` |
+| [A loop that does not end](#a-loop-that-does-not-end) | that a call comes back | `main` with `crash` and `limit` |
 | [Two versions that both refuse](#two-versions-that-both-refuse) | two functions that should agree | `outcome` and `label`, when the messages differ |
 | [A pivot that loses a value](#a-pivot-that-loses-a-value) | a conservation law | keys that repeat |
 | [Running totals, and splitting the input](#running-totals-and-splitting-the-input) | a split | a table beside a count |
@@ -812,6 +813,49 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [0, 0, 0])
 ```
 
 **The report.** The function that forgets to refuse takes a price of 0.
+
+## A loop that does not end
+
+**The rule.** Whatever it is given, the function comes back. `root` looks for the whole part of a square root: from a guess, it takes the mean of the guess and
+`n` over the guess, until that no longer changes. A property cannot see that a call never returns, so the suite is run with `crash`,
+which stops an example that takes longer than `limit` seconds.
+
+```python
+def root(n):
+    x : n
+    while True:
+        y : (x + n // x) // 2
+        if y = x:
+            return x
+        x : y
+def mended(n):
+    x : n
+    while True:
+        y : (x + n // x) // 2
+        if y >= x:
+            return x
+        x : y
+def rule(f):
+    def p(n):
+        r : f(n)
+        return r * r <= n and (r + 1) * (r + 1) > n
+    return p
+g : qc.ints(1, 10000)
+qc.main(argv, {"root": [g, rule(root)], "mended": [g, rule(mended)]}, crash:True, limit:1)
+```
+```text
+FAIL root
+     FAIL died after 5 tests, 1 shrink (9 attempts, seed 7)
+     n: 3
+     it was stopped: no end in 1 second
+     rerun: qc.recheck(gen, prop, [3])
+ok   mended: 100 tests (seed 7)
+1 of 2 properties ok
+```
+
+**The report.** From 3 the guesses are 2, 1, 2, 1 and so on. It is so for every `n` that is one less than a square. The guesses go down until they are there, so
+the fix stops at the first that does not. `main` reads the options of the command line, so `--limit 30` gives a slow machine more time.
+A call that crashes the interpreter is found in the same way. While it waits to be mended, `xcrash:"its number"` in the settings of the property keeps the suite passing.
 
 ## Two versions that both refuse
 
