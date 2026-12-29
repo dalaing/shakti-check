@@ -20,7 +20,7 @@ draws, a list or dict of generators, or any other value, which stands for itself
 
 `gen` is one generator, for a property of one argument; a list, one for each argument; or a dict, by the arguments'
 names. Every name must be a parameter, one with a default included, and every parameter without a default must have a
-generator; but a property with one parameter that is not among the names gets the whole dict. A list is always one for each
+generator; but a property with one parameter that is not among the names gets the whole dict. So does what `like` makes of a dict: for `like({"x": 1})`, a property of `x` gets the int, and one of `d` the dict. A list is always one for each
 argument: for a property of a constant list, write `qc.just([1, 2])`. If `prop` is `None`, the check is that
 generating does not fail, which is how a state machine is run.
 
@@ -97,7 +97,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `known` | how many of the examples that passed each mask excused |
 | `flaky` | the failure does not come every time with the same choices. If it did not come the second time it was not shrunk |
 | `saved` | it is the failure that an earlier run saved under this name, tried first. The report says so in place of the seed, which had no part in it |
-| `stale` | (`recheck`) the choices no longer fit the generator |
+| `stale` | (`recheck`) the choices no longer fit the generator. The report says so, of a pass too: it was another input that passed |
 | `secs` | time taken |
 
 A run stops at the first failure; when every input has been listed, if the choices that make them go together in at most `n` ways; or at `n` tests, unless the rate
@@ -144,7 +144,7 @@ Each shrinks towards the value given last.
 | `floats(lo, hi, special:False)` | a finite float; with `special`, also nan, the infinities and `-0.0`. The ends of a range, and 0 if it is inside, come up often. In a range whose ends are both under 4e18 the values are multiples of powers of two, so that one with 0 in it gives nothing nearer 0 than a 2^62nd of its greater end, but 0. Towards whole numbers near 0 |
 | `strs(alphabet, lo, hi)` | a str of `lo` to `hi` characters; `qc.AZ` (letters, digits, space) if no alphabet is given, `qc.BYTES` for any byte but 0. Towards `""` and the first characters |
 | `chars(alphabet)` | a char |
-| `dates(lo, hi)` | a date from one to the other, given as dates or `"2024-02-29"`, and `datetimes` likewise. Shakti has dates from 1900-01-01 to 9999-12-31 only |
+| `dates(lo, hi)` | a date from one to the other, given as dates or `"2024-02-29"`, and `datetimes` likewise. Shakti has dates from 1900-01-01 to 9999-12-31 only. A day that there is not, such as `"2024-02-30"`, is refused |
 | `times()` | a time of day |
 | `datetimes(lo, hi)` | a datetime on such a date |
 | `elements(xs)` | an item of a list, vector or str, or a row of a matrix; the first |
@@ -154,12 +154,12 @@ Each shrinks towards the value given last.
 | `specials(xs, g)` | a value of `g`, or now and then one of `xs` |
 | `just(x)` | `x`, even if it is a function or looks like a generator |
 | `lists(g, lo, hi, unique:False)` | a list of values of `g`; a vector or matrix when a literal of them would be. With `unique` no value comes twice (see [Distinct values](#distinct-values)). Towards the shortest |
-| `vectors(kind, lo, hi, of)` | a vector: `kind` is `"int"`, `"float"`, `"bool"` or `"char"`, even when empty. The floats are finite, as those of `floats()` are, in `matrices` and `like` too; for nan and the infinities, `of:qc.floats(special:True)` |
+| `vectors(kind, lo, hi, of)` | a vector: `kind` is `"int"`, `"float"`, `"bool"` or `"char"`, even when empty. The floats are finite, as those of `floats()` are, in `matrices` and `like` too; for nan and the infinities, `of:qc.floats(special:True)` What `of` gives must be of the kind, or an int for a float |
 | `matrices(kind, rows, cols, of)` | a matrix; `rows` and `cols` are `[lo, hi]` or a number, `[1, 4]` if left out. One of no rows has its width all the same, and is shown as `matrix[int](0 by 3)` |
 | `bulk(lo, hi, least, most)` | a long `list[int]` as a single choice, for large data; quick to draw and to shrink. Up to 1000 times the size if `most` is left out. When thousands of its items matter, shrinking may reach the setting `shrinks` first, and the report says so |
 | `dicts(keys, vals, lo, hi)` | a dict of `lo` to `hi` distinct keys |
 | `tables(cols, lo, hi, key)` | a table from a dict of generators, one for each column; `key` names columns whose combinations are distinct, whatever kinds of column they are |
-| `ascending(first, step)` | a column that starts at a value of `first` and grows by values of `step` |
+| `ascending(first, step)` | a column that starts at a value of `first` and grows by values of `step`, from 0. A number, or a date (a step is an int of days), time or datetime (of milliseconds); past the last there is, it stays at the last. Anything else is refused |
 | `distinct(g)` | a column of distinct values |
 | `dependent(f)` | a column whose value is drawn from `f(row)`, the row a dict of the columns before it |
 | `trees(leaf, node, lo:2, hi)` | a tree of up to `size` nodes, its leaves not counted; `node(kids)` builds one from the list of its children. Towards a leaf |
@@ -167,7 +167,7 @@ Each shrinks towards the value given last.
 | `atoms()` | an int, float, bool, char, str, date, time, datetime or `None` |
 | `errors(messages)` | an error value |
 | `values(depth:3)` | a value of any type but a function, an error or an instance of a class: atoms, vectors, matrices, tables with columns of atoms, and lists and dicts of any of them |
-| `like(x)` | values shaped like `x`: its type, a dict's keys, a table's columns, an instance's class and fields |
+| `like(x)` | values shaped like `x`: its type, a dict's keys, a table's columns, an instance's class and fields. An empty vector or column goes by its type. One that has none, as in `table(s:[])` or `[]`, is refused, as it does not say what it holds |
 
 Where a function makes a value, in `map`, `composite` and `trees`, and as a machine's `start`, `run` or `next`, a class will do: `qc.ints().map(Point)`. So will one that draws in an
 `__init__` without arguments, as a generator. Where the answer is a verdict or a generator it is refused, as a call of a class gives neither.
@@ -260,12 +260,12 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `same(a, b, how)` | whether they are, without failing. It only answers: two errors with one message are the same to it, so a name that is misspelt on both sides is too |
 | `diff(a, b, how)` | where they differ: a list of dicts `path why a b`, at most 50; errors as in `same` |
 | `outcome(f, *args)` | what `f(*args)` does, as data: `{"ok": True, "value": v}` or `{"ok": False, "error": message}`, raised or given |
-| `note(x)` | show `x` in the report if this example fails |
+| `note(x)` | show `x` in the report if this example fails. An error value fails it, here and in `collect` and `label` |
 | `assume(ok)` | discard the example unless `ok`. Like `note`, `label` and `cover` it is refused outside a check |
 | `discard()` | discard it. An example that is discarded stays so, even if a `try` or `outcome` around the call catches the error |
 | `label(s)`, `classify(s, ok)`, `collect(x)` | count the example under `s`; if `ok`; under its value |
 | `cover(s, pct, ok)` | the same, and ask for at least `pct` percent, from 0 to 100 |
-| `show(v)` | a value as reports write it, with every digit of a float; an instance as `instance({"x": 1})`, by its fields, since the language does not tell the name of its class |
+| `show(v)` | a value as reports write it, with every digit of a float; an instance as `instance({"x": 1})`, by its fields, since the language does not tell the name of its class, and `<cycle>` for a dict or instance inside itself |
 | `source(v)` | text that evaluates to `v` |
 
 `how` is `"same"`: the same types and values, nan the same as nan, `0.0` not the same as `-0.0`, dicts in the same
@@ -303,7 +303,7 @@ commands, so `qc.check(qc.machine(...), None)` is the whole test. `cmds` is a di
 | `gen(model)` | the generator of its input |
 | `run(input)` | call the real system |
 | `post(model, input, answer)` | was the answer right, by the model before |
-| `next(model, input, answer)` | the model after; `None` keeps the one it was given, for a model changed in place |
+| `next(model, input, answer)` | the model after; `None` keeps the one it was given, for a model changed in place. A function gives its last line, so one that ends in a call such as `model.append(x)` makes what that call gives the model, if it gives anything: end it with `return None` or `return model` |
 | `w` | how likely it is to be chosen (1) |
 | `errors` | `True`: an error from `run` is its answer, given to `post` and `next`, not a failure. `eq` fails with an error that it is given, so ask `same`, or have `run` call `outcome` |
 
@@ -352,7 +352,7 @@ It covers failures, and not mistakes, which fail the suite all the same:
   defined, `'f' is not callable` (what a call of a function that does not exist says), a method that the value does not have, an argument missing, unknown or too many.
 
 A method of `None` counts as a failure, since a missing value leads to it, and so does an attribute that is not found. If one of the errors above is the finding, compare it by way of
-`qc.outcome`, and the property fails with a diff. An error that `outcome`, `same` or a `try` has taken in is not seen here, so see the property fail without `xfail` first.
+`qc.outcome`, and the property fails with a diff. It is a failure of the property that it covers. A `cover` that is not met, an error in a generator, and a run that gives up for its discards fail the suite, and the report says which. An error that `outcome`, `same` or a `try` has taken in is not seen here, so see the property fail without `xfail` first.
 
 ## More than one module
 

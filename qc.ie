@@ -399,29 +399,35 @@ def _called(f):
         return _draw(r)
     return _made(r, "a function that draws", "draw from it with qc.draw")
 
-def _copy(v):
-    """v with containers of its own, so that a property which changes its input changes nothing else."""
+def _copy(v, up:[], new:[]):
+    """v with containers of its own, so that a property which changes its input changes nothing else.
+    `up` are the dicts it is in and `new` their copies: one inside itself has a copy inside itself."""
     t : type(v)
     if t = "list":
         r : []
         for x in v:
-            r.append(_copy(x))
+            r.append(_copy(x, up, new))
         return r
     if t = "dict":
         if "_d" in v and "_l" in v:     # a generator never changes
             return v
+        i : _within(v, up)
+        if i >= 0:
+            return new[i]
         d : {}
+        up : _and(up, v)
+        new : _and(new, d)
         c : v.get("__class__")          # with its class and its methods, an instance's copy is an instance
         if not _none(c):
             d["__class__"] : c
         for k, x in v:
             if k not in d:
-                d[k] : _copy(x)
+                d[k] : _copy(x, up, new)
         return d
     if t = "table":
         d : {}
         for k in v.keys():
-            d[k] : _copy(v[k])
+            d[k] : _copy(v[k], up, new)
         return table(d)
     if t.startswith("list[") or t.startswith("matrix"):
         return v[:]
@@ -1006,12 +1012,26 @@ def vectors(kind, lo:0, hi:None, of:None):
     g : _kind(kind, "vectors") if _none(of) else of
     _kind(kind, "vectors")
     _span_of(lo, hi, "vectors")
-    return Gen(lambda: _vec(_many(lambda: _draw(g), lo, hi), kind), "list")
+    return Gen(lambda: _vec(_many(lambda: _draw(g), lo, hi), kind, not _none(of)), "list")
 
-def _vec(xs, kind):
+def _vec(xs, kind, given):
     if len(xs) = 0:
         return _copy(_NIL[kind])
+    if given:
+        xs : _ofkind(xs, kind, "vectors")
     return _norm(xs)
+
+def _ofkind(xs, kind, what):
+    """Items drawn from a generator of the user's, each of the kind; an int will do for a float."""
+    r : []
+    for x in xs:
+        if kind = "float" and type(x) = "int":
+            x : float(x)
+        if type(x) != kind:
+            _raised(x)
+            raise "qc: " + what + "(" + repr(kind) + ", of): `of` gave " + _cut_to(show(x), 40) + ", of the type " + type(x)
+        r.append(x)
+    return r
 
 def matrices(kind, rows:None, cols:None, of:None):
     """A matrix[kind]; rows and cols are ranges, [1, 4] if left out."""
@@ -1027,23 +1047,23 @@ def matrices(kind, rows:None, cols:None, of:None):
     cc : _rng(cc, "matrices")
     if cc[0] < 1:
         raise "qc: matrices: a matrix has at least one column"
-    return Gen(lambda: _matrix(g, kind, rr[0], rr[1], cc), "matrix")
+    return Gen(lambda: _matrix(g, kind, rr[0], rr[1], cc, not _none(of)), "matrix")
 
-def _matrix(g, kind, rlo, rhi, cc):
+def _matrix(g, kind, rlo, rhi, cc, given):
     c : _ch(cc, "u")
-    m : _many(lambda: _row(g, c), rlo, rhi)
+    m : _many(lambda: _row(g, c, kind if given else ""), rlo, rhi)
     if len(m) = 0:
         return [_norm(_times(_KIND1[kind], c))][:0]     # no rows, and as wide as any
     return _norm(m)
 
-def _row(g, c):
+def _row(g, c, kind):
     r : []
     for j in range(c):
         b : _beg()
         x : _draw(g)
         _end(b, "col" + str(j))
         r.append(x)
-    return _norm(r)
+    return _norm(r if kind = "" else _ofkind(r, kind, "matrices"))
 
 _KIND1 : {"int": 0, "float": 0.0, "bool": False, "char": char(0)}
 
@@ -1224,6 +1244,8 @@ def _days(x):
     if type(x) = "str":
         try:
             d : date(x)
+            if type(d) = "date" and str(d) != x:        # the 30th of February is taken for the 1st of March
+                d : None
         except as e:
             d : e
     if type(d) != "date":
@@ -1325,8 +1347,8 @@ def _pair(u, vals):
 # A column constraint is a Gen whose _k says what `tables` must do; drawn anywhere else it is its plain part.
 
 def ascending(first, step):
-    """A column that never decreases: `first` draws row 0, and each later row adds a value of `step`,
-    which must not be negative. The order is in the choices, so shrinking cannot lose it."""
+    """A column that never decreases: `first` draws row 0, a number, date, time or datetime, and each later row adds a
+    value of `step`, which must not be negative: days for a date, milliseconds for a time or datetime. The order is in the choices, so shrinking cannot lose it."""
     return Gen(lambda: _draw(first), "asc", None, {"is": "asc", "a": first, "b": step})
 
 def distinct(g):
@@ -1431,6 +1453,42 @@ def _keygen(cols, keyed):
         gs.append(cols[c])
     return Gen(lambda: _tuple(gs), "key", lambda: _product(gs))
 
+def _plus(x, d):
+    """The next value of a column in order: a step d after x. Past the last there is, it is the last."""
+    t : type(x)
+    _raised(x)
+    if not _num(type(_raised(d))):
+        raise "qc: ascending: a step is a number, not " + type(d)
+    if not (d >= 0):
+        raise "qc: ascending: a step must not be negative"
+    if t = "date" or t = "time" or t = "datetime":
+        if type(d) != "int":
+            raise "qc: ascending: a step of a " + t + " is an int, of " + ("days" if t = "date" else "milliseconds") + ", not " + type(d)
+        s : str(x)
+        if t = "date":
+            z : _days(x) + d
+            return date(_ymd(z if type(z) = "int" and z < _LASTDAY else _LASTDAY, "-"))
+        day : 0 if t = "time" else _days(s[:10].replace(".", "-"))
+        z : day * 86400000 + _millis(s[-12:]) + d
+        top : ((1 if t = "time" else _LASTDAY + 1) * 86400000) - 1
+        z : z if type(z) = "int" and z < top else top
+        return time_ms(z) if t = "time" else _dt(z // 86400000, z % 86400000)
+    try:
+        r : x + d
+    except as e:
+        r : e
+    if t = "int" and type(d) = "int" and type(r) = "float":
+        return _MAX
+    if type(r) != t and not (t = "int" and type(r) = "float"):
+        raise "qc: ascending: the column holds numbers, dates, times or datetimes, and a step cannot be added to a " + t
+    return r
+
+_LASTDAY : 2932896                      # 9999-12-31
+
+def _millis(s):
+    """The milliseconds of HH:MM:SS.mmm."""
+    return ((int(s[:2]) * 60 + int(s[3:5])) * 60 + int(s[6:8])) * 1000 + int(s[9:])
+
 def _tuple(gs):
     r : []
     for g in gs:
@@ -1472,12 +1530,11 @@ def _rowof(cols, marks, st, keyed, last):
                 r[c] : _draw(g)
         elif w = "asc":
             if not _none(last.get(c)):
-                d : _draw(k["b"])
-                if d < 0:
-                    raise "qc: ascending: a step must not be negative"
-                r[c] : last[c] + d
+                r[c] : _plus(last[c], _draw(k["b"]))
             else:
                 r[c] : _draw(k["a"])
+                if _none(r[c]):         # None stands for no row yet
+                    raise "qc: ascending: the first value is None, and nothing can be added to that"
             last[c] : r[c]
         elif w = "uniq":
             r[c] : _udraw(st[c])
@@ -1585,6 +1642,13 @@ def atoms():
 
 def errors(msgs:["division by zero", "modulo by zero"]):
     """An error value. (An error that a function of yours returns is taken for a mistake, and raised.)"""
+    ok : type(msgs) = "list" and len(msgs) > 0
+    if ok:
+        for m in msgs:
+            ok : ok and type(m) = "str"
+    if not ok:
+        _raised(msgs)
+        raise "qc: errors takes a list of messages, not " + show(msgs)
     return Gen(lambda: _err(msgs[_ch([0, len(msgs) - 1, 0], "u")]), "err")
 
 def _err(m):
@@ -1660,10 +1724,10 @@ def like(x):
     if t = "table":
         d : {}
         for k in x.keys():
-            d[k] : _likecol(x[k])
+            d[k] : _likecol(x[k], "the column " + repr(str(k)))
         return tables(d)
     if t = "list":
-        return lists(_likecol(x))
+        return lists(_likecol(x, "an empty list"))
     if t.startswith("list["):
         return vectors(t[5:-1])
     if t.startswith("matrix"):
@@ -1676,7 +1740,17 @@ def _with(x, f):
         x[k] : v
     return x
 
-def _likecol(xs):
+def _likecol(xs, what):
+    """A generator of items like those of a list or column. One that is empty has them by its type, if that says."""
+    t : type(xs)
+    if len(xs) = 0:
+        if t.startswith("list["):
+            return _KIND[t[5:-1]]
+        if not t.startswith("matrix"):
+            raise "qc: like: " + what + " has nothing in it, and no type to go by: write the generator, or give an example with a value"
+    if t.startswith("matrix"):
+        c : shape(xs)[1]
+        return vectors(t[7:-1], c, c)
     seen : {}
     gs : []
     for v in xs:
@@ -1684,8 +1758,6 @@ def _likecol(xs):
         if k not in seen:
             seen[k] : True
             gs.append(like(v))
-    if len(gs) = 0:
-        return ints()
     return gs[0] if len(gs) = 1 else one_of(gs)
 
 # ---- source text ------------------------------------------------------------------------------------
@@ -1813,31 +1885,63 @@ def join(*a, **kw):
 def _seq(t):
     return t.startswith("list") or t.startswith("matrix")
 
+def _is(a, b):
+    """Are two dicts one and the same? The language does not say, so something is put in one and looked for in the other."""
+    if len(a) != len(b) or len(a) = 0:
+        return False
+    k : "__class__" if "__class__" in a else a.keys()[0]
+    if k not in b:
+        return False
+    x : a[k]
+    a[k] : "qc: the same?"
+    y : b[k]
+    a[k] : x
+    return type(y) = "str" and y = "qc: the same?"
+
+def _within(v, up):
+    """The place in `up`, the dicts that v is in, where v itself is; -1 if it is not."""
+    for i in range(len(up)):
+        if _is(up[i], v):
+            return i
+    return -1
+
+def _and(up, v):
+    r : up[:]
+    r.append(v)
+    return r
+
 def show(v):
     """v as a report writes it: what repr gives, with every digit of a float (repr of a list[float] gives
-    six), and a table as its columns."""
+    six), and a table as its columns. A dict or instance inside itself is written <cycle>."""
+    return _show(v, [])
+
+def _show(v, up):
     t : type(v)
     if t = "table":
         p : []
         for k in v.keys():
-            p.append(show(k) + ": " + show(v[k]))
+            p.append(show(k) + ": " + _show(v[k], up))
         return "table({" + ", ".join(p) + "})"
+    if t = "dict":
+        if _within(v, up) >= 0:
+            return "<cycle>"
+        up : _and(up, v)
     if t = "dict" and "__class__" not in v:
         p : []
         for k, x in v:
-            p.append(show(k) + ": " + show(x))
+            p.append(show(k) + ": " + _show(x, up))
         return "{" + ", ".join(p) + "}"
     if t = "list" or t = "list[float]" or t = "matrix[float]":
         if len(v) = 0:
             return "[]" if t = "list" else _bare(v, t)
         p : []
         for x in v:
-            p.append(show(x))
+            p.append(_show(x, up))
         return "[" + ", ".join(p) + "]"
     if t != "list[int]" and _seq(t) and len(v) = 0:
         return _bare(v, t)
     if t = "dict":                      # an instance; the language does not say of which class
-        return "<generator>" if is_gen(v) else "instance(" + show(_fields(v)) + ")"
+        return "<generator>" if is_gen(v) else "instance(" + _show(_fields(v), up) + ")"
     return repr(v)
 
 def _bare(v, t):
@@ -2026,6 +2130,7 @@ def close(a, b, rel:1e-9, abs_:0.0):
 def note(x):
     """Add x to the report, should this example fail."""
     _inrun("note")
+    _raised(x)
     _E["N"].append(_copy(x))
     return None
 
@@ -2063,6 +2168,7 @@ def classify(s, ok):
 
 def collect(x):
     """Count this example under its value."""
+    _raised(x)
     return label(show(x))
 
 def cover(s, pct, ok):
@@ -2510,7 +2616,7 @@ def _apply(gen, prop):
         ns : _params(prop, len(gen))
         if "\n" in ns:
             raise "qc: the property takes fewer arguments than the " + str(len(gen)) + " generators"
-        _nolack()
+        _nolack(gen)
         while len(ns) < len(gen):
             ns.append("x" + str(len(ns)))
         return {"call": lambda x: prop(*x), "names": ns, "how": "each"}
@@ -2526,11 +2632,12 @@ def _apply(gen, prop):
         f : _raised(eval("lambda f, a: f(" + ", ".join(p) + ")"))
         return {"call": lambda x: _byname(f, prop, x, by), "names": by, "how": "name"}
     ns : _params(prop, 1)
-    _nolack()
+    _nolack(gen)
     return {"call": prop, "names": ns if len(ns) = 1 and ns[0] != "\n" else ["x"], "how": "one"}
 
-def _nolack():
-    if _E["lack"] != "":
+def _nolack(gen):
+    """A parameter without a generator is a mistake; but if gen is an error, that is what to say, and drawing it does."""
+    if _E["lack"] != "" and type(gen) != "error":
         raise "qc: the property's parameter " + repr(_E["lack"]) + " has no generator (for several, give a list of generators)"
 
 def _byname(f, prop, x, ns):
@@ -4232,6 +4339,8 @@ def report(r):
     """The report of a result, a list of lines."""
     return _report(r, cfg)
 
+_STALE : "stale: the generator does not take these choices as they were recorded"
+
 def _report(r, c):
     out : []
     after : " after " + str(r["n"]) + (" test" if r["n"] = 1 else " tests")
@@ -4288,12 +4397,14 @@ def _report(r, c):
         if r["unsaved"] != "":
             out.append("not saved for the next run: " + r["unsaved"])
         if r["stale"]:
-            out.append("stale: the generator does not take these choices as they were recorded")
+            out.append(_STALE)
         if c["rerun"]:
             x : ""
             for k, v in r["settings"]:
                 x : x + ", " + k + ":" + str(v)
             out.append("rerun: qc.again()  or  qc.recheck(gen, prop, " + rerun(r["choices"]) + x + ")")
+    if r["stale"] and _STALE not in out:
+        out.append(_STALE)
     if len(r["cover"]) > 0:
         rows : []
         for s in r["cover"]:

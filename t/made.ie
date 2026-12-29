@@ -1,0 +1,130 @@
+# What the library works out for the user: never an error value kept in silence, and always of the type that was asked for.
+import h
+qc : h.qc
+T : h.t
+h.start("made")
+
+def rows(g, f, lo:4):
+    return qc.check(qc.tables({"at": g}, lo, 9), f, n:200, v:0, seed:3)
+def ordered(t):
+    x : t.at
+    for i in range(1, len(x)):
+        if type(x[i]) != type(x[0]) or not (x[i] >= x[i - 1]):
+            return False
+    return True
+def by(step):
+    """Is each row that step after the one before, as text?"""
+    return lambda t: qc.same([qc.show(t.at[0]), qc.show(t.at[1])], step)
+top : 9223372036854775807
+for c in [["dates", qc.ascending(qc.dates(), qc.ints(0, 40))], ["times", qc.ascending(qc.times(), qc.ints(0, 90000))], ["datetimes", qc.ascending(qc.datetimes(), qc.ints(0, 90000000))],
+          ["ints", qc.ascending(qc.ints(), qc.ints(0, 9))], ["floats", qc.ascending(qc.floats(-1e9, 1e9), qc.floats(0.0, 1.0))], ["floats by ints", qc.ascending(qc.floats(-1e9, 1e9), qc.ints(0, 3))]]:
+    r : rows(c[1], ordered)
+    T("ascending: " + c[0], [r["ok"], r["n"] = 200])
+def pair(a, d):
+    t : qc.example(qc.tables({"at": qc.ascending(a, d)}, 2, 2))
+    return str(t.at[0]) + " " + str(t.at[1])
+T("a step of a date is days, of a time milliseconds", [pair(date("2024-02-28"), 2) = "2024-02-28 2024-03-01", pair(date("1900-02-28"), 1) = "1900-02-28 1900-03-01", pair(time_ms(59999), 2) = str(time_ms(59999)) + " " + str(time_ms(60001)),
+    pair(datetime("2023.12.31T23:59:59.999"), 1) = str(datetime("2023.12.31T23:59:59.999")) + " " + str(datetime("2024.01.01T00:00:00.000"))])
+T("past the last there is the last again", [pair(date("9999-12-31"), 5) = "9999-12-31 9999-12-31", pair(date("2024-01-01"), top) = "2024-01-01 9999-12-31", pair(time_ms(86399999), 1) = str(time_ms(86399999)) + " " + str(time_ms(86399999)),
+    pair(top - 1, 5) = str(top - 1) + " " + str(top), pair(datetime("9999.12.31T23:59:59.999"), 7).endswith(str(datetime("9999.12.31T23:59:59.999")))])
+bad : []
+for c in [["strs", qc.strs(), 1], ["bools", qc.bools(), 1], ["chars", qc.chars(), 1], ["a str step", 1, "a"], ["dates by floats", qc.dates(), 1.5], ["None", None, 1], ["nan", 1.0, 1e308 * 10 - 1e308 * 10], ["negative", 1, -1], ["negative days", qc.dates(), -1]]:
+    a : c[1]
+    d : c[2]
+    if not h.says(lambda: qc.example(qc.tables({"at": qc.ascending(a, d)}, 3, 3)), "qc: ascending"):
+        bad.append(c[0])
+T("ascending: what cannot be added to is refused: " + ", ".join(bad), len(bad) = 0)
+r : rows(qc.ascending(qc.strs(), 1), lambda t: True)
+T("and a check of it fails", [not r["ok"], r["why"] = "error"])
+
+# every generator with something odd in each place: it refuses, or what it makes has no error in it
+def holds(v):
+    t : type(v)
+    if t = "error":
+        return True
+    if t = "list":
+        for x in v:
+            if holds(x):
+                return True
+    if t = "dict" or t = "table":
+        for k in v.keys():
+            if type(k) != "str":
+                continue
+            if k != "__class__" and holds(v[k]):
+                return True
+    return False
+odd : [-1, 3, 1.5, 1e308 * 10 - 1e308 * 10, "a", "", None, True, char(65), [], [1, "a"], {}, {"a": 1}, date("2024-01-01"), time_ms(5), datetime("2024.01.01T00:00:00.000"), qc.strs(), qc.dates(), lambda: "a", lambda x: x + 1]
+i1 : qc.ints(0, 9)
+M : {"ints 1": lambda x: qc.ints(x, 9), "ints 2": lambda x: qc.ints(0, x), "ints 3": lambda x: qc.ints(0, 9, x), "widening": lambda x: qc.ints(qc.widening(0, x)), "widening 1": lambda x: qc.ints(qc.widening(x, 9)), "bools": lambda x: qc.bools(x), "elements": lambda x: qc.elements(x),
+     "one_of": lambda x: qc.one_of([x, 1]), "frequency": lambda x: qc.frequency([[x, 1], [1, 2]]), "optional": lambda x: qc.optional(x), "optional p": lambda x: qc.optional(1, x), "map": lambda x: qc.mapped(x, lambda y: y + 1), "small": lambda x: qc.small(x), "resize": lambda x: qc.resize(x, i1), "lists": lambda x: qc.lists(x),
+     "lists lo": lambda x: qc.lists(1, x, 5), "lists hi": lambda x: qc.lists(1, 0, x), "unique": lambda x: qc.lists(x, 0, 3, unique:True), "vectors": lambda x: qc.vectors(x), "vectors of": lambda x: qc.vectors("int", 1, 3, x), "vectors of floats": lambda x: qc.vectors("float", 1, 3, x), "matrices of": lambda x: qc.matrices("int", 2, 2, x), "matrices": lambda x: qc.matrices("int", x, 2),
+     "bulk": lambda x: qc.bulk(0, x), "strs": lambda x: qc.strs(x), "chars": lambda x: qc.chars(x), "floats": lambda x: qc.floats(x), "floats 2": lambda x: qc.floats(0.0, x), "specials": lambda x: qc.specials([x], 1), "dates": lambda x: qc.dates(x), "dates 2": lambda x: qc.dates("2000-01-01", x), "datetimes": lambda x: qc.datetimes(x), "dicts": lambda x: qc.dicts(x, x, 0, 2),
+     "tables": lambda x: qc.tables({"a": x}, 0, 3), "ascending": lambda x: qc.tables({"a": qc.ascending(x, x)}, 0, 3), "ascending from": lambda x: qc.tables({"a": qc.ascending(x, 1)}, 0, 3), "ascending by": lambda x: qc.tables({"a": qc.ascending(1, x)}, 0, 3), "distinct": lambda x: qc.tables({"a": qc.distinct(x)}, 0, 1), "dependent": lambda x: qc.tables({"b": x, "a": qc.dependent(lambda r: qc.just(r["b"]))}, 0, 2),
+     "key": lambda x: qc.tables({"a": x}, 0, 1, key:"a"), "recursive": lambda x: qc.recursive(x, lambda k: qc.lists(k, 0, 2), 2), "recursive p": lambda x: qc.recursive(1, lambda k: qc.lists(k, 0, 2), 2, x), "trees": lambda x: qc.resize(5, qc.trees(x, lambda k: k)), "errors": lambda x: qc.composite(lambda: str(qc.draw(qc.errors(x)))), "like": lambda x: qc.like(x), "a list": lambda x: [x, 1], "a dict": lambda x: {"a": x}}
+bad : []
+for n, f in M:
+    for x in odd:
+        r : qc.outcome(lambda: qc.sample(f(x), 6))
+        if r["ok"]:
+            if holds(r["value"]) or len(r["value"]) != 6:
+                bad.append(n + " " + qc.show(x))
+T("no generator makes an error of its own: " + ", ".join(bad), len(bad) = 0)
+
+# like
+E : [["ints", range(0), "list[int]"], ["floats", [1.0][:0], "list[float]"], ["bools", [True][:0], "list[bool]"], ["chars", 0x4141[:0], "list[char]"]]
+bad : []
+for c in E:
+    t : table(a:c[1], k:range(0))
+    r : qc.check(qc.like(t), lambda u: type(u.a) = c[2], v:0)
+    s : qc.check(qc.like(c[1]), lambda u: type(u) = c[2], v:0)
+    if not r["ok"] or not s["ok"]:
+        bad.append(c[0])
+T("like: a column with no rows, by its type: " + ", ".join(bad), len(bad) = 0)
+full : table(i:[1], f:[1.5], b:[True], s:["x"], d:[date("2024-01-01")], t:[time_ms(1)], dt:[datetime("2024.01.01T00:00:00.000")], c:[char(65)])
+r : qc.check(qc.like(full), lambda u: len(u) = 0 or [type(u.i[0]), type(u.f[0]), type(u.b[0]), type(u.s[0]), type(u.d[0]), type(u.t[0]), type(u.dt[0]), type(u.c[0])] = ["int", "float", "bool", "str", "date", "time", "datetime", "char"], v:0)
+T("like: a column of every kind", [r["ok"], r["n"] = 100])
+T("like: what is empty and does not say of what", [h.says(lambda: qc.like(table(s:[])), "qc: like: the column \"s\" has nothing in it"), h.says(lambda: qc.like([]), "qc: like: an empty list has nothing in it"), h.says(lambda: qc.like({"a": []}), "qc: like: an empty list"),
+    qc.minimal(qc.like({})) = {}, qc.minimal(qc.like("")) = ""])
+
+# vectors of a kind
+T("vectors: what `of` gives is of the kind", [h.says(lambda: qc.example(qc.vectors("int", 2, 2, qc.floats(0.5, 0.75))), "qc: vectors(\"int\", of): `of` gave"), h.says(lambda: qc.example(qc.vectors("bool", 2, 2, qc.ints())), "qc: vectors("), h.says(lambda: qc.example(qc.matrices("int", 2, 2, qc.strs())), "qc: matrices("),
+    type(qc.example(qc.vectors("float", 3, 3, qc.ints(0, 9)))) = "list[float]", type(qc.example(qc.matrices("float", 3, 3, qc.ints(0, 9)))) = "matrix[float]", type(qc.example(qc.vectors("float", 3, 3, qc.elements([1, 2.5])))) = "list[float]"])
+
+# in a property
+T("collect and note of an error fail", [qc.check(1, lambda x: [qc.collect(1 // 0), True][1], v:0)["err"] = "division by zero", qc.check(1, h.mid(lambda: qc.collect(srted(1))), v:0)["err"] = "'srted' is not callable", qc.check(1, h.mid(lambda: qc.note(1 // 0)), v:0)["err"] = "division by zero",
+    qc.check(1, h.mid(lambda: qc.assume(1 // 0)), v:0)["err"] = "division by zero", qc.check(1, h.mid(lambda: qc.classify("a", 1 // 0)), v:0)["err"] = "division by zero", qc.check(1, h.mid(lambda: qc.cover("a", 5, 1 // 0)), v:0)["err"] = "division by zero"])
+r : qc.check([qc.ints(), 1 // 0], lambda x, y: True, v:0)
+T("an error among the generators is what is told", [r["why"] = "error", r["err"] = "division by zero"])
+r : qc.check(qc.nothing(), lambda x, y: True, v:0)
+T("or for them", [r["why"] = "error", "'nothing'" in r["err"]])
+
+# dates as they are written
+T("a day that there is not is refused", [h.says(lambda: qc.dates("2024-13-01"), "qc: dates and"), h.says(lambda: qc.dates("2024-02-30", "2025-01-01"), "qc: dates and"), h.says(lambda: qc.datetimes("2023-02-29"), "qc: dates and"), h.says(lambda: qc.dates("2024-2-9"), "qc: dates and"), qc.minimal(qc.dates("2024-02-29")) = date("2024-02-29")])
+
+# what holds itself
+class Node:
+    def __init__(v):
+        self.v : v
+        self.me : None
+        self.kids : []
+def loop(v):
+    a : Node(v)
+    b : Node(0)
+    a.me : a
+    b.me : a
+    a.kids : [b, 1]
+    return a
+r : qc.check(qc.ints(0, 9).map(loop), lambda a: a.v < 5, v:0)
+T("an instance in itself is shown", [r["why"] = "falsified", qc.report(r)[1] = "a: instance({\"v\": 5, \"me\": <cycle>, \"kids\": [instance({\"v\": 0, \"me\": <cycle>, \"kids\": []}), 1]})"])
+d : {"a": 1}
+d["d"] : d
+c : qc.example(qc.just(d))
+c["a"] : 2
+T("a dict too, and a copy of one is in itself, and by itself", [qc.show(d) = "{\"a\": 1, \"d\": <cycle>}", c["d"]["a"] = 2, d["d"]["a"] = 1])
+a : Node(1)
+T("the same one twice is no cycle", [qc.show([a, a]) = "[" + qc.show(a) + ", " + qc.show(a) + "]", "cycle" not in qc.show({"a": {"x": 1}, "b": {"x": 1}}), "cycle" not in qc.show({"x": {"x": {"x": 1}}})])
+
+# a recheck that passes with choices that do not fit
+o : h.child("import qc\nqc.recheck(qc.lists(qc.ints(0, 9)), lambda x: True, [1, 50, 7, 7])\nqc.recheck(qc.ints(0, 9), lambda x: True, [5])\n")["out"]
+T("a pass whose choices did not fit says so", o = "ok 1 test\nstale: the generator does not take these choices as they were recorded\nok 1 test\n")
+h.done()

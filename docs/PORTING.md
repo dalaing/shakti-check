@@ -79,7 +79,8 @@ that a listing said to be whole is (`t/whole.ie`).
 - **Size and replay.** The shrinker works at the full size, so the rerun line needs no more than the choices. When a failure
   comes only at the size it was drawn at, the line gives that size. It gives `choices`, `depth` and `tries` too, where they are not
   what `qc.cfg` has or not what the library comes with.
-- **Instances of classes are copied**, field by field, as other values are, so that each example has its own. One that holds itself cannot be.
+- **Instances of classes are copied**, field by field, as other values are, so that each example has its own. One that holds itself has a copy that holds itself. The language does not tell whether two values are the same one, so a field is
+  changed for a moment in one and looked for in the other.
 - **Distinct means distinct by value**, whatever asks for it: `1`, `1.0` and `True` are one, as they are for a dict, because a
   list of ints and floats is packed into floats. An example whose values become equal when packed is discarded.
 - **The command line comes first**, then an entry's own settings, then those given to `main`, then `qc.cfg`.
@@ -102,6 +103,7 @@ that a listing said to be whole is (`t/whole.ie`).
 - **A class is taken for a function that makes a value**, since it can be called, and refused where a verdict or a generator is wanted.
 - **A long list is made plain before it is made short**: its items go to their simplest all together, then by halves. When the length is what matters that is most of the work, and
   of items that are alike the shrinker has to drop only one to know about the others.
+- **An empty column or list without a type is refused by `like`**, rather than taken for ints.
 - **A long block is shrunk from the coarse to the fine**: chunks dropped, chunks to the origin, all items as near as they can come together; single items come last of all passes, so that they
   use up no attempts that the other choices need.
 - **Ids given to `unmask` that no mask has** are told of after a run and not refused, since the mask may be registered later, and `QC_UNMASK` may be set for several scripts.

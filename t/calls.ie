@@ -63,11 +63,7 @@ bad : []
 for c in [["note", lambda x: [qc.note(), True][1]], ["cover", lambda x: [qc.cover("a", 5), True][1]]]:
     if qc.check(1, c[1], v:0)["ok"]:
         bad.append(c[0])
-def mid(f):
-    def p(x):
-        f()
-        return True
-    return p
+mid : h.mid
 for c in [["note", mid(lambda: qc.note())], ["assume", mid(lambda: qc.assume())], ["cover", mid(lambda: qc.cover("a", 5))], ["cover pct", mid(lambda: qc.cover("a", "5", True))],
           ["label", mid(lambda: qc.label(5))], ["classify", mid(lambda: qc.classify("a"))], ["collect", mid(lambda: qc.collect())], ["eq", mid(lambda: qc.eq(1))], ["eq differs", mid(lambda: qc.eq(1, 2))],
           ["close", mid(lambda: qc.close(1))], ["discard", mid(lambda: qc.discard(1))], ["excuse", mid(lambda: qc.excuse("a", 1))]]:
