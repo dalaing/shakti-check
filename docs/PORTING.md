@@ -95,6 +95,8 @@ that a listing said to be whole is (`t/whole.ie`).
 - **`main` takes `count`**, how many properties there are to be. No other way was found to notice a decorator with a misspelt name, or a module that was not joined.
 - **`xfail` hides failures, not mistakes**, as far as the message tells them apart: an undefined name, and any message of `qc` itself, are mistakes. An error in a
   call or a method may be the finding, so it is not.
+- **A long block is shrunk from the coarse to the fine**: chunks dropped, chunks to the origin, all items as near as they can come together; single items come last of all passes, so that they
+  use up no attempts that the other choices need.
 - **Ids given to `unmask` that no mask has** are told of after a run and not refused, since the mask may be registered later, and `QC_UNMASK` may be set for several scripts.
 - **`excuse` gives `False`**, not `None`, when no mask explains a mismatch: a property may end in `or`, and `None` passes.
 - **Floats are finite unless asked for**, in vectors, matrices and what `like` makes as in `floats()`. `atoms` and `values`, which are for anything there is, have the others.

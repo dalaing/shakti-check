@@ -79,6 +79,19 @@ to("distinct items", L, lambda x: len(group(x)) < 6, "[0, 1, 2, 3, 4, 5]")
 to("lists in lists", qc.lists(qc.lists(qc.ints(0, 9))), lambda x: tot(x) < 6, "[[0, 0, 0, 0, 0, 0]]")
 to("an item that must follow another", qc.lists(qc.ints(0, 9)), lambda x: not after(x, 7, 3), "[7, 3]")
 to("a block of ints, kept as one choice", qc.bulk(0, 1000000), lambda x: len(x) = 0 or max(x) < 5000, "[5000]")
+def few(b):
+    """The length of a block, and the items that are not at 0."""
+    return qc.show([len(b), b[b != 0]])
+for c in [["a late item", qc.bulk(0, 1000, 300, 400), lambda x: x[250] < 5, "[300, [5]]"],
+          ["two late ones", qc.bulk(0, 1000, 3000, 9000), lambda x: x[1500] < 5 or x[2900] < 77, "[3000, [5, 77]]"],
+          ["a late one below 0", qc.bulk(-1000, 1000, 1000, 1200), lambda x: x[700] > -9, "[1000, [-9]]"],
+          ["a very long one", qc.bulk(0, 1000, 20000, 40000), lambda x: x[19000] < 5, "[20000, [5]]"]]:
+    r : qc.check(c[1], c[2], v:0, seed:5)
+    T("a block, " + c[0], [few(r["args"][0]) = c[3], r["unfinished"] = "", r["attempts"] < 400])
+r : qc.check(qc.bulk(0, 1000, 1000, 1200), lambda x: min(x) < 3, v:0, seed:5)
+T("a block whose items all matter: as near as they can come, and it says that it stopped", [r["args"][0] = range(1000) * 0 + 3, r["unfinished"] != "", r["attempts"] = 2000])
+r : qc.check([qc.bulk(0, 1000, 2500, 2500), qc.lists(qc.ints())], lambda x, y: len(y) < 3 or min(x) < 1, v:0, seed:5, n:500)
+T("and it keeps nothing else from being shrunk", [r["args"][1] = [0, 0, 0], r["unfinished"] != ""])
 to("a str", qc.strs(), lambda x: "b" not in x, "\"b\"")
 to("a dict", qc.dicts(qc.strs("ab"), qc.ints()), lambda d: len(d.keys()) < 3, "{\"\": 0, \"a\": 0, \"b\": 0}")
 

@@ -3379,38 +3379,112 @@ def _who():
 # the passes
 
 def _p_blocks():
-    """Blocks: drop chunks, by halves; then all items to the origin; then each item."""
+    """Blocks: drop large chunks; then all items to the origin, or else chunks of them, and
+    then the rest as near it as they can all come. _p_items does what is left."""
     s : _S
     s["pass"] : "block"
     i : 0
     while i < len(s["c"]):
         if not _isint(i):
-            g : 2
-            while not _spent():
-                b : s["c"][i]["b"]
-                n : len(b)
-                if n < 1 or g > 2 * n:
-                    break
-                w : max(1, n // g)
-                hit : False
-                a : 0
-                while a < n and not hit and not _spent():
-                    hit : _try(_set1(s["c"], i, {"b": catenate(b[:a], b[a + w:])}))
-                    a : a + w
-                if hit:
-                    g : max(2, g - 1)
-                elif w = 1:
-                    break
-                else:
-                    g : g * 2
+            _block_drop(i, 64)
             b : s["c"][i]["b"]
             o : s["r"][i][2]
             if len(b) > 0 and not (b = range(len(b)) * 0 + o):
                 if not _try(_set1(s["c"], i, {"b": range(len(b)) * 0 + o})):
-                    for k in range(min(len(b), 200)):
-                        _block_item(i, k, o)
+                    _block_chunks(i, o)
+                    _block_near(i, o)
         i : i + 1
     return None
+
+def _block_drop(i, most):
+    """Drop chunks of a block, by halves, down to one part in `most`. It is never made shorter than its range allows."""
+    s : _S
+    g : 2
+    while not _spent():
+        b : s["c"][i]["b"]
+        n : len(b)
+        free : n - s["r"][i][3]
+        if free < 1 or g > 2 * n or g > most:
+            return None
+        at : max(1, n // g)
+        w : min(at, free)
+        hit : False
+        a : 0
+        while a < n and not hit and not _spent():
+            hit : _try(_set1(s["c"], i, {"b": catenate(b[:a], b[a + w:])}))
+            a : a + at
+        if hit:
+            g : max(2, g - 1)
+        elif at = 1:
+            return None
+        else:
+            g : g * 2
+    return None
+
+def _p_items():
+    """Small chunks of a block dropped, and the items that are not at the origin, each by itself. It comes last:
+    there can be very many."""
+    s : _S
+    s["pass"] : "items"
+    for i in range(len(s["c"])):
+        if i < len(s["c"]) and not _isint(i):
+            _block_drop(i, _MAX)
+            for k in _off(i, s["r"][i][2]):
+                if _spent() or _isint(i):
+                    break
+                _block_item(i, k, s["r"][i][2])
+    return None
+
+def _off(i, o):
+    """The places of a block whose items are not at the origin."""
+    b : _S["c"][i]["b"]
+    return range(len(b))[b != o] if len(b) > 0 else range(0)
+
+def _block_near(i, o):
+    """The least distance from the origin that no item of a block has to pass."""
+    s : _S
+    b : s["c"][i]["b"]
+    lo : 0
+    hi : max(abs(b - o))
+    if type(hi) != "int" or hi < 0:     # a distance that no int holds
+        return None
+    while hi - lo > 1 and not _spent():
+        m : lo + (hi - lo) // 2
+        b : s["c"][i]["b"]
+        t : range(0)
+        for x in b:
+            t.append(o + m if x - o > m else o - m if x - o < 0 - m else x)
+        if _try(_set1(s["c"], i, {"b": t})):
+            hi : m
+        else:
+            lo : m
+    return None
+
+def _block_chunks(i, o):
+    """Runs of items to the origin, by halves: of the places that are not there yet, so that it is few attempts
+    when few items matter, however long the block."""
+    s : _S
+    g : 2
+    while not _spent():
+        ks : _off(i, o)
+        n : len(ks)
+        if n < 2 or g > 2 * n:
+            return None
+        w : max(1, n // g)
+        hit : False
+        a : 0
+        while a < n and not hit and not _spent():
+            b : s["c"][i]["b"][:]
+            for k in ks[a:a + w]:
+                b[k] : o
+            hit : _try(_set1(s["c"], i, {"b": b}))
+            a : a + w
+        if hit:
+            g : max(2, g - 1)
+        elif w <= 8:                    # one at a time is for _p_items
+            return None
+        else:
+            g : g * 2
 
 def _block_item(i, k, o):
     s : _S
@@ -3982,7 +4056,7 @@ def _p_columns():
     return None
 
 _PASSES : [_p_blocks, _p_discarded, _p_delete, _p_columns, _p_lengths, _p_simplest, _p_descend, _p_sort, _p_same, _p_each,
-           _p_pairs, _p_trade, _p_runs, _p_steps]
+           _p_pairs, _p_trade, _p_runs, _p_steps, _p_items]
 
 # ---- reports -------------------------------------------------------------------------------------------------
 

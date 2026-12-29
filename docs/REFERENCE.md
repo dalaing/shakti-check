@@ -156,7 +156,7 @@ Each shrinks towards the value given last.
 | `lists(g, lo, hi, unique:False)` | a list of values of `g`; a vector or matrix when a literal of them would be. With `unique` no value comes twice (see [Distinct values](#distinct-values)). Towards the shortest |
 | `vectors(kind, lo, hi, of)` | a vector: `kind` is `"int"`, `"float"`, `"bool"` or `"char"`, even when empty. The floats are finite, as those of `floats()` are, in `matrices` and `like` too; for nan and the infinities, `of:qc.floats(special:True)` |
 | `matrices(kind, rows, cols, of)` | a matrix; `rows` and `cols` are `[lo, hi]` or a number, `[1, 4]` if left out. One of no rows has its width all the same, and is shown as `matrix[int](0 by 3)` |
-| `bulk(lo, hi, least, most)` | a long `list[int]` as a single choice, for large data; quick to draw and to shrink. Up to 1000 times the size if `most` is left out |
+| `bulk(lo, hi, least, most)` | a long `list[int]` as a single choice, for large data; quick to draw and to shrink. Up to 1000 times the size if `most` is left out. When thousands of its items matter, shrinking may reach the setting `shrinks` first, and the report says so |
 | `dicts(keys, vals, lo, hi)` | a dict of `lo` to `hi` distinct keys |
 | `tables(cols, lo, hi, key)` | a table from a dict of generators, one for each column; `key` names columns whose combinations are distinct, whatever kinds of column they are |
 | `ascending(first, step)` | a column that starts at a value of `first` and grows by values of `step` |
