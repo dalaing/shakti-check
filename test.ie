@@ -1,0 +1,18 @@
+# Run the tests: SHAKTI=/path/to/shakti $SHAKTI test.ie [file ...], from this directory. Exits 1 if any fails.
+# Each file of t/ is a script, run in a process of its own by the interpreter that SHAKTI names (`shakti` on
+# the PATH, if it is not set).
+
+files : ["core", "gens", "dist", "shrink", "stop", "outcomes", "machine", "report", "known", "self", "suite", "docs"]
+if len(argv) > 1:
+    files : argv[1:]
+exe : getenv("SHAKTI")
+exe : "shakti" if type(exe) != "str" else exe
+t0 : clock()
+bad : 0
+for f in files:
+    r : sh("SHAKTI='" + exe + "' SHAKTI_LIB=\"$PWD\" '" + exe + "' t/" + f + ".ie </dev/null")
+    if type(r) != "int" or r != 0:
+        bad : bad + 1
+        print("FAIL " + f)
+print(str(len(files) - bad) + " of " + str(len(files)) + " files passed in " + str(int(clock() - t0)) + " s")
+exit(1 if bad > 0 else 0)

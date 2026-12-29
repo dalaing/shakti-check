@@ -1,0 +1,97 @@
+# The harness of the tests: t(name, ok) records one, and done() prints the totals and exits.
+import qc
+
+_T : {"file": "", "rows": [], "t0": clock()}
+_DEF : {}
+for k, v in qc.cfg:
+    _DEF[k] : v
+
+def start(file):
+    """Each file starts from the defaults, quiet, at seed 7, saving nothing."""
+    _T["file"] : file
+    for k, v in _DEF:
+        qc.cfg[k] : v
+    qc.cfg["v"] : 0
+    qc.cfg["seed"] : 7
+    qc.cfg["db"] : None
+    qc.remask()
+    qc.seed(7)
+    return None
+
+def t(name, ok):
+    """One test. ok is True, or a list of bools, one for each part: the report says which are not."""
+    k : type(ok)
+    if k = "bool":
+        good : ok
+    elif k = "list[bool]":
+        good : len(ok) > 0 and min(ok)
+        if not good:
+            name : name + " " + repr(ok)
+    else:
+        good : False
+        name : name + " (not a bool: " + (str(ok) if k = "error" else k + " " + repr(ok)) + ")"
+    _T["rows"].append([_T["file"], name, good])
+    if not good:
+        print("FAIL " + _T["file"] + ": " + name)
+    return None
+
+def done():
+    n : 0
+    for x in _T["rows"]:
+        if x[2]:
+            n : n + 1
+    k : len(_T["rows"])
+    print(_T["file"] + ": " + str(n) + " of " + str(k) + " passed, " + f"{clock() - _T['t0']:.1f} s")
+    exit(0 if n = k and k > 0 else 1)
+
+def err(f):
+    """The message f raises or gives, "" if neither."""
+    r : qc.outcome(f)
+    return "" if r["ok"] else r["error"]
+
+def says(f, text):
+    """Does f fail with a message that starts with text?"""
+    return err(f).startswith(text)
+
+def smallest(gen, prop, **kw):
+    """The arguments of the shrunk counterexample, or [] when prop holds."""
+    r : run(gen, prop, kw)
+    return [] if type(r["args"]) = "NoneType" else r["args"]
+
+def run(gen, prop, kw):
+    n : kw.get("n", 100)
+    s : kw.get("seed", 7)
+    return qc.check(gen, prop, n:n, seed:s)
+
+def every(seeds, f):
+    """Does f(seed) hold for each of them? Gives the seeds where it does not."""
+    bad : []
+    for s in range(1, seeds + 1):
+        ok : f(s)
+        if type(ok) != "bool" or not ok:
+            bad.append(s)
+    if len(bad) > 0:
+        print("  seeds: " + repr(bad))
+    return len(bad) = 0
+
+def _tmp(x):
+    d : getenv("TMPDIR")
+    return path_join("/tmp" if type(d) != "str" else d, "qc_" + str(int(clock() * 1000000)) + x)
+
+def script(path, *args):
+    """Run a script in a process of its own: {"out": what it printed, "code": its exit status}."""
+    exe : getenv("SHAKTI")
+    exe : "shakti" if type(exe) != "str" else exe
+    f : _tmp(".out")
+    sh("SHAKTI_LIB=\"$PWD\" '" + exe + "' '" + path + "' " + " ".join(args) + " >'" + f + "' 2>&1 </dev/null; echo $? >'" + f + ".rc'")
+    r : {"out": read(f), "code": int(read(f + ".rc").strip())}
+    sh("rm -f '" + f + "' '" + f + ".rc'")
+    return r
+
+def child(src, *args):
+    """The same for a script given as text."""
+    f : _tmp(".ie")
+    write(f, src)
+    r : script(f, *args)
+    sh("rm -f '" + f + "'")
+    return r

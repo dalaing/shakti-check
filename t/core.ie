@@ -1,0 +1,181 @@
+# The engine: drawing, ranges, entry points, what a check decides, seeds and replays.
+import h
+qc : h.qc
+T : h.t
+h.start("core")
+
+def pos(x):
+    return x > 0
+
+# drawing goes through lists and dicts and leaves anything else as it is
+T("draw: a constant is itself", [qc.draw(1) = 1, qc.draw([1, 2, 3]) = [1, 2, 3], qc.same(qc.draw([1, "a", None]), [1, "a", None]), qc.draw("ab") = "ab"])
+tb : table(a:[1, 2], b:["x", "y"])
+T("draw: a table is a constant", qc.same(qc.draw(tb), tb))
+d : qc.draw({"a": qc.ints(0, 9), "b": [qc.ints(0, 9), "k"]})
+T("draw: dicts and lists are drawn through", [d.keys() = ["a", "b"], d["a"] >= 0, d["a"] <= 9, d["b"][1] = "k"])
+T("draw: a list of ints comes as a literal would", type(qc.draw([qc.ints(0, 9), qc.ints(0, 9)])) = "list[int]")
+f : lambda x: x + 1
+T("just: a value that would be taken for a generator", qc.draw(qc.just(f)) = f)
+def two():
+    n : qc.draw(qc.ints(1, 9))
+    return qc.draw(qc.lists(qc.bools(), n, n))
+T("a function is a generator", len(qc.draw(two)) in range(1, 10))
+k0 : [1, 2]
+def spoil(xs):
+    xs.append(9)
+    return len(xs) = 3
+T("a constant is copied, so a property that changes it changes no other test", [qc.check(qc.just(k0), spoil, n:5)["ok"], k0 = [1, 2]])
+
+# ranges
+xs : qc.sample(qc.ints(-5, 5), 300)
+T("ints: within the range, ends included", [min(xs) = -5, max(xs) = 5])
+T("ints: a range that is a function of the size", max(qc.sample(qc.ints(lambda s: [0, s]), 200)) <= 50)
+T("ints: an empty range is refused", h.says(lambda: qc.ints(5, 1), "qc: ints: the range [5, 1] is empty"))
+T("ints: a range of something else is refused", h.says(lambda: qc.ints("a", 1), "qc: ints: a range is two ints"))
+T("ints: an origin outside is refused", h.says(lambda: qc.ints(0, 9, 10), "qc: ints: the origin"))
+xs : qc.sample(qc.ints(), 3000)
+T("ints: the whole range: both signs, both ends, 0", [min(xs) = 0 - 9223372036854775807 - 1, max(xs) = 9223372036854775807, 0 in xs])
+T("bools: always and never", [min(qc.sample(qc.bools(1.0), 50)), not max(qc.sample(qc.bools(0.0), 50))])
+
+# the simplest value
+T("minimal: origins", [qc.minimal(qc.ints(-5, 5)) = 0, qc.minimal(qc.ints(7, 9)) = 7, qc.minimal(qc.ints(-9, -3)) = -3, qc.minimal(qc.ints(1, 99, 50)) = 50, qc.minimal(qc.lists(qc.ints())) = [], not qc.minimal(qc.bools())])
+T("minimal: a tree is a leaf", qc.minimal(qc.trees(0, lambda k: k)) = 0)
+
+# lists
+ls : qc.sample(qc.lists(qc.ints(0, 9), 3, 5), 200)
+T("lists: lengths in the range, typed", [min(len@ ls) = 3, max(len@ ls) = 5, len(filter(lambda x: type(x) != "list[int]", ls)) = 0])
+T("lists: capped by the size", max(len@ qc.sample(qc.lists(qc.ints(0, 9)), 100)) <= 50)
+T("lists: at size 0, empty", len(qc.draw(qc.resize(0, qc.lists(qc.ints(0, 9))))) = 0)
+T("lists: rows of one length are a matrix, as a literal is", type(qc.draw(qc.lists(qc.lists(qc.ints(), 2, 2), 2, 2))) = "matrix[int]")
+T("lists: unique", len(group(qc.draw(qc.lists(qc.ints(0, 9), 10, 10, unique:True)))) = 10)
+T("lists: more distinct items than there are is refused", h.says(lambda: qc.draw(qc.lists(qc.bools(), 3, unique:True)), "qc: lists: 3 distinct"))
+T("lists: a length that is none is refused", [h.says(lambda: qc.lists(1, 5, 2), "qc: lists: from 5 to 2"), h.says(lambda: qc.lists(1, -1), "qc: lists: the least")])
+
+# choosing
+T("elements: from a list, a str, a vector", [qc.draw(qc.elements(["a", "b"])) in ["a", "b"], qc.draw(qc.elements("xy")) in "xy", qc.draw(qc.elements([4, 5])) in [4, 5]])
+T("one_of: draws each", len(group(qc.sample(qc.one_of([qc.ints(0, 0), 5, "a"]), 60))) = 3)
+T("frequency: a weight of 0 is never chosen", 9 not in qc.sample(qc.frequency([[1, 1], [0, 9], [2, 2], [0, 9]]), 200))
+T("nothing to choose from is refused", [h.says(lambda: qc.elements([]), "qc: elements of nothing"), h.says(lambda: qc.one_of([]), "qc: one_of of nothing"), h.says(lambda: qc.elements({"a": 1}), "qc: elements takes"), h.says(lambda: qc.one_of({"a": 1}), "qc: one_of takes")])
+T("frequency: weights that are not are refused", [h.says(lambda: qc.frequency([[0, 1], [0, 2]]), "qc: frequency: every"), h.says(lambda: qc.frequency([[-1, 1]]), "qc: frequency: a weight"), h.says(lambda: qc.frequency([["a", 1]]), "qc: frequency takes")])
+T("filter: the condition holds", min(qc.sample(qc.ints(-9, 9).filter(pos), 100)) > 0)
+T("filter: a condition that never holds discards", h.err(lambda: qc.draw(qc.ints(0, 9).filter(lambda x: False))) = "qc.discard")
+T("map, bind", [qc.draw(qc.ints(3, 3).map(lambda x: x * 2)) = 6, len(qc.draw(qc.ints(3, 3).bind(lambda n: qc.lists(0, n, n)))) = 3])
+T("map, filter, bind refuse what is not a function", [h.says(lambda: qc.ints().map(3), "qc: map's f"), h.says(lambda: qc.ints().filter(None), "qc: filter's f"), h.says(lambda: qc.ints().bind(3), "qc: bind's f"), h.says(lambda: qc.sized(3), "qc: sized's f")])
+T("map: an error value from f is raised, not drawn", h.err(lambda: qc.draw(qc.ints(0, 0).map(lambda x: 1 // x))) = "division by zero")
+T("errors: an error value that is meant", type(qc.draw(qc.errors())) = "error")
+
+# budgets
+def deep():
+    return qc.draw(deep)
+T("depth: a generator with no end is qc.toodeep", h.err(lambda: qc.draw(deep)) = "qc.toodeep")
+T("and leaves the engine fit for the next draw", type(qc.draw(qc.ints())) = "int")
+r : qc.check(qc.lists(qc.ints(0, 9), 60, 60), lambda x: True, choices:100)
+T("choices: too many is a counted discard", [r["why"] = "gaveup", r["disc"]["toolarge"] > 0])
+r : qc.check(deep, lambda x: True)
+T("depth: so is too deep", [r["why"] = "gaveup", r["disc"]["toodeep"] > 0])
+
+# what a check decides
+r : qc.check([qc.ints(-9, 9), qc.ints(-9, 9)], lambda x, y: x + y = y + x)
+T("check: a true property passes", [r["ok"], r["why"] = "ok", r["n"] = 100])
+r : qc.check([qc.ints(0, 9), qc.ints(0, 9)], lambda a, b: a <= b)
+T("check: falsified, inputs named by the property's parameters", [r["why"] = "falsified", r["x"].keys() = ["a", "b"], r["args"] = [1, 0]])
+r : qc.check({"n": qc.ints(0, 3), "xs": qc.lists(qc.ints(0, 9))}, lambda xs, n: n <= len(xs))
+T("check: a dict of generators goes by name", [r["why"] = "falsified", r["x"]["n"] = 1, r["x"]["xs"] = [], qc.same(r["args"], [[], 1])])
+r : qc.check({"n": qc.ints(0, 3), "m": qc.ints(0, 9)}, lambda r: r["n"] >= 0 and len(r.keys()) = 2)
+T("check: or whole, when the parameter is none of the names", r["ok"])
+def inside():
+    n : qc.draw(qc.ints(1, 9))
+    return n > 0
+r : qc.check(None, lambda _: inside())
+T("check: a property may draw for itself", r["ok"])
+r : qc.check(qc.ints(-9, 9), lambda x: x != 0)
+T("check: the first example is the simplest", [r["args"] = [0], r["n"] = 0])
+r : qc.check(qc.ints(0, 9).filter(lambda x: False), lambda x: True)
+T("check: too many discards gives up", [r["why"] = "gaveup", not r["ok"], r["disc"]["discard"] > 0])
+r : qc.check(qc.ints(0, 9), lambda x: x + "a")
+T("check: an error value is a failure, with its message", [r["why"] = "falsified", r["err"].startswith("unsupported operand")])
+def boom(x):
+    raise "boom"
+r : qc.check(qc.ints(0, 9), boom)
+T("check: so is a raised error", [r["why"] = "falsified", r["err"] = "boom"])
+def dropped(x):
+    nosuch(x)
+    return True
+T("check: and one dropped on the way", qc.check(qc.ints(0, 9), dropped)["err"] = "'nosuch' is not callable")
+def asserts(x):
+    assert x < 5, "too big"
+r : qc.check(qc.ints(0, 9), asserts)
+T("check: a failed assert is a failure", [r["err"] = "AssertionError: too big", r["args"] = [5]])
+r : qc.check(lambda: boom(1), lambda x: True)
+T("check: an error in a generator is one", [r["why"] = "error", r["err"] = "boom"])
+r : qc.check(lambda: 1 // 0, lambda x: True)
+T("check: and when it is the generator's value", [r["why"] = "error", r["err"] = "division by zero"])
+r : qc.check(qc.ints(1, 9), lambda x: x)
+T("check: a property that gives neither True nor False is a mistake", [r["why"] = "falsified", r["err"] = "qc: the property gave 1, not True or False"])
+T("check: verdicts that pass", [qc.check(1, lambda x: None)["ok"], qc.check(1, lambda x: [True, True])["ok"], qc.check(1, lambda x: [])["ok"], qc.check(1, lambda x: [[True]])["ok"]])
+T("check: verdicts that do not", [not qc.check(1, lambda x: [True, False])["ok"], not qc.check(1, lambda x: False)["ok"], not qc.check(1, lambda x: [[True, False]])["ok"]])
+T("check: no property: generating must not fail", [qc.check(qc.ints(), None)["ok"], qc.check(lambda: boom(1), None)["why"] = "error"])
+T("check: a property that is not a function is refused", h.says(lambda: qc.check(1, 5), "qc: the property must be a function"))
+T("check: a property with too few parameters is refused", h.says(lambda: qc.check([1, 2], lambda x: True), "qc: the property takes fewer"))
+T("check: one with too many fails, and says why", qc.check([1, 2], lambda x, y, z: True)["err"] = "missing argument 'z'")
+T("check: an unknown setting is refused", h.says(lambda: qc.check(1, None, sede:3), "qc: there is no setting \"sede\""))
+T("check: inside a check is refused", qc.check(1, lambda x: qc.check(1, None))["err"] = "qc: a check inside a check")
+def spoils(xs):
+    xs.append(100)
+    return len(xs) < 4
+T("check: the counterexample is the input as it was, whatever the property did to it", qc.check(qc.lists(qc.ints(0, 9)), spoils)["x"]["xs"] = [0, 0, 0])
+
+# seeds and replays
+g : qc.lists(qc.ints(0, 99))
+p : lambda xs: xs = sorted(xs)
+a : qc.check(g, p, seed:42)
+b : qc.check(g, p, seed:42)
+T("seed: the same run again", [qc.same(a["args"], b["args"]), a["choices"] = b["choices"], a["n"] = b["n"], a["attempts"] = b["attempts"], a["seed"] = 42])
+seen : {}
+for s in range(1, 30):
+    r : qc.check(qc.lists(qc.ints(0, 1000), 5, 5), lambda xs: xs[0] < 200, seed:s, shrinks:0)
+    seen[qc.show(r["args"])] : True
+T("seed: another seed, another run", len(seen.keys()) = 29)
+qc.seed(3)
+u : qc.sample(qc.ints(), 5)
+qc.seed(3)
+v : qc.sample(qc.ints(), 5)
+T("seed: the stream outside a check", u = v)
+qc.seed(3)
+qc.check(g, p)
+T("a check leaves that stream as it found it", qc.sample(qc.ints(), 5) = u)
+qc.seed(3)
+h.err(lambda: qc.check(1, None, seed:"a"))
+T("a seed that is not an int is refused", h.says(lambda: qc.check(1, None, seed:"a"), "qc: a seed is an int"))
+c : qc.recheck(g, p, a["choices"])
+T("recheck: the choices give the counterexample again", [qc.same(c["args"], a["args"]), c["why"] = "falsified", not c["stale"], c["n"] = 0])
+T("recheck: choices that pass", [qc.recheck(g, lambda xs: True, a["choices"])["ok"], qc.recheck(g, lambda xs: True, a["choices"])["n"] = 1])
+T("recheck: a generator that has changed is stale", [qc.recheck(qc.ints(0, 9), lambda x: True, a["choices"])["stale"], qc.recheck(qc.lists(qc.ints(0, 0)), lambda x: True, [1, 5, 0])["stale"]])
+T("clamp: a choice out of range moves into it, or is refused", [qc.recheck(qc.ints(0, 9), lambda x: x < 5, [99])["args"] = [9], qc.recheck(qc.ints(0, 9), lambda x: x < 5, [99], clamp:False)["disc"]["misaligned"] = 1])
+qc.check(qc.ints(0, 9), lambda x: x < 5)
+l : qc.last_failure()
+T("again: the last failure", [l["choices"] = [5], qc.again()["args"] = [5]])
+T("replay, strict", [qc.replay([1, 7, 0], g) = [7], qc.strict([1, 7, 0], g) = [7], h.err(lambda: qc.strict([1, 7], g)) = "qc.overrun"])
+T("replay: choices that are not ints are refused", [h.says(lambda: qc.replay([1.5], g), "qc: choices"), h.says(lambda: qc.recheck(g, p, "a"), "qc: choices")])
+qc.draw([qc.ints(0, 9), qc.ints(0, 9)])
+T("choices: those of the last draw", len(qc.choices()) = 2)
+T("a draw that raises leaves the engine fit for the next", [h.err(lambda: qc.draw(qc.small(lambda: boom(1)))) = "boom", len(qc.draw(qc.lists(1, 9, 9))) = 9])
+
+# a failure that comes and goes
+n : {"k": 0}
+def fickle(x):
+    n["k"] : n["k"] + 1
+    return n["k"] != 20
+r : qc.check(qc.ints(), fickle)
+T("flaky: a failure that does not come again with its choices is reported as such", [r["why"] = "falsified", r["flaky"], r["shrinks"] = 0])
+# a generator that reads the size: the failure may need the size it was drawn at
+sg : qc.ints(lambda s: [s // 2, s])
+r : qc.check(sg, lambda x: x < 5 or x > 9)
+T("size: such a failure is shrunk at its own size, and the report's line gives it", [r["why"] = "falsified", not r["flaky"], qc.recheck(sg, lambda x: x < 5 or x > 9, r["choices"], size:r["size"])["why"] = "falsified"])
+
+# dates
+r : qc.check(qc.dates("1900-01-01", "9999-12-31"), lambda d: type(d) = "date" and str(d) = qc._ymd(qc._days(d), "-"), n:500)
+T("dates: there and back", r["ok"])
+T("dates: the start is simplest", [str(qc.minimal(qc.dates("2024-02-28", "2024-03-01"))) = "2024-02-28", str(qc.replay([19782], qc.dates("2024-02-28", "2024-03-01"))) = "2024-02-29"])
+
+h.done()
