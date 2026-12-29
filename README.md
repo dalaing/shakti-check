@@ -222,5 +222,8 @@ On an Apple M2 that was busy with other work, Shakti 0.17.0, tests a second of a
 SHAKTI=/path/to/shakti /path/to/shakti test.ie          # every file of t/, each in its own process; exits 1 on a failure
 ```
 
-[`docs/REFERENCE.md`](docs/REFERENCE.md) has every function and setting, and [`docs/COOKBOOK.md`](docs/COOKBOOK.md) twenty
+Three files run at a time; `QC_JOBS=1` runs them one by one, and `QC_FULL=1` has `t/whole.ie` try every combination and not a third of
+them. After `test.ie` come the names of files, for some of them only.
+
+[`docs/REFERENCE.md`](docs/REFERENCE.md) has every function and setting, and [`docs/COOKBOOK.md`](docs/COOKBOOK.md) twenty-one
 recipes, most with a bug to find. `examples/oms.ie` tests a small order management system, piece by piece and then whole. The licence is MIT: see `LICENSE`.

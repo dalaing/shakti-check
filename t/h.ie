@@ -84,7 +84,7 @@ def every(seeds, f):
 
 def _tmp(x):
     d : getenv("TMPDIR")
-    return path_join("/tmp" if type(d) != "str" else d, "qc_" + str(int(clock() * 1000000)) + x)
+    return path_join("/tmp" if type(d) != "str" else d, "qc_" + _T["file"] + str(int(clock() * 1000000)) + x)
 
 def script(path, *args):
     """Run a script in a process of its own: {"out": what it printed, "code": its exit status}."""

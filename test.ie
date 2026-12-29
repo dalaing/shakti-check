@@ -1,8 +1,9 @@
 # Run the tests: SHAKTI=/path/to/shakti $SHAKTI test.ie [file ...], from this directory. Exits 1 if any fails.
 # Each file of t/ is a script, run in a process of its own by the interpreter that SHAKTI names (`shakti` on
-# the PATH, if it is not set).
+# the PATH, if it is not set), three at a time, or as many as QC_JOBS says.
 
-files : ["core", "gens", "dist", "shrink", "stop", "outcomes", "machine", "report", "known", "self", "suite", "sound", "args", "claims", "ends", "whole", "docs"]
+files : ["ends", "claims", "shrink", "sound", "whole", "docs", "args", "core", "gens", "dist", "stop", "outcomes", "machine", "report", "known", "self", "suite"]
+# (the longest first, so that none is left to run alone at the end)
 # a file that is not in the list would not be run, and nobody would know
 for f in listdir("t"):
     if f.endswith(".ie") and f not in ["h.ie", "every.ie", "bench.ie"] and f[:-3] not in files:
@@ -10,14 +11,30 @@ for f in listdir("t"):
         exit(1)
 if len(argv) > 1:
     files : argv[1:]
+for f in files:
+    if not re_match("^[a-z_]+$", f) or not path_exists("t/" + f + ".ie"):
+        print("there is no file t/" + f + ".ie")
+        exit(1)
 exe : getenv("SHAKTI")
 exe : "shakti" if type(exe) != "str" else exe
+jobs : getenv("QC_JOBS")
+jobs : jobs if type(jobs) = "str" and re_match("^[1-9][0-9]*$", jobs) else "3"
+d : getenv("TMPDIR")
+d : path_join("/tmp" if type(d) != "str" else d, "qc_tests_" + str(int(clock() * 1000000)))
 t0 : clock()
+# what a file prints goes to a file of its own, and its exit status to another, which is there only when it has ended
+sh("mkdir -p '" + d + "'; printf '%s\\n' " + " ".join(files) + " | SHAKTI='" + exe + "' SHAKTI_LIB=\"$PWD\" OUT='" + d + "' xargs -P " + jobs +
+   " -I @ sh -c '\"$SHAKTI\" t/@.ie >\"$OUT/@\" 2>&1 </dev/null; echo $? >\"$OUT/@.rc\"'")
 bad : 0
 for f in files:
-    r : sh("SHAKTI='" + exe + "' SHAKTI_LIB=\"$PWD\" '" + exe + "' t/" + f + ".ie </dev/null")
-    if type(r) != "int" or r != 0:
+    p : path_join(d, f)
+    x : read(p) if path_exists(p) else ""
+    if type(x) = "str" and x.strip() != "":
+        print(x.strip())
+    x : read(p + ".rc").strip() if path_exists(p + ".rc") else "none"
+    if x != "0":
         bad : bad + 1
         print("FAIL " + f)
+sh("rm -r '" + d + "'")
 print(str(len(files) - bad) + " of " + str(len(files)) + " files passed in " + str(int(clock() - t0)) + " s")
 exit(1 if bad > 0 else 0)
