@@ -95,6 +95,22 @@ T("the last failure is there afterwards, and again runs it", has(o, "last [50] T
 o : h.child(START + "r : qc.suite({\"d\": [qc.ints(0, 100), lambda x: exit(3) if x > 20 else True]}, crash:True, argv:argv)\nprint(\"last\", qc.last_failure()[\"choices\"])\n")
 T("so is one that died", has(o, "last [21]"))
 
+# each process has what the one before had: its saved failure, the counts of the masks, the last failure
+f : path_join(D, "sv")
+write(path_join(D, "mended.ie"), "import qc\nqc.cfg[\"db\"] : \"" + f + "\"\nn : [0]\nif len(argv) > 1:\n    qc.suite({\"p\": [qc.ints(0, 1000000), lambda x: x < 10]}, seed:7)\n    exit(0)\ndef new(x):\n    n[0] : n[0] + 1\n    if n[0] = 1001 or x = 123456:\n        exit(3)\nqc.main(argv, {\"p\": [qc.ints(0, 1000000), new]}, crash:True, n:2000, seed:7)\n")
+h.script(path_join(D, "mended.ie"), "first")
+o : h.script(path_join(D, "mended.ie"))
+T("a saved failure that is mended does not put the search out by one", catenate(["before the first" not in o["out"]], has(o, "died after 999 tests", "     x: ", "flaky: the example that was running does not do it alone")))
+o : run("n : [0]\n" + law("early", "qc.ints(5, 900000)", "n[0] : n[0] + 1\nk : int(path_basename(getenv(\"QC_CHILD\")))\nif n[0] = (1500 if k = 1 else 200):\n    exit(3)\nreturn True", ", n:3000"))
+T("one that dies sooner the second time is flaky, not a matter of parameters", catenate(["parameters" not in o["out"]], has(o, "flaky: run alone with the same seed, it dies before it comes to the example that was running")))
+MASK : "qc.known(\"F1\", \"f\", lambda x: x > 5)\nG : [qc.ints(0, 9), lambda x: type(qc.excuse(\"f\", x, 1)) = \"str\" or x < 6]\n"
+o : h.child(START + MASK + "qc.suite({\"a\": G}, crash:True, argv:argv)\nif qc.mask_hits()[\"F1\"] = 0:\n    exit(1)\nqc.suite({\"b\": G}, crash:True, argv:argv)\nprint(\"hits\", qc.mask_hits())\n")
+T("a later suite's process has the counts of the masks", catenate([o["code"] = 0], has(o, "hits {\"F1\": 8}")))
+o : run(MASK + "@qc.given(\"a\", G[0])\ndef _(x):\n    return G[1](x)\n" + law("b", "qc.ints(0, 9)", "if qc.mask_hits()[\"F1\"] = 4 and x > 6:\n    exit(3)\nreturn True"))
+T("so has the one that looks for the input", catenate(["flaky" not in o["out"]], has(o, "x: 7", "exit(3)")))
+o : run(law("both", "qc.ints(0, 100)", "if x > 50:\n    exit(3)\nif x > 20:\n    exit(4)\nreturn True", ", same:False"), "--seed", "4")
+T("same:False: the end is that of the input which is shown", has(o, "x: 21\n     it ended the process: exit(4)\n"))
+
 # deaths with no example to blame
 o : run(GOOD + "f : qc._put_\nqc[\"_put_\"] : lambda n, t: exit(9) if n = \"end\" else f(n, t)\n")
 T("a death after the last property fails the run", catenate([o["code"] = 1], has(o, "ok   before", "FAIL (between properties)", "the interpreter died with no property running, after \"before\": exit(9)", "1 of 2 properties ok")))

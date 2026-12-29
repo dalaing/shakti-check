@@ -2760,6 +2760,8 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
                 if _ENG.get(t) or bad:
                     _broken(rows, t if _ENG.get(t) else "qc.run " + t)
         row["res"] : _copy(o)
+        if s["tr"]:
+            _tellsteps(rows)
         o : _copy(o)                    # as it is now, whatever the system does with its own later
         f : c.get("post")
         if not _none(f):
@@ -2779,6 +2781,8 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
                 m : m2
         row["model"] : _copy(m)
         if not _none(inv):
+            if s["tr"]:
+                _tellsteps(rows)
             try:
                 ok : inv(m)
                 _raised(ok)
@@ -2789,6 +2793,8 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
             if not ok:
                 _broken(rows, "qc.inv")
         row["ok"] : True
+        if s["tr"]:
+            _tellsteps(rows)
         _end(b, "step")
         n : n + 1
 
@@ -3293,7 +3299,9 @@ def _run(gen, prop, app, c):
     ms : {}                             # what the machines did
     f : _dbfile(c)
     if not _none(f):
-        p : _dbread(f, c["name"])
+        p : _keptfor(f, c["name"])
+        if _C["do"] = "find":           # what is saved, the run has seen to
+            f : None
         if not _none(p):
             c1 : {}
             for k, v in c:
@@ -3310,7 +3318,8 @@ def _run(gen, prop, app, c):
                 c : c1
             else:
                 e["cf"] : c
-                _dbwrite(c, f, None)
+                if not _none(f):
+                    _dbwrite(c, f, None)
     while _none(bad) and nd <= max(n, tests) * c["disc"] and (tests > 0 or nd <= n + 10 * c["disc"]):
         asked : len(_Q["need"].keys()) > 0
         if type(pre) = "str":
@@ -4852,9 +4861,10 @@ def rerun(choices):
 
 _C : {
     "do": "",            # in a child: what it is for, once it has come to its suite
+    "i": 0,              # the number of its property
     "dir": "",           # the directory between parent and child
     "job": None,         # what the parent wants
-    "past": [],          # the answers of the suites before, in this script, and the last failure after each
+    "past": [],          # the answers of the suites before, in this script, and the last failure and the masks' counts after each
     "k": 0,              # the examples begun, of this property
     "n": 0,              # those that count as tests
     "from": 0,           # in find: the example to begin at with writing them down
@@ -5005,6 +5015,17 @@ def _rest():
         _beat("idle")
         _C["t"] : -1.0e9
     return None
+
+def _keptfor(f, name):
+    """The saved failure that is tried first. The run forgets one that is mended, and may save another, before it dies; so it
+    passes on what it had, and find has the same examples."""
+    if _C["do"] = "find":
+        p : _C["job"]["saved"]
+        return None if _none(p) else {"choices": _prefix(p["choices"]), "settings": p["settings"], "died": p["died"]}
+    p : _dbread(f, name)
+    if _C["do"] = "run" and not _none(p):
+        _put_("saved" + str(_C["i"]), json_dumps(p))
+    return p
 
 def _testing(c):
     _put_("rec", json_dumps({"p": c, "na": _S["na"], "from": _S["from"], "gear": _S["gear"]}))
@@ -5157,6 +5178,12 @@ def _lastly(n, choices, st):
     """The last failure, for another process: its property by name."""
     return {"name": str(n), "choices": choices, "settings": st}
 
+def _counted(hits):
+    """What the masks have excused, as the parent has it by now."""
+    for n, x in hits:
+        _K["hits"][n] : x
+    return None
+
 def _recall(tests, x):
     """The last failure that another process had."""
     if _none(x):
@@ -5178,6 +5205,9 @@ def _child(tests, kw, over, v, j):
     if j["do"] = "run":
         print("\n" + j["mark"] + " go")
     _put_("go", "1")
+    # as after the properties before it, which this process may not have run
+    _recall(tests, j["last"])
+    _counted(j["hits"])
     if j["do"] = "run":
         for i in range(j["i"], len(names)):
             n : names[i]
@@ -5196,6 +5226,7 @@ def _child(tests, kw, over, v, j):
             except as e:
                 sd : None
             _paced("run", lim, j["step"])
+            c["i"] : i
             _put_("at", json_dumps({"i": i, "seed": sd}))
             q : _entry(n, tests[n], kw, o, v)
             _rest()
@@ -5382,6 +5413,8 @@ def _start(p, do, i, job, lim):
     job["do"] : do
     job["i"] : i
     job["name"] : str(p["names"][i])
+    job["last"] : p["last"]
+    job["hits"] : _K["hits"]
     p["at"] : p["at"] + 1
     _C["dir"] : p["dir"] + "/" + str(p["at"])       # one for each child, for what it leaves
     _raised(mkdir(_C["dir"]))
@@ -5427,6 +5460,7 @@ def _guarded(tests, kw, over, v, args):
             x : j["past"][m]
             _C["past"].append(x)
             _recall(tests, x["last"])
+            _counted(x["hits"])
             return _rowsof(x["rows"])
         return _child(tests, kw, over, v, j)
     if not path_exists(args[0]):
@@ -5443,7 +5477,7 @@ def _guarded(tests, kw, over, v, args):
         _shut(p["dir"])
         raise e
     _shut(p["dir"])
-    _C["past"].append({"rows": out, "last": p["last"]})
+    _C["past"].append({"rows": out, "last": p["last"], "hits": _copy(_K["hits"])})
     _recall(tests, p["last"])
     return out
 
@@ -5518,7 +5552,8 @@ def _autopsy(p, i, sd, h, c):
     t : _raised(read(_C["dir"] + "/beat")).strip().split(" ") if t else []
     k : int(re_sub("[+]$", "", t[2])) if len(t) > 3 else 0
     res["n"] : int(t[3]) if len(t) > 3 else 0
-    h1 : _start(p, "find", i, {"seed": sd, "from": k}, lim)
+    p0 : _got("saved" + str(i))
+    h1 : _start(p, "find", i, {"seed": sd, "from": k, "saved": p0}, lim)
     if not _alikedeath(h, h1, c["same"]):
         res["flaky"] : True
         res["least"] : True
@@ -5527,14 +5562,17 @@ def _autopsy(p, i, sd, h, c):
         return res
     rec : _got("rec")
     if _none(rec):
-        res["odd"] : "it was before the first example, as the property was asked for its parameters"
+        if k = 0:
+            res["odd"] : "it was before the first example, as the property was asked for its parameters"
+        else:
+            res["flaky"] : True
+            res["least"] : True
+            res["odd"] : "flaky: run alone with the same seed, it dies before it comes to the example that was running"
         res["secs"] : clock() - t0
         return res
     res["n"] : rec["n"]
-    f : _dbfile(c)
-    p0 : None if _none(f) else _dbread(f, c["name"])
     if not _none(p0):
-        res["saved"] : rec["k"] = 1 and rec["mode"] = 1 and show(p0["choices"]) = show(_prefix(rec["p"]))
+        res["saved"] : rec["k"] = 1 and rec["mode"] = 1 and show(_prefix(p0["choices"])) = show(_prefix(rec["p"]))
     if rec["sp"]:
         res["hint"] : rec["err"]
     keep : rec["keep"]
@@ -5562,10 +5600,12 @@ def _autopsy(p, i, sd, h, c):
             res["odd"] : "flaky: the same choices do not do it every time"
         else:
             res["size"] : size
-            _whittle(p, i, sd, h, c, keep, _traced(), res)
+            res["died"] : _how(_whittle(p, i, sd, h, h1, c, keep, _traced(), res))
     j : {"seed": sd, "keep": keep, "p": res["choices"], "size": res["size"], "mode": 1}
     h1 : _start(p, "last", i, j, lim)
-    if not _alikedeath(h, h1, c["same"]) and not res["flaky"]:
+    if _alikedeath(h, h1, c["same"]):
+        res["died"] : _how(h1)          # with same:False it may not be how the first one ended
+    elif not res["flaky"]:
         res["flaky"] : True
         res["odd"] : "flaky: the same choices do not do it every time"
     for f in ["args", "steps", "notes"]:
@@ -5580,16 +5620,14 @@ def _autopsy(p, i, sd, h, c):
     res["secs"] : clock() - t0
     return res
 
-def _whittle(p, i, sd, h, c, keep, best, res):
-    """Shrink a death. That a candidate also dies alone is seen at the end, and only if it does not is it asked of each: what an
+def _whittle(p, i, sd, h, now, c, keep, best, res):
+    """Shrink a death, that is to be like h; gives how the smallest ended, now for the first. That a candidate also dies alone is seen at the end, and only if it does not is it asked of each: what an
     earlier candidate did to the process may be what killed it."""
     t0 : clock()
     sure : best
+    first : now
     each : False
     lim : c["limit"]
-    secs : c["secs"]
-    if _none(secs) and h[0] = "time":
-        secs : 20 * lim                 # each step takes the limit
     na : 0
     at : 0
     seen : []
@@ -5597,6 +5635,9 @@ def _whittle(p, i, sd, h, c, keep, best, res):
     prev : None                         # the one before, and how many times over the last step was made
     gear : 0
     while c["shrinks"] > 0:
+        secs : c["secs"]
+        if _none(secs) and now[0] = "time":
+            secs : 20 * lim             # each step takes the limit
         left : None if _none(secs) else secs - (clock() - t0)
         end : ""
         if not _none(left) and left <= 0:
@@ -5631,6 +5672,7 @@ def _whittle(p, i, sd, h, c, keep, best, res):
             prev : best["C"] if less else None
             if less:
                 best : o
+                now : h1
                 res["shrinks"] : res["shrinks"] + 1
                 seen : []
                 lost : 0
@@ -5648,9 +5690,11 @@ def _whittle(p, i, sd, h, c, keep, best, res):
             break
         h1 : _start(p, "pin", i, {"seed": sd, "keep": keep, "p": best["C"], "size": res["size"], "mode": 2}, lim)
         if _alikedeath(h, h1, c["same"]):
+            now : h1
             res["unfinished"] : end
             break
         best : sure
+        now : first
         each : True
         prev : None
         gear : 0
@@ -5660,7 +5704,7 @@ def _whittle(p, i, sd, h, c, keep, best, res):
         at : 0
     res["attempts"] : na
     res["choices"] : best["C"]
-    return None
+    return now
 
 def _forewarn(c):
     """The input that is tried first may be one that killed the interpreter: say so while there is time."""
