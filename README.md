@@ -203,18 +203,18 @@ also shows how to test a language: programs generated as text, run with `eval`, 
 
 ## Speed
 
-On an Apple M2 that was busy with other work, Shakti 0.17.0, tests a second of a property that does nothing:
+On an Apple M2 with some other work running, Shakti 0.17.0, tests a second of a property that does nothing:
 
 | generator | tests a second |
 |---|---|
-| `qc.ints()` | 14,000 |
-| `[qc.ints(), qc.ints()]`, and an addition | 8,000 |
-| `qc.lists(qc.ints(), 0, 10)` | 2,700 |
-| `qc.strs()` | 1,500 |
-| `qc.lists(qc.ints())`, up to 50 items | 1,000 |
-| a machine of two commands, up to 50 steps | 650 |
-| `qc.values()` | 450 |
-| `qc.tables` of two columns, up to 50 rows | 160 |
+| `qc.ints()` | 18,000 |
+| `[qc.ints(), qc.ints()]`, and an addition | 10,000 |
+| `qc.lists(qc.ints(), 0, 10)` | 3,500 |
+| `qc.strs()` | 2,000 |
+| `qc.lists(qc.ints())`, up to 50 items | 1,300 |
+| a machine of two commands, up to 50 steps | 830 |
+| `qc.values()` | 640 |
+| `qc.tables` of two columns, up to 50 rows | 220 |
 
 `t/bench.ie` measures them again. Shrinking takes from ten to a few hundred attempts, each about the price of a test.
 
