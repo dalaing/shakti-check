@@ -29,6 +29,7 @@ follows it is what it prints. The test suite runs them all and requires the outp
 | [Forward fill, by symbol](#forward-fill-by-symbol) | an invariant | `frequency` for gaps |
 | [Large ints](#large-ints) | an invariant over a range | finding a limit |
 | [A call that must refuse](#a-call-that-must-refuse) | a refusal | `outcome` |
+| [Two versions that both refuse](#two-versions-that-both-refuse) | two functions that should agree | `outcome` and `label`, when the messages differ |
 | [A pivot that loses a value](#a-pivot-that-loses-a-value) | a conservation law | keys that repeat |
 | [Running totals, and splitting the input](#running-totals-and-splitting-the-input) | a split | a table beside a count |
 | [Merging two dicts](#merging-two-dicts) | three laws | `dicts` |
@@ -811,6 +812,50 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [0, 0, 0])
 ```
 
 **The report.** The function that forgets to refuse takes a price of 0.
+
+## Two versions that both refuse
+
+**The rule.** A new version of a function should do what the old one does, for every input. Where both refuse, the words of
+the refusal may differ, and often that is no fault: `eq` on the two outcomes would stop at the first such input. Say what counts
+as agreeing in a function of your own, and count those cases with a label, so that you see how many there are.
+
+```python
+def old(a, b):
+    return a // b
+def new(a, b):
+    if b = 0:
+        raise "cannot divide by nothing"
+    return int(a / b)
+def agree(a, b):
+    x : qc.outcome(old, a, b)
+    y : qc.outcome(new, a, b)
+    if not x["ok"] and not y["ok"]:
+        qc.label("both refuse" if x["error"] = y["error"] else "both refuse, in other words")
+        return True
+    return qc.eq(y, x)
+qc.check([qc.ints(0, 99), qc.ints(0, 9)], agree)
+print("below zero:")
+qc.check([qc.ints(-99, 99), qc.ints(0, 9)], agree)
+```
+```text
+ok 100 tests (seed 7)
+  label                        n   %      needs
+  both refuse, in other words  47  47.00
+below zero:
+FAIL falsified after 3 tests, 2 shrinks (29 attempts, seed 7)
+a: -1
+b: 2
+qc.eq
+  where      why    a  b
+  ["value"]  value  0  -1
+rerun: qc.again()  or  qc.recheck(gen, prop, [-1, 2])
+  label                        n  %      needs
+  both refuse, in other words  1  33.33
+```
+
+**The report.** One side refusing where the other gives an answer is still a difference, since only one of the outcomes has a `value`. If
+the messages matter too, leave out the `if`: `eq` compares them as it does answers. To let one pair of messages pass and no
+other, compare them in the `if`.
 
 ## A pivot that loses a value
 
