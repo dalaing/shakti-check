@@ -62,6 +62,49 @@ last : range(n) * 1.5
 last[n - 1] : 0.5
 T("large ones are quick", [ms(lambda: qc.same(f, range(n) * 1.5)) < 300, ms(lambda: qc.same(f * NAN, f * NAN)) < 300, ms(lambda: qc.same(f, f + 1e-12, [1e-9, 1e-9])) < 300, ms(lambda: qc.same(range(n), range(n) * 1.0, "loose")) < 300, ms(lambda: qc.same(f * 0.0, f * 0.0)) < 600,
     ms(lambda: qc.diff(f, last)) < 300, ms(lambda: qc.diff(f, f + 1.0)) < 300])
+v : range(n)
+def push(xs, x):
+    xs.append(x)
+rows : []
+for i in range(n // 10):
+    push(rows, range(10) + i)
+words : []
+d1 : {}
+d2 : {}
+for i in range(n // 5):
+    push(words, str(i))
+    d1[i] : i
+    d2[i] : i
+mixed_ : words[:]
+mixed_.append(1.5)
+T("and those that differ in type, of which only the start is shown", [ms(lambda: qc.diff(v, v * 1.0)) < 200, ms(lambda: qc.diff(rows, rows[:])) < 200, ms(lambda: qc.diff(d1, v)) < 200, ms(lambda: qc.diff(table(a:v), {"a": v})) < 200, ms(lambda: qc.diff(table(a:v), table(a:v * 1.0))) < 200, ms(lambda: qc.diff(mixed_, v)) < 200])
+T("and dicts, lists of strs, and their text", [ms(lambda: qc.same(d1, d2)) < 1500, ms(lambda: qc.same(rows, rows[:], "loose")) < 1500, len(qc.diff(d1, {})) = 50, ms(lambda: qc.diff(d1, {})) < 500, ms(lambda: qc.show(words)) < 1500, ms(lambda: qc._copy(words)) < 500, ms(lambda: qc.source(words)) < 1500])
+bad : []
+v : range(3000)
+rows : rows[:300]
+words : words[:3000]
+d1 : {}
+for i in range(1000):
+    d1[i] : i
+for x in [v, v * 1.5, words, rows, rows[:], rows[:] * 1.0, d1, {"a": {"b": words}}, [d1, 1], "ab" * 1000, "\n" * 100, table(a:v, b:v * 0.5), [1, 2.5, "a"], [], {}, 5, None, [True, False], "", [[], [1], []], {"a": []}, 0x4142 , table(a:range(3)), [1.0, NAN], -1.5e300]:
+    t : qc.show(x)
+    for k in [10, 40, 60, 200]:
+        if qc._brief(x, k) != (t if len(t) <= k else t[:k - 3] + "..."):
+            bad.append(type(x) + " " + str(k) + " " + qc._brief(x, k))
+T("what is cut is cut from the text of the whole: " + "; ".join(bad), len(bad) = 0)
+a : []
+b : []
+push(a, 1)
+push(b, 1.0)
+for i in range(400):
+    push(a, 0.5)
+    push(b, 0.5)
+T("an int among the floats of a long list is not a float", [type(a) = "list", type(b) = "list", len(qc.diff(a, b)) = 1, qc.same(a, b, "loose")])
+bad : []
+for p in [[{"a": 1, "b": 2}, {"b": 2, "a": 1}, 1, 0], [{"a": 1}, {"a": 1.0}, 1, 0], [{1: "a"}, {1.0: "a"}, 2, 0], [{1: "a"}, {"1": "a"}, 2, 2], [{"a": [1]}, {"a": [2], "b": 0}, 2, 2], [{}, {}, 0, 0], [{"a": NAN}, {"a": NAN}, 0, 0]]:
+    if [len(qc.diff(p[0], p[1])), len(qc.diff(p[0], p[1], "loose"))] != [p[2], p[3]]:
+        bad.append(qc.show(p) + " " + qc.show([len(qc.diff(p[0], p[1])), len(qc.diff(p[0], p[1], "loose"))]))
+T("dicts, key by key: " + "; ".join(bad), len(bad) = 0)
 d : qc.diff(f, last)
 T("the one item that differs", [len(d) = 1, d[0]["path"] = "[99999]", d[0]["b"] = "0.5"])
 z : range(1000) * 1.0

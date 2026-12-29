@@ -272,8 +272,8 @@ def _ch(r, w):
         _stop("qc.overrun")
     if j >= s["cf"]["choices"]:
         _stop("qc.toolarge")
-    s["C"].append(v)
-    s["R"].append(r)
+    _push(s["C"], v)
+    _push(s["R"], r)
     return v
 
 def _chn(r, w):
@@ -304,8 +304,8 @@ def _chn(r, w):
         v : range(r[3]) * 0 + r[2]
     else:
         _stop("qc.overrun")
-    s["C"].append({"b": v})
-    s["R"].append(r)
+    _push(s["C"], {"b": v})
+    _push(s["R"], r)
     return v[:]
 
 def _rng(r, what):
@@ -354,6 +354,10 @@ def _lbl(l):
         _L[l] : n
     return n
 
+def _push(xs, x):
+    """xs.append(x). In the function that made the list, or on one in a dict, the language copies all of it each time."""
+    xs.append(x)
+
 def _stop(why):
     """Discard the example. The error may be caught on its way, by a property's own try, so it is noted too."""
     _E["sig"] : why
@@ -364,7 +368,7 @@ def _beg():
 
 def _end(b, l, x:0):
     if _E["sp"]:
-        _E["S"].append([b, len(_E["C"]), _lbl(l), _E["dp"], x])
+        _push(_E["S"], [b, len(_E["C"]), _lbl(l), _E["dp"], x])
 
 def _raised(r):
     """What a user's function gave, or an argument: an error value there is a mistake, not a value, so it raises,
@@ -431,7 +435,7 @@ def _copy(v, up:[], new:[]):
     if t = "list":
         r : []
         for x in v:
-            r.append(_copy(x, up, new))
+            _push(r, _copy(x, up, new))
         return r
     if t = "dict":
         if "_d" in v and "_l" in v:     # a generator never changes
@@ -508,7 +512,7 @@ def _draw(g):
     if t = "list":
         r : []
         for x in g:
-            r.append(_draw(x))
+            _push(r, _draw(x))
         return _together(r)
     return _copy(_raised(g))            # an error here is a mistake in making the generator
 
@@ -523,7 +527,7 @@ def _span(l, f):
     b : len(s["C"])
     r : f()
     if s["sp"]:
-        s["S"].append([b, len(s["C"]), _lbl(l), dp, 0])
+        _push(s["S"], [b, len(s["C"]), _lbl(l), dp, 0])
     s["dp"] : dp - 1
     return r
 
@@ -586,7 +590,7 @@ def sample(g, n:10):
             if ok:
                 break
             more : more + 1
-        r.append(x)
+        _push(r, x)
     return r
 
 def minimal(g):
@@ -910,7 +914,7 @@ def _many(f, lo, hi, few:False):
             x : f()
         s["sz"] : sz
         _end(b, "item")
-        xs.append(x)
+        _push(xs, x)
         n : n + 1
 
 def lists(g, lo:0, hi:None, unique:False):
@@ -1001,7 +1005,7 @@ def _finite(list_):
             if k not in first:
                 first[k] : len(xs)
             at.append(first[k])
-            xs.append(x)
+            _push(xs, x)
     n : len(first)
     return {"xs": xs, "rem": range(len(xs)), "same": None if n = len(xs) else at, "n": n}
 
@@ -1077,8 +1081,8 @@ def _ofkind(xs, kind, what):
             x : float(x)
         if type(x) != kind:
             _raised(x)
-            raise "qc: " + what + "(" + repr(kind) + ", of): `of` gave " + _cut_to(show(x), 40) + ", of the type " + type(x)
-        r.append(x)
+            raise "qc: " + what + "(" + repr(kind) + ", of): `of` gave " + _brief(x, 40) + ", of the type " + type(x)
+        _push(r, x)
     return r
 
 def matrices(kind, rows:None, cols:None, of:None):
@@ -1368,13 +1372,13 @@ def _keytext(k):
     if _seq(t):
         p : []
         for x in k:
-            p.append(_keytext(x))
+            _push(p, _keytext(x))
         return "[" + ", ".join(p) + "]"
     if t = "dict" or t = "table":
         p : []
         for i, x in (k if t = "dict" else _cols(k)):
             c : type(i) = "str" and i = "__class__"
-            p.append(_keytext(i) + ": " + (show(x) if c else _keytext(x)))
+            _push(p, _keytext(i) + ": " + (show(x) if c else _keytext(x)))
         if t = "dict":                  # dicts are equal in any order
             p : sorted(p)
         return t + "{" + ", ".join(p) + "}"
@@ -1478,7 +1482,7 @@ def _table(cols, lo, hi, ks, kept):
     for c in cols:
         v : []
         for r in rows:
-            v.append(r[c])
+            _push(v, r[c])
         t[c] : _norm(v)
         if marks[c]["is"] = "uniq":
             _still(t[c])
@@ -1855,17 +1859,17 @@ def source(v):
                     "list[bool]": "[True][:0]", "list[char]": "0x4141[:0]"}[t]
         p : []
         for x in v:
-            p.append(source(x))
+            _push(p, source(x))
         return "[" + ", ".join(p) + "]"
     if t = "dict":
         p : []
         for k, x in v:
-            p.append(source(k) + ": " + source(x))
+            _push(p, source(k) + ": " + source(x))
         return "{" + ", ".join(p) + "}"
     if t = "table":
         p : []
         for k in v.keys():
-            p.append(source(k) + ": " + source(v[k]))
+            _push(p, source(k) + ": " + source(v[k]))
         return "table({" + ", ".join(p) + "})"
     if t = "time":
         s : str(v)
@@ -1886,7 +1890,7 @@ def source(v):
 def _times(x, n):
     r : []
     for i in range(n):
-        r.append(x)
+        _push(r, x)
     return r
 
 def _msg(e):
@@ -1983,14 +1987,44 @@ def _and(up, v):
 def show(v):
     """v as a report writes it: what repr gives, with every digit of a float (repr of a list[float] gives
     six), and a table as its columns. A dict or instance inside itself is written <cycle>."""
-    return _show(v, [])
+    return _show(v, [], None)
 
-def _show(v, up):
+def _brief(v, n):
+    """The first n characters of show(v), or all of it, without going through what comes after."""
+    return _cut_to(_show(v, [], {"left": n}), n)
+
+def _show(v, up, b):
+    """b: how many characters are still wanted, as {"left": n}, or None for all. What is given then may be longer, and may end
+    anywhere past that."""
+    if not _none(b):
+        if b["left"] < 0:
+            return ""
+        t : type(v)                     # of what is left out of these nothing can be seen
+        if t = "str" or _seq(t):
+            if t.startswith("matrix"):
+                v : v[:b["left"] // max(1, shape(v)[1]) + 1]
+            elif t != "list":           # a slice of a plain list may have other types
+                v : v[:b["left"] + 1]
+        r : _shown(v, up, b)
+        if t in _ATOMS or t != "list" and t != "list[float]" and t != "matrix[float]" and _seq(t):
+            b["left"] : b["left"] - len(r)
+        return r
+    return _shown(v, up, b)
+
+def _enough(b):
+    if _none(b):
+        return False
+    b["left"] : b["left"] - 2           # what is between two items
+    return b["left"] < 0
+
+def _shown(v, up, b):
     t : type(v)
     if t = "table":
         p : []
         for k in v.keys():
-            p.append(show(k) + ": " + _show(v[k], up))
+            _push(p, show(k) + ": " + _show(v[k], up, b))
+            if _enough(b):
+                break
         return "table({" + ", ".join(p) + "})"
     if t = "dict":
         if _within(v, up) >= 0:
@@ -1999,19 +2033,23 @@ def _show(v, up):
     if t = "dict" and "__class__" not in v:
         p : []
         for k, x in v:
-            p.append(show(k) + ": " + _show(x, up))
+            _push(p, _show(k, up, b) + ": " + _show(x, up, b))
+            if _enough(b):
+                break
         return "{" + ", ".join(p) + "}"
     if t = "list" or t = "list[float]" or t = "matrix[float]":
         if len(v) = 0:
             return "[]" if t = "list" else _bare(v, t)
         p : []
         for x in v:
-            p.append(_show(x, up))
+            _push(p, _show(x, up, b))
+            if _enough(b):
+                break
         return "[" + ", ".join(p) + "]"
     if t != "list[int]" and _seq(t) and len(v) = 0:
         return _bare(v, t)
     if t = "dict":                      # an instance; the language does not say of which class
-        return "<generator>" if is_gen(v) else "instance(" + _show(_fields(v), up) + ")"
+        return "<generator>" if is_gen(v) else "instance(" + _show(_fields(v), up, b) + ")"
     return repr(v)
 
 def _bare(v, t):
@@ -2024,7 +2062,7 @@ def _classy(x):
     for k in x["__class__"].keys():
         if k != "__bases__":
             p.append(str(k))
-    return _cut_to(show(x), 60) + ", methods: " + (", ".join(p) if len(p) > 0 else "none")
+    return _brief(x, 60) + ", methods: " + (", ".join(p) if len(p) > 0 else "none")
 
 def diff(a, b, how:"same"):
     """Where a and b differ: a list of dicts with a path, why, and the two sides as text; [] when they do
@@ -2040,7 +2078,9 @@ def diff(a, b, how:"same"):
     return out
 
 def _differ(out, p, why, a, b):
-    out.append({"path": "value" if p = "" else p, "why": why, "a": a, "b": b})
+    if len(out) >= _MOST:
+        return None
+    _push(out, {"path": "value" if p = "" else p, "why": why, "a": a, "b": b})
 
 def _num(t):
     return t = "int" or t = "float" or t = "bool" or t = "char"
@@ -2078,7 +2118,7 @@ def _kindofdict(x):
 def _which(x):
     """A dict, class or instance as the difference between two of them says it; show writes `instance` itself."""
     k : _kindofdict(x)
-    return ("" if k = "instance" else k + " ") + _cut_to(show(x), 60)
+    return ("" if k = "instance" else k + " ") + _brief(x, 60)
 
 def _near2(a, b, how):
     """Two numbers under a loose comparison."""
@@ -2127,6 +2167,52 @@ def _alike(a, b, how, strict):
 _MOST : 50                             # differences that are looked for
 _BLOCK : 256
 
+def _surely(x, y):
+    """Are they the same int or str? _diff comes to that too, and takes longer."""
+    t : type(x)
+    if t != "int" and t != "str" or type(y) != t:
+        return False
+    return x = y
+
+def _plainkeys(d):
+    """Are all its keys ints and strs? A lookup then finds the same key and no other."""
+    for k in d:
+        t : type(k)
+        if t != "int" and t != "str":
+            return False
+    return True
+
+def _dicts(p, a, b, how, out, strict):
+    """_diff for two dicts with such keys."""
+    ka : a.keys()
+    kb : b.keys()
+    same_keys : len(ka) = len(kb)
+    for k in ka:
+        if k not in b:
+            same_keys : False
+            _differ(out, p + "[" + show(k) + "]", "missing", _brief(a[k], 200), "")
+            if len(out) >= _MOST:
+                return None
+    for k in kb:
+        if k not in a:
+            same_keys : False
+            _differ(out, p + "[" + show(k) + "]", "missing", "", _brief(b[k], 200))
+            if len(out) >= _MOST:
+                return None
+    for k, x in a:
+        if k in b:
+            y : b[k]
+            if not _surely(x, y):
+                _diff(p + "[" + show(k) + "]", x, y, how, out)
+    if strict and same_keys:
+        for i in range(len(ka)):
+            x : ka[i]
+            y : kb[i]
+            if not _surely(x, y):
+                _differ(out, p, "order", _brief(ka, 200), _brief(kb, 200))
+                return None
+    return None
+
 def _diff(p, a, b, how, out):
     if len(out) >= _MOST:
         return None
@@ -2138,7 +2224,7 @@ def _diff(p, a, b, how, out):
             _differ(out, p, "value", show(a), show(b))
         return None
     if ta != tb and (strict or not (_seq(ta) and _seq(tb))):
-        _differ(out, p, "type", ta + " " + _cut_to(show(a), 60), tb + " " + _cut_to(show(b), 60))
+        _differ(out, p, "type", ta + " " + _brief(a, 60), tb + " " + _brief(b, 60))
         return None
     if _seq(ta):
         if strict and ta.startswith("matrix") and shape(a)[1] != shape(b)[1]:
@@ -2151,21 +2237,22 @@ def _diff(p, a, b, how, out):
             return None
         for k in range(0, n, _BLOCK):   # the blocks with a difference are found first, and gone through
             m : min(n, k + _BLOCK)
-            if n > _BLOCK and _alike(a[k:m], b[k:m], how, strict):
+            if n > _BLOCK and ta != "list" and tb != "list" and _alike(a[k:m], b[k:m], how, strict):    # a slice of a plain list may change types
                 continue
             for i in range(k, m):
                 if len(out) >= _MOST:
                     return None
                 x : a[i]
                 y : b[i]
-                if type(x) = "str" and type(y) = "str":
-                    if x = y:           # what is below comes to this, and takes longer
-                        continue
+                if _surely(x, y):
+                    continue
                 _diff(p + "[" + str(i) + "]", x, y, how, out)
         return None
     if ta = "dict" and tb = "dict" and _kindofdict(a) != _kindofdict(b):
         _differ(out, p, "type", _which(a), _which(b))
         return None
+    if ta = "dict" and "__class__" not in a and _plainkeys(a) and _plainkeys(b):
+        return _dicts(p, a, b, how, out, strict)
     if ta = "dict" and "__class__" not in a:
         # by the text of each key: nan is a key that lookup never finds
         ia : _bykey(a, strict)
@@ -2174,22 +2261,22 @@ def _diff(p, a, b, how, out):
         for t in ia:
             if t not in ib:
                 same_keys : False
-                _differ(out, p + "[" + show(ia[t][0]) + "]", "missing", show(ia[t][1]), "")
+                _differ(out, p + "[" + show(ia[t][0]) + "]", "missing", _brief(ia[t][1], 200), "")
         for t in ib:
             if t not in ia:
                 same_keys : False
-                _differ(out, p + "[" + show(ib[t][0]) + "]", "missing", "", show(ib[t][1]))
+                _differ(out, p + "[" + show(ib[t][0]) + "]", "missing", "", _brief(ib[t][1], 200))
         for t in ia:
             if t in ib:
                 x : ia[t][1]
                 y : ib[t][1]
                 _diff(p + "[" + show(ia[t][0]) + "]", x, y, how, out)
         if strict and same_keys and show(ia.keys()) != show(ib.keys()):
-            _differ(out, p, "order", show(a.keys()), show(b.keys()))
+            _differ(out, p, "order", _brief(a.keys(), 200), _brief(b.keys(), 200))
         return None
     if ta = "table":
         if show(a.keys()) != show(b.keys()):
-            _differ(out, p, "columns", show(a.keys()), show(b.keys()))
+            _differ(out, p, "columns", _brief(a.keys(), 200), _brief(b.keys(), 200))
         for k in a.keys():
             if k in b.keys():
                 _diff(p + "." + k, a[k], b[k], how, out)
@@ -2207,10 +2294,10 @@ def _diff(p, a, b, how, out):
                 y : fb[k]
                 _diff(p + "." + k, x, y, how, out)
             else:
-                _differ(out, p + "." + k, "missing", show(fa[k]), "")
+                _differ(out, p + "." + k, "missing", _brief(fa[k], 200), "")
         for k in fb.keys():
             if k not in fa:
-                _differ(out, p + "." + k, "missing", "", show(fb[k]))
+                _differ(out, p + "." + k, "missing", "", _brief(fb[k], 200))
         return None
     if ta = "function":
         e : a = b
@@ -2506,7 +2593,7 @@ def _truth(x):
     except as e:
         ok : e
     if type(ok) = "error":
-        raise "it gave " + _cut_to(show(x), 60) + ", not True or False"
+        raise "it gave " + _brief(x, 60) + ", not True or False"
     return ok
 
 def _broken(rows, what):
@@ -2533,7 +2620,7 @@ def _holds(r, what):
                 sure : False
         if sure:
             return ok
-    raise "qc: " + what + " gave " + _cut_to(show(r), 60) + ", not True or False"
+    raise "qc: " + what + " gave " + _brief(r, 60) + ", not True or False"
 
 def _names_of(names):
     r : []
@@ -3411,7 +3498,8 @@ def _kindof(o):
     _strsin(x, ss)
     for s in sorted(ss, key: lambda s: 0 - len(s)):
         t : _without(t, _numless(s), "")
-    return o["ph"] + ":" + re_sub(" +", " ", re_sub("[][#, \n]*[][#][][#, \n]*", " # ", t)).strip()
+    t : re_sub("[][{},#: \n]*(\"\"|#)[][{},#:\" \n]*", " # ", t)
+    return re_sub(" +", " ", t).strip()
 
 def _numless(t):
     """Text with # for every number, whatever its sign, its places and its exponent, and for a run of them: the
@@ -3424,7 +3512,7 @@ def _numless(t):
 def _strsin(x, out):
     """The strs in a value, the first 50."""
     t : type(x)
-    if len(out) >= 50:
+    if len(out) >= 5000:
         return None
     if t = "str":
         if len(x) > 0 and x not in out:
@@ -4504,7 +4592,7 @@ def _lines(name, v, rows):
                 r : []
                 for k in cs:
                     x : v[k][i]
-                    r.append(_cut_to(show(x), 40))
+                    r.append(_brief(x, 40))
                 body.append(r)
             g : _columns(heads, body, rows)
             if len(v) > rows:
@@ -4565,8 +4653,8 @@ def _report(r, c):
         if not _none(r["trace"]) and (len(r["trace"]) > 0 or _failure(r["err"])):
             rows : []
             for s in r["trace"]:
-                rows.append([str(s["step"]), str(s["cmd"]), _cut_to(show(s["arg"]), 40), _cut_to(show(s["res"]), 40),
-                             _cut_to(show(s["model"]), 40), "ok" if s["ok"] else "<-"])
+                rows.append([str(s["step"]), str(s["cmd"]), _brief(s["arg"], 40), _brief(s["res"], 40),
+                             _brief(s["model"], 40), "ok" if s["ok"] else "<-"])
             for l in _columns(["step", "cmd", "arg", "res", "model", ""], rows, max(c["rows"], len(rows) if len(rows) < 100 else 100)):
                 out.append("  " + l)
         if not _none(r["diff"]):
@@ -4790,8 +4878,8 @@ def main(*a, **kw):
         if i + 1 >= len(a) or not o.startswith("--"):
             raise "qc: the option " + o + " needs a value"
         if o = "--only":
-            t : {}
-            for n, x in ts:
+            none : True
+            for n in ts:
                 if n.find(a[i + 1]) >= 0:
                     t[n] : x
             ts : t
