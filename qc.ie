@@ -905,7 +905,7 @@ def floats(lo:None, hi:None, special:False):
     """A finite float, of any size, or from lo to hi. Whole numbers are simpler than halves, halves than
     quarters. special adds nan, the infinities and -0.0, now and then."""
     if _none(lo) and _none(hi):
-        f : lambda: _dbl(-1022, 970)
+        f : lambda: _dbl(-1074, 970)
     else:
         for x in [lo, hi]:
             if type(x) not in ["NoneType", "int", "float"]:
@@ -940,8 +940,14 @@ def _dbl(e0, e1):
     s : _ch(_BIT, 0.3)
     e : _ch([e0, e1, 0], None)
     m : _ch([0, 9007199254740991, 0], None)
-    x : m * 2.0 ** e
+    x : _by2(m, e)
     return 0.0 - x if s = 1 and m > 0 else x
+
+def _by2(x, e):
+    """x * 2^e, in two steps when 2^e alone would be no float."""
+    if e > -1000 and e < 1000:
+        return x * 2.0 ** e
+    return x * 2.0 ** (e // 2) * 2.0 ** (e - e // 2)
 
 def _flt(lo, hi):
     """sign, scale, m: a multiple of a power of two. The scale starts at the coarsest up to 1 with a multiple in
@@ -953,22 +959,25 @@ def _flt(lo, hi):
 
 def _grid(a, b):
     """How to draw a magnitude from a to b: m / 2^k for k from "k" to "x", or m * 2^e for e from "e0" to "e1"
-    when b is more than an int counts."""
+    when b is more than an int counts. The finest scale has every float near a in it, or as many places as an
+    int can count, so a range that is small enough to be listed is listed whole."""
     if b > 4.0e18:
         e1 : 0
         while b > 4.0e18 * 2.0 ** e1:
             e1 : e1 + 1
-        e0 : -1022 if a = 0 else e1
-        while e0 > -1022 and a <= 4.0e18 * 2.0 ** (e0 - 1):
+        e0 : -1074 if a = 0 else e1
+        while e0 > -1074 and a <= 4.0e18 * 2.0 ** (e0 - 1):
             e0 : e0 - 1
         return {"a": a, "b": b, "k": -1, "x": 0, "e": [e0, e1, max(e0, 0)]}
-    top : 52
-    while top > 0 and b * 2.0 ** top > 4.0e18:
-        top : top - 1
-    k : 0
-    while k <= top and ceil(a * 2.0 ** k) > floor(b * 2.0 ** k):
+    if b = 0:
+        return {"a": a, "b": b, "k": 0, "x": 0}
+    k : 0                               # the coarsest with a multiple, other than 0, in the range
+    while k < 1074 and (floor(_by2(b, k)) < 1 or ceil(_by2(a, k)) > floor(_by2(b, k))):
         k : k + 1
-    return {"a": a, "b": b, "k": k, "x": top}
+    x : k
+    while x < 1074 and _by2(b, x + 1) <= 4.0e18 and (a = 0 or _by2(a, x) < 9007199254740992.0):
+        x : x + 1
+    return {"a": a, "b": b, "k": k, "x": x}
 
 def _flt1(s0, pos, neg):
     s : _ch(s0, 0.3)
@@ -976,24 +985,19 @@ def _flt1(s0, pos, neg):
     a : g["a"]
     b : g["b"]
     if g["k"] = -1:
-        p : 2.0 ** _ch(g["e"], "top")
-        l : int(ceil(a / p)) if p >= 1 or a > 0 else 0
-        most : b / p if p >= 1 else _INF
+        e : _ch(g["e"], "top")
+        l : int(ceil(_by2(a, 0 - e))) if e >= 0 or a > 0 else 0
+        most : _by2(b, 0 - e) if e >= 0 else _INF
         h : 4000000000000000000 if most >= 4.0e18 else int(floor(most))
         m : _ch([min(l, h), h, min(l, h)], "ends")
-        x : max(a, min(b, m * p))
-    elif g["k"] > g["x"]:               # narrower than every grid: the low end and a fraction of the width
-        _ch(_OFF, None)
-        m : _ch([0, 4503599627370496, 0], "ends")
-        x : max(a, min(b, a + (b - a) * (m / 4503599627370496)))
+        x : max(a, min(b, _by2(m, e)))
     else:
         k : _ch([g["k"], g["x"], g["k"]], "u")
-        p : 2.0 ** k
-        l : int(ceil(a * p))
-        h : int(floor(b * p))
+        l : int(ceil(_by2(a, k)))
+        h : int(floor(_by2(b, k)))
         # an end between two multiples has a place of its own, one past the last
-        m : _ch([l if l / p = a else l - 1, h if h / p = b else h + 1, l], "ends")
-        x : max(a, min(b, m / p))
+        m : _ch([l if _by2(l, 0 - k) = a else l - 1, h if _by2(h, 0 - k) = b else h + 1, l], "ends")
+        x : max(a, min(b, _by2(m, 0 - k)))
     return 0.0 - x if s = 1 and x != 0 else x
 
 # ---- dates and times ------------------------------------------------------------------------------

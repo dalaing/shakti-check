@@ -287,7 +287,7 @@ qc.check(qc.lists(rec(qc.floats(special:True))), lambda x: qc.eq(json(x), x, "lo
 ```text
 ok 100 tests (seed 7)
 json:
-FAIL falsified after 2 tests, 3 shrinks (18 attempts, seed 7)
+FAIL falsified after 3 tests, 4 shrinks (21 attempts, seed 7)
 x: 0x00
 qc.eq
   where  why   a      b

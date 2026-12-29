@@ -59,4 +59,42 @@ n["last"] : n["n"]                      # the same again, but the last call pass
 n["n"] : 0
 r2 : qc.check(qc.ints(0, 100000), fickle)
 T("a failure that stops coming while it is shrunk is called flaky", [r["shrinks"] > 0, not r["flaky"], r2["args"] = r["args"], r2["flaky"]])
+
+# ---- floats: every size of range is filled, and one said to be listed was
+def kinds(g, n):
+    d : {}
+    for x in qc.sample(g, n):
+        d[x] : True
+    return len(d.keys())
+for e in [[0.0, 1e-20], [-1e-17, 1e-17], [0.0, 1e-15], [0.0, 1e-300], [0.0, 1e-310], [-1e-320, 1e-310], [1e-20, 2e-20], [1e-320, 1e-300], [0.0, 1.0], [0.1, 0.9], [1.0, 1.0000001], [-3.0, 1e-9], [0.0, 1e19], [1e300, 1e301], [1e-5, 1e19]]:
+    xs : qc.sample(qc.floats(e[0], e[1]), 1000)
+    T("floats: many between the ends of " + repr(e), [kinds(qc.floats(e[0], e[1]), 1000) > 200, min(xs) >= e[0], max(xs) <= e[1]])
+# next(x) is the float after x: ranges of a few floats, at every scale and across a power of two
+def next_(x):
+    d : 5e-324
+    if x > 1e-307:
+        d : x * 1.2e-16
+    return x + d
+def every_one(a, n):
+    want : {}
+    x : a
+    for i in range(n):
+        want[x] : True
+        b : x
+        x : next_(x)
+    seen : {}
+    def see(x):
+        seen[x] : True
+    r : qc.check(qc.floats(a, b), see, n:3000)
+    ok : r["stop"] != "exhausted" or len(seen.keys()) = n
+    r : qc.check(qc.floats(0.0 - b, 0.0 - a), lambda x: see(0.0 - x), n:3000)
+    return ok and (r["stop"] != "exhausted" or len(seen.keys()) = n)
+T("floats: a listing of a few leaves none out", [every_one(0.0, 5), every_one(5e-324, 4), every_one(1.0, 5), every_one(0.9999999999999998, 6), every_one(3.9999999999999987, 9), every_one(1e-300, 4), every_one(2.0 ** 62, 4), every_one(2.0 ** 62 - 1024.0, 6), every_one(1e300, 3), every_one(4.0e18, 3), every_one(3999999999999999488.0, 5), every_one(0.1, 7)])
+r : qc.check(qc.floats(0.0, 2e-323), None)
+T("and 0 to 2e-323 is five floats, all of them tried", r["stop"] = "exhausted")
+tiny : 0
+for x in qc.sample(qc.floats(), 5000):
+    if x != 0 and abs(x) < 2.2250738585072014e-308:
+        tiny : tiny + 1
+T("floats: with no range, the least of them too", tiny > 0)
 h.done()
