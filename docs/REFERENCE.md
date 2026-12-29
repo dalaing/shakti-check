@@ -28,8 +28,8 @@ A property passes with `True`, `None`, an empty list, or a list or matrix of boo
 error raised or given, and any other value are failures. An error value that the property stores and never looks at is
 not seen.
 
-`main` reads `--seed`, `--tests`, `--size`, `--secs`, `--shrinks` and `--verbose`, each with a number that goes for every
-property, whatever its own settings say, and `--only TEXT`, which keeps the properties with `TEXT` in their
+`main` reads `--seed`, `--tests`, `--size`, `--secs`, `--shrinks` and `--verbose`, each with a number (`--secs 0.5`, `--seed -3`)
+that goes for every property, whatever its own settings say, and `--only TEXT`, which keeps the properties with `TEXT` in their
 names. Pass it `argv`, since a module cannot see it.
 
 ### Settings
@@ -48,7 +48,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `depth` | 100 | how deep generators may nest before the example is discarded |
 | `choices` | 8192 | how many choices an example may make before it is discarded |
 | `secs` | `None` | stop drawing after so many seconds, though not before one example has run |
-| `same` | `True` | a shrunk example must fail with the same message, setting aside the numbers in it and any str of the input that it quotes. When a simpler input fails in another way the report says so |
+| `same` | `True` | a shrunk example must fail with the same message, setting aside the numbers in it, lists of numbers, and any str of the input that it quotes. When a simpler input fails in another way the report says so |
 | `clamp` | `True` | a replayed choice out of its range is moved into it; `False` discards |
 | `db` | `".qc"` | the directory for the failures of named checks; `None` for none |
 | `name` | `None` | the name a failure is saved under, with the settings it needs: a file for each name, however alike two are. `suite` and `main` name each entry |
@@ -76,6 +76,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `disc` | why examples were discarded, and how often. The first line of a report has it too, unless the property failed |
 | `known` | how many of the examples that passed each mask excused |
 | `flaky` | the failure does not come every time with the same choices. If it did not come the second time it was not shrunk |
+| `saved` | it is the failure that an earlier run saved under this name, tried first. The report says so in place of the seed, which had no part in it |
 | `stale` | (`recheck`) the choices no longer fit the generator |
 | `secs` | time taken |
 
@@ -88,7 +89,7 @@ A requirement fails only when the examples could hardly have come from a generat
 after every example without misleading: if the true rate is the one asked for or more, a label fails wrongly in less than
 one run in a million. For 100 percent a single miss is a failure. The other way there is no such promise: a rate
 somewhat too low may pass. A rate counts as `met` when the low end of its 95% interval (`lo`) reaches what was asked; when
-neither is clear after `nmax` tests the run passes and the report says `undecided`.
+neither is clear after `nmax` tests the run passes and the report says `undecided`, on its first line too.
 
 The rate is that of the examples the generator draws at the full size and the property does not discard. The small examples that a
 run begins with have other rates, and so have those of a listing of all inputs, so neither counts. Once a property has called
@@ -100,11 +101,15 @@ first called later.
 
 A run begins with small examples and grows them to the setting `size`. Where a generator is given no most, that is its least plus the size:
 of the items in a list or a str, the rows of a table, the nodes of a tree, the steps of a machine. In a list or a table it is
-smaller, so that nested values stay moderate. A most that is given does not depend on the size: at the full size it is reached,
-in nested lists too, and on the way there it grows with the run. So with the default size `lists(g)` has up to 50 items and
+smaller, so that nested values stay moderate. A most that is given does not depend on the size: at the full size it can come up,
+in nested lists too, and on the way there it grows with the run. The last quarter of a run is at the full size. So with the default size `lists(g)` has up to 50 items and
 `lists(g, 0, 200)` up to 200.
 
-"Every input tried" is said of a generator's own inputs only. When it is the size that ends a list, or a generator
+A length is as likely as another, so a given one takes a run some times as long to come up: `lists(g, 0, 200)` has 200
+items about once in 200 examples of full size. An example of more than `choices` choices is discarded, whatever its generator was given; an item
+of `lists(ints())` takes two.
+
+"Every input tried" is said of a generator's own inputs only, and not when one was discarded as `toolarge` or `toodeep`. When it is the size that ends a list, or a generator
 asks for the size, the run samples instead.
 
 ## Generators
@@ -142,7 +147,7 @@ Each shrinks towards the value given last.
 | `atoms()` | an int, float, bool, char, str, date, time, datetime or `None` |
 | `errors(messages)` | an error value |
 | `values(depth:3)` | a value of any type but a function, an error or an instance of a class: atoms, vectors, matrices, tables with columns of atoms, and lists and dicts of any of them |
-| `like(x)` | values shaped like `x`: its type, a dict's keys, a table's columns |
+| `like(x)` | values shaped like `x`: its type, a dict's keys, a table's columns, an instance's class and fields |
 
 A generator `g` from this library has methods: `g.map(f)`, `g.filter(f)`, `g.bind(f)`. The same as functions, for a
 generator that is a function, list or dict:
@@ -163,8 +168,8 @@ Drawing:
 |---|---|
 | `draw(g)` | a value of `g`, as part of the example: for use inside a generator, a property or a command. Elsewhere it is refused |
 | `example(g)` | one value of `g`, outside a check |
-| `sample(g, n:10)` | a list of `n` values |
-| `minimal(g)` | the simplest value |
+| `sample(g, n:10)` | a list of `n` values, which grow as a run's examples do |
+| `minimal(g)` | the simplest value: every choice at its origin. An error if a filter refuses that one |
 | `seed(n)` | seed the draws made outside a check; refused inside one. A check has its own seed, and leaves this stream as it was |
 | `choices()` | the choices of the last draw |
 | `replay(choices, g)` | the value these give; what is out of range is moved into it, and what is missing is at its origin |
@@ -201,7 +206,7 @@ qc.check(t, lambda t: len(t) < 3 or t.at[2] < 9)
 ```
 ```text
 ok 100 tests (seed 7)
-FAIL falsified after 12 tests, 12 shrinks (672 attempts, seed 7)
+FAIL falsified after 6 tests, 21 shrinks (710 attempts, seed 7)
 t: a table, 3 rows
   id  at  until
   1   0   0
@@ -220,7 +225,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `diff(a, b, how)` | where they differ: a list of dicts `path why a b`, at most 50 |
 | `outcome(f, *args)` | what `f(*args)` does, as data: `{"ok": True, "value": v}` or `{"ok": False, "error": message}`, raised or given |
 | `note(x)` | show `x` in the report if this example fails |
-| `assume(ok)` | discard the example unless `ok` |
+| `assume(ok)` | discard the example unless `ok`. Like `note`, `label` and `cover` it is refused outside a check |
 | `discard()` | discard it. An example that is discarded stays so, even if a `try` or `outcome` around the call catches the error |
 | `label(s)`, `classify(s, ok)`, `collect(x)` | count the example under `s`; if `ok`; under its value |
 | `cover(s, pct, ok)` | the same, and ask for at least `pct` percent, from 0 to 100 |
@@ -228,7 +233,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `source(v)` | text that evaluates to `v` |
 
 `how` is `"same"`: the same types and values, nan the same as nan, `0.0` not the same as `-0.0`, dicts in the same
-order, empty matrices as wide as each other, errors by their messages, instances of one class by their fields; `"loose"`: numbers and lists by value whatever their types, dicts in any order; or
+order, empty matrices as wide as each other, errors by their messages, instances of one class by their fields, functions if the language says so (two built-in ones, even one and itself, count as different, since it cannot compare them); `"loose"`: numbers and lists by value whatever their types, dicts in any order; or
 `[rel, abs]`: loose, with floats that near.
 
 To compare a function with a model of it, errors included:
@@ -261,7 +266,8 @@ commands, so `qc.check(qc.machine(...), None)` is the whole test. `cmds` is a di
 | `w` | how likely it is to be chosen (1) |
 | `errors` | `True`: an error from `run` is its answer, given to `post` and `next`, not a failure |
 
-`start()` empties the system and gives the first model (it may draw), or is that model, copied for each sequence.
+`start()` empties the system and gives the first model (it may draw), or is that model, copied for each sequence (an instance of a
+class field by field; if a field is a function that has hold of the instance, give a `start()`).
 `stop()` runs after every sequence, whatever happened; an error in it is a failure, or a note if something had failed already. `inv(model)` must hold after every step. `steps` is a range for how
 many; left out, up to the size. A sequence is shorter than its least only when no command can run. The trace is in the result as `trace`: a dict for each step with `step cmd arg res model ok`.
 `examples/stack.ie` and `examples/order.ie` are complete ones.

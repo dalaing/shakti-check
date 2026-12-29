@@ -10,12 +10,12 @@ ok   a dead order stays dead: 100 tests (seed 7)
 the whole:
 ok 100 tests (seed 7)
   label             n   %      needs
-  more than a day   55  55.00
-  filled something  58  58.00
-  filled and split  37  37.00
+  more than a day   61  61.00
+  filled something  67  67.00
+  filled and split  45  45.00
 
 with a fault: a position that goes through zero keeps its old average:
-FAIL falsified after 299 tests, 12 shrinks (204 attempts, seed 7)
+FAIL falsified after 114 tests, 8 shrinks (195 attempts, seed 7)
 qc.inv qc.eq
   step  cmd    arg                                       res   model
   0     order  {"sym": "A", "side": "buy", "qty": 10...  0     {"held": {"A": 0, "B": 0, "C": 0}, "c...  ok

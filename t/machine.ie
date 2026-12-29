@@ -136,4 +136,30 @@ c : r["choices"]
 T("the choices reported are those that ran", [qc.recheck(qc.machine({"open": {"pre": lambda m: m = 0, "next": lambda m, a, r: 1}, "close": {"pre": lambda m: m = 1, "next": lambda m, a, r: 0}, "tick": {}}, start:0), lambda t: len(t) < 4, c)["stale"] = False, len(r["args"][0]) = 4])
 r : qc.recheck(qc.machine({"open": {"pre": lambda m: m = 0, "next": lambda m, a, r: 1}, "close": {"pre": lambda m: m = 1, "next": lambda m, a, r: 0}, "tick": {}}, start:0), lambda t: False, [1, 1, 1, 0, 1, 0, 0])
 T("the number of a command that cannot run stands for the next that can, and is put right", [cmds_of({"trace": r["args"][0]}) = ["tick", "open", "close"], r["choices"] = [1, 2, 1, 0, 1, 1, 0], r["stale"]])
+
+# a model, and an input, that is an instance of a class: each example has its own, and each row the state it had
+class Counter:
+    def __init__(self):
+        self.n : 0
+        self.log : []
+    def up(self):
+        self.n : self.n + 1
+        self.log.append(self.n)
+        return None
+def ups(start):
+    return qc.machine({"up": {"next": lambda m, a, r: m.up()}}, start:start, steps:[0, 5], inv: lambda m: m.n <= 5 and len(m.log) = m.n)
+def rows(t):
+    for i in range(len(t)):
+        if t[i]["model"].n != i + 1 or t[i]["model"].log[-1] != i + 1:
+            return False
+    return True
+T("an instance as the model", [qc.check(ups(Counter()), rows)["ok"], qc.check(ups(lambda: Counter()), rows)["ok"]])
+def once(c):
+    c.up()
+    return c.n = 1 and c.log = [1]
+c : Counter()
+all : []
+for g in [c, qc.just(c), qc.elements([c]), qc.one_of([c, qc.just(c)]), qc.optional(c, 1), qc.specials([c], qc.just(c)), qc.lists(c, 1, 1).map(lambda x: x[0])]:
+    all.append(qc.check(qc.one_of([g, g]), once)["ok"])
+T("each example has an instance of its own", [min(qc._norm(all)), len(all) = 7, c.n = 0])
 h.done()

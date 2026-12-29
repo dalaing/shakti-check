@@ -89,4 +89,18 @@ def two(join):
 T("join: a module's generators are drawn by the engine that runs", two("qc.join(gens.qc)") = "[[[0, 5]]] False false\n[5] false\n")
 o : two("pass")
 T("without it, they are refused, not run wrong", ["this generator is from another import of qc" in o])
+
+O : "import qc\nqc.cfg[\"db\"] : None\n@qc.given(\"a\", qc.ints())\ndef _(x):\n    return True\nqc.main(argv)\n"
+T("main: a part of a second, and any seed", [" (seed -3)" in h.child(O, "--seed", "-3")["out"], h.child(O, "--secs", "0.5")["code"] = 0, h.child(O, "--secs", ".5")["code"] = 0, h.child(O, "--secs", "2")["code"] = 0])
+T("main: what the settings refuse", ["--tests takes a number, whole and from 0, not 1.5" in h.child(O, "--tests", "1.5")["out"], h.child(O, "--secs", "-1")["code"] != 0, h.child(O, "--seed", "1.5")["code"] != 0])
+
+d : h._tmp(".db")
+r : qc.check(qc.ints(), lambda x: x < 10, name:"kept", db:d, seed:3)
+s : qc.check(qc.ints(), lambda x: x < 10, name:"kept", db:d, seed:4)
+T("a failure tried first because it was saved says so", [not r["saved"], "seed 3)" in qc.report(r)[0], s["saved"], s["n"] = 0, "saved by an earlier run" in qc.report(s)[0], "seed" not in qc.report(s)[0]])
+sh("rm -r '" + d + "'")
+
+r : qc.check(qc.ints(0, 999), lambda x: qc.cover("low", 90, x < 500), nmax:150, n:100)
+u : r["cover"][0]["state"] = "open"
+T("a rate that is not settled is on the first line, which a suite shows", [u, "undecided: low" in qc.report(r)[0]])
 h.done()

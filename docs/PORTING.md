@@ -51,14 +51,16 @@ their code written afresh. Left out of it are those about things Shakti has not 
 functional queries, views, amending by name, compressed files, patterns; some one-line laws of built-ins; and messages between processes. Its
 recipes use built-ins only, since a module path is one directory and `sql` lives in another. Not ported: the examples over
 sockets (publish and subscribe, a system in another process), the market data pipeline, the walkthroughs and the tour. The tests were rewritten rather than transliterated, by the same division: core, generators,
-distribution, shrinking, stopping, outcomes, machines, reports, the library's own laws, suites and documents.
+distribution, shrinking, stopping, outcomes, machines, reports, the library's own laws, suites and documents. Added: a table of
+every generator with a spread of arguments (`t/every.ie`), for a test that all it is said to give comes up in a check (`t/ends.ie`) and one
+that a listing said to be whole is (`t/whole.ie`).
 
 ## Decisions
 
 - **Verdicts.** `None` passes, so a property may be a run of `assert`s. A property that gives a number or a str is taken for a
   mistake and fails with a message that says so.
 - **Lists of generators are positional, always.** `check([1, 2], prop)` calls `prop(1, 2)`; a constant list needs `just`.
-- **What counts as the same failure**: the phase and the message, with every run of digits set aside, since messages often
+- **What counts as the same failure**: the phase and the message, with every number and list of numbers set aside, since messages often
   quote the input, and the strs of the input that stand in it as words of their own. A message that quotes the input in some
   other way (part of a str, a length in words) still stops the shrinking early; the report then names the simpler
   failure it saw. `same:False` accepts any failure.
@@ -67,11 +69,13 @@ distribution, shrinking, stopping, outcomes, machines, reports, the library's ow
   end, as `recheck` runs it, and is flaky too if it passes.
 - **A discard cannot be caught.** `assume`, a filter that gives up and a draw past the end of a replay raise errors, which a property's own
   `try` or `outcome` may catch. The example is discarded all the same: otherwise the shrinker would take the missing draw for a failure.
+- **The last quarter of a run is at the full size**, so that what comes up only there has more than one example to do it in.
 - **A length that is given is kept.** The size caps only what has no most of its own. A range that is given is reached at the full
   size, however deep the generator is, which can make nested examples large: give small ones there.
 - **Size and replay.** The shrinker works at the full size, so the rerun line needs no more than the choices. When a failure
   comes only at the size it was drawn at, the line gives that size. It gives `choices`, `depth` and `tries` too, where they are not
   what `qc.cfg` has or not what the library comes with.
+- **Instances of classes are copied**, field by field, as other values are, so that each example has its own. One that holds itself cannot be.
 - **Distinct means distinct by value**, whatever asks for it: `1`, `1.0` and `True` are one, as they are for a dict, because a
   list of ints and floats is packed into floats. An example whose values become equal when packed is discarded.
 - **The command line comes first**, then an entry's own settings, then those given to `main`, then `qc.cfg`.

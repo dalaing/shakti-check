@@ -1,4 +1,4 @@
 the asof join agrees with a loop:
 ok 100 tests (seed 7)
   label                             n   %      needs
-  some trade is before every quote  38  38.00
+  some trade is before every quote  41  41.00

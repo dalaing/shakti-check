@@ -185,4 +185,23 @@ T("mistakes are refused", [
     h.says(lambda: qc.known("a", "b", 5), "qc: known")
 ])
 T("tables: a column that is no generator is refused", h.says(lambda: qc.tables(5), "qc: tables"))
+
+class Pt:
+    def __init__(self, x, name):
+        self.x : x
+        self.name : name
+    def far(self):
+        return self.x + len(self.name)
+g : qc.like(Pt(1, "a"))
+T("like: an instance of the same class", [qc.check(g, lambda p: p.far() = p.x + len(p.name))["ok"], qc.same(qc.minimal(g), Pt(0, "")), h.smallest(g, lambda p: p.x < 5)[0].x = 5])
+
+# an argument that is an error value came of a mistake: that is what to say
+e : 1 / 0
+says : []
+for f in [lambda: qc.tables({"a": 1 / 0}), lambda: qc.one_of(e), lambda: qc.elements(e), lambda: qc.frequency(e), lambda: qc.machine(e), lambda: qc.suite(e), lambda: qc.floats(e, 1.0), lambda: qc.ints(e),
+          lambda: qc.example(qc.lists(e, 1, 1)), lambda: qc.example(qc.dicts(e, 1, 1, 1)), lambda: qc.lists(1, e), lambda: qc.mapped(1, e), lambda: qc.strs(e), lambda: qc.chars(e), lambda: qc.vectors(e), lambda: qc.dates(e),
+          lambda: qc.optional(1, e), lambda: qc.bools(e), lambda: qc.resize(e, 1), lambda: qc.recursive(1, e), lambda: qc.trees(1, e), lambda: qc.specials([1], 1).map(e), lambda: qc.check(1, e), lambda: qc.matrices("int", e)]:
+    says.append(h.err(f) = "division by zero" or qc.check(1, lambda x: f(), n:1)["err"] = "division by zero")
+T("an error value as an argument", qc._norm(says))
+T("or as the generator", qc.check(e, None)["err"] = "division by zero")
 h.done()

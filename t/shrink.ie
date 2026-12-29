@@ -179,4 +179,35 @@ def local(gen, prop):
                 ok : False
     return ok
 T("no choice of the result can be dropped", [local(L, lambda x: sum(x) <= 100), local(qc.lists(L), lambda x: tot(x) < 4), local(qc.trees(qc.ints(0, 9), lambda k: k), lambda t: nodes(t) < 3)])
+
+# one failure, however the number in its message is written
+def bad(x):
+    if x > 3 or x < -3:
+        raise "bad value " + str(x) + ", not that"
+def many(xs):
+    if len(xs) > 2:
+        raise "bad list " + str(xs)
+T("a message with a float in it", h.every(6, lambda s: abs(h.smallest(qc.floats(), bad, seed:s)[0]) = 4.0))
+T("with an int of either sign", h.every(6, lambda s: abs(h.smallest(qc.ints(), bad, seed:s)[0]) = 4))
+T("with a list of numbers", [h.every(4, lambda s: qc.same(h.smallest(qc.lists(qc.floats()), many, seed:s)[0], [0.0, 0.0, 0.0])), h.every(4, lambda s: h.smallest(qc.lists(qc.ints()), many, seed:s)[0] = [0, 0, 0])])
+def two(x):
+    if x > 100:
+        raise "too long"
+    if x > 3:
+        raise "too short"
+met : {}
+def own(s):
+    r : qc.check(qc.ints(0, 1000), two, seed:s)
+    met[r["err"]] : True
+    return r["args"] = [101 if r["err"] = "too long" else 4]
+T("other words are another failure", [h.every(12, own), len(met.keys()) = 2])
+n : qc._numless
+T("numbers in a message", [n("at -5") = n("at 1e+17"), n("at 5") = n("at nan"), n("at -inf") = n("at .5"), n("[1, 2] at") = n("[-1.5] at"), n("info 1") != n("nanny 1"), n("a 1 b") != n("a b")])
+
+# what fails may lie at every so many values
+T("steps under a filter", h.every(10, lambda s: h.smallest(qc.ints(0, 1000).filter(lambda x: x % 7 = 3), lambda x: x < 500, seed:s) = [500]))
+def odd(x):
+    qc.assume(x % 13 = 3)
+    return x < 5000
+T("and under assume", h.every(5, lambda s: h.smallest(qc.ints(), odd, seed:s, n:200) = [5008]))
 h.done()

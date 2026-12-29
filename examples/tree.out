@@ -2,12 +2,12 @@ a binary tree has one more leaf than it has nodes:
 ok 100 tests (seed 7)
 
 every tree is less than three deep (false):
-FAIL falsified after 10 tests, 4 shrinks (68 attempts, seed 7)
+FAIL falsified after 13 tests, 7 shrinks (86 attempts, seed 7)
 t: {"left": 0, "right": {"left": 0, "right": {"left": 0, "right": 0}}}
 rerun: qc.again()  or  qc.recheck(gen, prop, [3, 2, 0, 0, 2, 2, 0, 0, 1, 2, 0, 0, 0, 0])
 
 how large the trees were:
 ok 100 tests (seed 7)
   label          n   %      needs
-  a leaf         12  12.00
-  over 10 nodes  40  40.00
+  a leaf         10  10.00
+  over 10 nodes  55  55.00

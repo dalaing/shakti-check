@@ -5,7 +5,7 @@ T : h.t
 h.start("dist")
 
 qc.seed(42)
-T("a seed gives these numbers on every machine", [qc.sample(qc.ints(0, 1000000), 6) = [16651, 7840, 193, 0, 1, 187], qc.sample(qc.ints(), 4) = [-348, -16502651682172, -154814, 1]])
+T("a seed gives these numbers on every machine", [qc.sample(qc.ints(0, 1000000), 6) = [16651, 7840, 193, 0, 1, 187], qc.sample(qc.ints(), 4) = [-600035803484, -3921967953542524, -7604608326846, 1]])
 
 def chi(counts, of):
     """Pearson's statistic for equal odds."""
