@@ -28,8 +28,9 @@ A property passes with `True`, `None`, an empty list, or a list or matrix of boo
 error raised or given, and any other value are failures. An error value that the property stores and never looks at is
 not seen.
 
-`main` reads `--seed`, `--tests`, `--size`, `--secs`, `--shrinks` and `--verbose`, each with a number, and `--only TEXT`,
-which keeps the properties with `TEXT` in their names. Pass it `argv`, since a module cannot see it.
+`main` reads `--seed`, `--tests`, `--size`, `--secs`, `--shrinks` and `--verbose`, each with a number that goes for every
+property, whatever its own settings say, and `--only TEXT`, which keeps the properties with `TEXT` in their
+names. Pass it `argv`, since a module cannot see it.
 
 ### Settings
 
@@ -67,13 +68,13 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `err` | the message of the failure; `false` when the property was false |
 | `diff`, `notes`, `trace` | what `eq` found, what `note` was given, the steps of a machine |
 | `choices`, `size`, `seed` | what reproduces it |
-| `settings` | those of `size`, `choices`, `depth` and `tries` that it needs and that are not the defaults; the rerun line has them |
+| `settings` | those of `size`, `choices`, `depth` and `tries` that it needs and that are not what `qc.cfg` has, or not what the library comes with; the rerun line has them |
 | `hint` | the message of a simpler input that failed in another way, or `""` |
 | `unsaved` | why the failure could not be saved in `db`, or `""` |
 | `shrinks`, `attempts`, `hist` | simplifications made, examples tried, and each step that got somewhere |
 | `cover` | a row for each label: `label n pct need lo hi state ok`; `state` is `met`, `low` or `open` |
-| `disc` | why examples were discarded, and how often |
-| `known` | how many examples each mask excused |
+| `disc` | why examples were discarded, and how often. The first line of a report has it too, unless the property failed |
+| `known` | how many of the examples that passed each mask excused |
 | `flaky` | the failure does not come every time with the same choices. If it did not come the second time it was not shrunk |
 | `stale` | (`recheck`) the choices no longer fit the generator |
 | `secs` | time taken |
@@ -140,7 +141,7 @@ Each shrinks towards the value given last.
 | `recursive(leaf, extend, depth:4, p:0.6)` | a leaf, or a value of `extend(g)`, where `g` is the same generator a level down |
 | `atoms()` | an int, float, bool, char, str, date, time, datetime or `None` |
 | `errors(messages)` | an error value |
-| `values(depth:3)` | any value but a function or an error |
+| `values(depth:3)` | a value of any type but a function, an error or an instance of a class: atoms, vectors, matrices, tables with columns of atoms, and lists and dicts of any of them |
 | `like(x)` | values shaped like `x`: its type, a dict's keys, a table's columns |
 
 A generator `g` from this library has methods: `g.map(f)`, `g.filter(f)`, `g.bind(f)`. The same as functions, for a
@@ -164,7 +165,7 @@ Drawing:
 | `example(g)` | one value of `g`, outside a check |
 | `sample(g, n:10)` | a list of `n` values |
 | `minimal(g)` | the simplest value |
-| `seed(n)` | seed the draws made outside a check. A check has its own seed, and leaves this stream as it was |
+| `seed(n)` | seed the draws made outside a check; refused inside one. A check has its own seed, and leaves this stream as it was |
 | `choices()` | the choices of the last draw |
 | `replay(choices, g)` | the value these give; what is out of range is moved into it, and what is missing is at its origin |
 | `strict(choices, g)` | the same, but an error if there are too few |
@@ -273,7 +274,7 @@ many; left out, up to the size. A sequence is shorter than its least only when n
 | `excuse(family, case, got)` | the id of a mask that explains this, or `None`; counted in `known` and as a label |
 | `unmask(*ids)` | ignore these, or `"all"`. The variable `QC_UNMASK` does the same, with commas between |
 | `remask()` | use them all again |
-| `mask_hits()` | how many examples each has excused in this process |
+| `mask_hits()` | the same, over all the checks of this process |
 
 In a suite, the setting `xfail:"F17"` says that a property fails for a known reason: it is ok while it does, and not
 once it passes.

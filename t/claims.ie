@@ -225,4 +225,59 @@ T("a rate first asked for in the middle of a run: all labels are counted from th
 sizes : []
 r : qc.check(qc.sized(lambda s: qc.just(s)), lambda s: sizes.append(s))
 T("without one the run grows, and every example counts", [sizes[-1] > 45, sizes[10] < 10])
+
+# ---- what a report and a suite say
+qc.known("F9", "fam", lambda c: True)
+def twice(x):
+    a : qc.excuse("fam", x, 0)
+    b : qc.excuse("fam", x, 1)
+    return True
+r : qc.check(qc.ints(), twice)
+T("a mask that excuses an example twice counts it once", [r["known"]["F9"] = 100, qc.mask_hits()["F9"] = 100])
+sz : qc.sized(lambda s: qc.just(s))
+qc.cfg["size"] : 20
+r : qc.check(sz, lambda s: s != 50, size:50, n:60)
+l : qc.report(r)[-1]
+again_ : qc.recheck(sz, lambda s: s != 50, r["choices"], size:50)
+r : qc.check(qc.ints(), lambda x: x < 5)
+l2 : qc.report(r)[-1]
+qc.cfg["size"] : 50
+T("the rerun line has a size that qc.cfg has not, though it is the usual one", [l.endswith(", size:50)"), again_["why"] = "falsified", l2.endswith("[5], size:20)")])
+qc.cfg["tries"] : 7
+r : qc.check(qc.ints(), lambda x: x < 5, tries:50)
+qc.cfg["tries"] : 50
+T("and so for the others", r["settings"] = {"tries": 50})
+r : qc.check(qc.ints(0, 1000000), lambda x: qc.assume(x % 9 = 1))
+T("a pass says what was discarded", [r["ok"], qc.report(r)[0] = "ok 100 tests; discarded: discard " + str(r["disc"]["discard"]) + " (seed 7)"])
+r : qc.check(qc.lists(1, 0, 1000), None, choices:900)
+T("and what was too large", [r["ok"], "; discarded: toolarge " in qc.report(r)[0]])
+def reseeds(x):
+    qc.seed(1)
+r : qc.check(qc.ints(), reseeds)
+T("seed inside a check is refused", [not r["ok"], r["err"].startswith("qc: seed inside a check")])
+x : qc.seed(3)
+a : qc.example(qc.ints())
+x : qc.seed(3)
+T("and works outside one", qc.example(qc.ints()) = a)
+M : "import qc\nqc.cfg[\"db\"] : None\nqc.cfg[\"seed\"] : 7\n@qc.given(\"a\", qc.ints(), n:30, seed:5)\ndef _(x):\n    return True\n@qc.given(\"b\", qc.ints())\ndef _(x):\n    return True\nqc.main(argv, None, n:40)\n"
+T("main: an entry's own settings come before main's", h.child(M)["out"] = "ok   a: 30 tests (seed 5)\nok   b: 40 tests (seed 7)\n2 of 2 properties ok\n")
+T("and the command line before both", h.child(M, "--tests", "12", "--seed", "9")["out"] = "ok   a: 12 tests (seed 9)\nok   b: 12 tests (seed 9)\n2 of 2 properties ok\n")
+r : qc.check(qc.machine({"a": {"pre": lambda m: m < 2, "next": lambda m, a, r: m + 1}}, start:0, steps:[5, 9]), lambda t: len(t) = 2)
+T("steps: fewer than the least only when nothing can run", [r["ok"], qc.check(qc.machine({"a": {}}, steps:[5, 9]), lambda t: len(t) in range(5, 10))["ok"]])
+def nodes(k):
+    n : 1
+    for x in k:
+        n : n + x
+    return n
+T("trees: up to the size in nodes, leaves aside", [max(qc.sample(qc.trees(0, nodes), 500)) in range(41, 51), max(qc.sample(qc.trees(0, nodes, 0, 3), 500)) in range(41, 51)])
+k : {}
+for v in qc.sample(qc.values(), 3000):
+    k[type(v)] : True
+    if type(v).startswith("matrix") and len(v) = 0:
+        k["empty " + type(v)] : True
+    if type(v) = "table":
+        for c in v.keys():
+            k["column " + type(v[c]) + (" of " + type(v[c][0]) if type(v[c]) = "list" and len(v[c]) > 0 else "")] : True
+want : ["matrix[char]", "empty matrix[int]", "empty matrix[float]", "empty matrix[bool]", "empty matrix[char]", "column list[char]", "column list of date", "column list of time", "column list of datetime", "column list of NoneType", "column list[int]", "column list[float]", "column list[bool]", "column list of str"]
+T("values: matrices of every kind, empty ones, and every kind of column", len(filter(lambda x: x not in k, want)) = 0)
 h.done()

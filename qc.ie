@@ -132,7 +132,12 @@ def _block(n):
     return _mix((x + _G["x"]) % _M1, _M1) * 2147483648 + _mix((x + _G["y"]) % _M2, _M2)
 
 def seed(n):
-    """The stream that qc.draw and qc.sample use outside a check starts again from n."""
+    """The stream that qc.example and qc.sample use outside a check starts again from n."""
+    if _E["run"]:
+        raise "qc: seed inside a check: its examples come from its own seed, a setting"
+    _seed(n)
+
+def _seed(n):
     n : abs(int(n)) % 4611686018427387904
     _G["x"] : _mix(_mix(n % _M1, _M1) + 1 + n // _M1 % 1000000007, _M1)
     _G["y"] : _mix(_mix((n + 40503) % _M2, _M2) + 7 + n // _M2 % 998244353, _M2)
@@ -1445,20 +1450,18 @@ def _anyvec():
     return k.bind(lambda k: vectors(k, 0, 8))
 
 def _anymat():
-    k : one_of(["int", "float", "bool"])
-    return k.bind(lambda k: matrices(k))
+    k : one_of(["int", "float", "bool", "char"])
+    return k.bind(lambda k: matrices(k, [0, 4], [1, 4]))
 
 def _anytab():
-    c : one_of([ints(), floats(special:True), bools(), strs(None, 0, 8)])
     names : ["c0", "c1", "c2"]
-    return ints(1, 3).bind(lambda n: _tabof(names[:n], c))
+    return ints(1, 3).bind(lambda n: _tabof(names[:n]))
 
-def _tabof(names, c):
-    k : _draw(one_of([0, 1, 2, 3]))
-    gs : [ints(), floats(special:True), bools(), strs(None, 0, 8)]
+def _tabof(names):
+    gs : [ints(), floats(special:True), bools(), strs(None, 0, 8), chars(), dates(), times(), datetimes(), optional(ints())]
     d : {}
     for n in names:
-        d[n] : gs[(k + len(d.keys())) % 4]
+        d[n] : gs[_draw(ints(0, len(gs) - 1))]
     return tables(d, 0, 4)
 
 def values(depth:3):
@@ -1889,7 +1892,8 @@ def excuse(family, case, got):
             f : m["tolerate"]
             hit : _raised(f(case, got))
         if hit:
-            _E["H"].append(m["id"])
+            if m["id"] not in _E["H"]:  # an example may ask more than once
+                _E["H"].append(m["id"])
             label("known " + m["id"])
             return m["id"]
     return None
@@ -2459,11 +2463,12 @@ for _x in _KEEP:
     _SHIPPED[_x] : cfg[_x]
 
 def _kept(c, size):
-    """Those of c that are not as the library has them, so that a rerun anywhere can be given them."""
+    """Those of c that a rerun has to be given: here, where qc.cfg may have been changed, or where it is as the
+    library has it."""
     r : {}
     for k in _KEEP:
         x : size if k = "size" else c[k]
-        if x != _SHIPPED[k]:
+        if x != _SHIPPED[k] or x != cfg[k]:
             r[k] : x
     return r
 
@@ -2471,7 +2476,7 @@ def _run(gen, prop, app, c):
     e : _E
     call : app["call"]
     sd : int(clock() * 1000000) % 2147483647 if _none(c["seed"]) else c["seed"]
-    seed(sd)
+    _seed(sd)
     _Q["count"] : {}
     _Q["need"] : {}
     e["cf"] : c
@@ -3683,17 +3688,18 @@ def _report(r, c):
     out : []
     after : " after " + str(r["n"]) + (" test" if r["n"] = 1 else " tests")
     sd : "" if _none(r["seed"]) else "seed " + str(r["seed"])
+    p : []
+    for k, n in r["disc"]:
+        p.append(k + " " + str(n))
+    gone : "" if len(p) = 0 else "; discarded: " + ", ".join(p)
     if r["ok"]:
         x : {"exhausted": ", every input tried", "cover": ", coverage settled", "nmax": "",
              "secs": ", out of time"}.get(r["stop"], "")
-        out.append("ok " + str(r["n"]) + (" test" if r["n"] = 1 else " tests") + x + ("" if sd = "" else " (" + sd + ")"))
+        out.append("ok " + str(r["n"]) + (" test" if r["n"] = 1 else " tests") + x + gone + ("" if sd = "" else " (" + sd + ")"))
     elif r["why"] = "gaveup":
-        p : []
-        for k, n in r["disc"]:
-            p.append(k + " " + str(n))
-        out.append("FAIL gave up" + after + "; discarded: " + ", ".join(p) + ("" if sd = "" else " (" + sd + ")"))
+        out.append("FAIL gave up" + after + gone + ("" if sd = "" else " (" + sd + ")"))
     elif r["why"] = "cover":
-        out.append("FAIL coverage not met" + after + " (" + sd + ")")
+        out.append("FAIL coverage not met" + after + gone + " (" + sd + ")")
     else:
         x : "error in a generator" if r["why"] = "error" else "falsified"
         if sd = "":
@@ -3780,12 +3786,12 @@ def suite(tests, **kw):
     each, with name, ok, why, stop, n, shrinks, seed and secs. Each failure is saved under its name, and tried
     first the next time. The setting xfail:"F17" says that a property is known to fail, for that reason: it is
     ok while it does, and not once it passes."""
-    return _suite(tests, kw)
+    return _suite(tests, kw, {})
 
-def _suite(tests, kw):
+def _suite(tests, kw, over):
     if type(tests) != "dict" or is_gen(tests):
         raise "qc: a suite is a dict of name -> [generator, property]"
-    v : _conf(kw)["v"]
+    v : over.get("v", _conf(kw)["v"])
     out : []
     for n, t in tests:
         k : {"name": n}
@@ -3804,6 +3810,8 @@ def _suite(tests, kw):
                         x : b
                     else:
                         k[a] : b
+            for a, b in over:           # what the command line says goes for all
+                k[a] : b
             k["v"] : 0
             c : _conf(k)
             r : _check(t[0], t[1], k)
@@ -3840,9 +3848,10 @@ _OPT : {"seed": "seed", "tests": "n", "size": "size", "verbose": "v", "secs": "s
 def main(args:None, tests:None, **kw):
     """Run a suite, or the properties that `given` has collected, and exit with the number that failed (at
     most 255). args is the script's argv (a module cannot see it): it may set --seed, --tests, --size,
-    --secs, --shrinks and --verbose, and --only TEXT keeps the properties whose name has TEXT in it."""
+    --secs, --shrinks and --verbose, for every property, whatever its own settings say; and --only TEXT keeps the properties whose name has TEXT in it."""
     ts : _REG["tests"] if _none(tests) else tests
     a : [] if _none(args) else args[1:]
+    over : {}
     i : 0
     while i < len(a):
         o : a[i]
@@ -3859,13 +3868,14 @@ def main(args:None, tests:None, **kw):
         elif o[2:] in _OPT:
             if not re_match("^[0-9]+$", a[i + 1]):
                 raise "qc: " + o + " takes a number"
-            kw[_OPT[o[2:]]] : int(a[i + 1])
+            over[_OPT[o[2:]]] : int(a[i + 1])
         else:
             raise "qc: there is no option " + o
         i : i + 2
     if len(ts.keys()) = 0:
         raise "qc: there are no properties to run"
-    rs : _suite(ts, kw)
+    _conf(over)
+    rs : _suite(ts, kw, over)
     bad : 0
     for r in rs:
         if not r["ok"]:
