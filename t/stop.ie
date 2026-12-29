@@ -100,6 +100,20 @@ r : qc.check(qc.ints(0, 1000000), lambda x: qc.assume(False), n:20, disc:2)
 T("disc sets how many", r["disc"]["discard"] = 41)
 r : qc.check(qc.ints(0, 3), lambda x: qc.assume(False))
 T("all of a small space discarded: that is giving up too", [r["why"] = "gaveup", r["disc"]["discard"] = 4])
+def half_kept(x):
+    qc.assume(x % 3 = 1)
+    qc.cover("even", 48, x // 3 % 2 = 0)
+bad : []
+for sd in range(12):
+    r : qc.check(qc.ints(0, 1000000), half_kept, seed:sd, v:0, n:50, disc:4)
+    if not r["ok"] or r["n"] < 50:
+        bad.append(str(sd) + " " + r["why"])
+T("discards are allowed for each test that coverage asks for: " + ", ".join(bad), len(bad) = 0)
+def ninth(x):
+    qc.assume(x % 14 = 1)
+    qc.cover("even", 48, x // 14 % 2 = 0)
+r : qc.check(qc.ints(0, 1000000), ninth, seed:1, v:0, n:50, disc:5)
+T("but not more than disc for each", [r["why"] = "gaveup", r["disc"]["discard"] = 5 * max(50, r["n"]) + 1])
 
 # time
 def slow(x):

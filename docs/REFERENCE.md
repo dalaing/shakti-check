@@ -61,8 +61,8 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `nmax` | `None` | the most a run may take while a coverage question is open; `None` is `10 * n` |
 | `seed` | `None` | an int; `None` takes one from the clock |
 | `size` | 50 | what examples grow to over a run: see [Size](#size) |
-| `shrinks` | 2000 | the most attempts at shrinking; 0 turns it off |
-| `disc` | 10 | give up after more than `disc * n` discards; or, while no example at all has been kept, after more than `n + 10 * disc` |
+| `shrinks` | 2000 | the most attempts at shrinking; 0 turns it off. Each takes about as long as a test of that input, so for a large one `secs` is the better limit |
+| `disc` | 10 | give up after more than `disc * n` discards, or `disc` for each test made when coverage takes the run past `n`; or, while no example at all has been kept, after more than `n + 10 * disc` |
 | `tries` | 50 | draws a filter makes before it discards the example |
 | `depth` | 100 | how deep generators may nest before the example is discarded |
 | `choices` | 8192 | how many choices an example may make before it is discarded |
