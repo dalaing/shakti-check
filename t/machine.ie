@@ -76,8 +76,27 @@ def ln(t):
     lens.append(len(t))
 qc.check(qc.machine(Q, start:start, steps:[2, 5]), ln)
 T("steps: how many", [min(lens) = 2, max(lens) = 5])
+inc_ok : {"up": {"pre": lambda m: m < 2, "next": lambda m, a, r: m + 1}}
 r : qc.check(qc.machine({"never": {"pre": lambda m: False}}, start:0), ln)
-T("nothing can run: the trace is empty", [r["ok"], r["n"] = 1])
+T("nothing can run: that is no pass", [not r["ok"], r["why"] = "stuck", r["n"] = 1, qc.report(r)[0].startswith("FAIL nothing ran after 1 test"), "no command ever ran" in r["err"], "\"never\"" in r["err"]])
+opens : {"open": {"pre": lambda m: m = 0, "next": lambda m, a, r: 1}, "shut": {"pre": lambda m: m = 5}}
+for c in [["at once", {"never": {"pre": lambda m: False}, "nor": {"pre": lambda m: 0}}, 0, "\"never\", \"nor\""], ["after a step", opens, 1, "\"open\", \"shut\""]]:
+    for st in [[5, 20], [1 + c[2], 9]]:
+        r : qc.check(qc.machine(c[1], start:0, steps:st), None, v:0)
+        T("stuck " + c[0] + ", short of the least", [not r["ok"], r["why"] = "error", ("no command can run at step " + str(c[2])) in r["err"], c[3] in r["err"], len(r["trace"]) = c[2], r["notes"][0] = "the model at step " + str(c[2]) + ": " + str(c[2]), qc.recheck(qc.machine(c[1], start:0, steps:st), None, r["choices"], v:0)["err"] = r["err"]])
+r : qc.check(qc.machine(opens, start:0, steps:[0, 9]), None, v:0)
+T("an end state is legal, and what never ran is told", [r["ok"], r["unran"] = ["shut"], qc.report(r)[0].startswith("ok 2 tests, every input tried, never ran: shut (seed")])
+r : qc.check(qc.machine(opens, start:0), None, v:0)
+T("with steps left out too", [r["ok"], r["unran"] = ["shut"]])
+r : qc.check(qc.machine({"never": {"pre": lambda m: False}}, steps:[0, 0]), ln, v:0)
+T("no steps asked for: nothing to say", [r["ok"], len(r["unran"]) = 0, qc.report(r)[0].startswith("ok 1 test, every input tried (seed")])
+r : qc.check(qc.machine(inc_ok, start:lambda: qc.draw(qc.ints(0, 3))), None, v:0)
+T("stuck in some models only", [r["ok"], len(r["unran"]) = 0])
+r : qc.check(qc.machine(inc_ok, start:lambda: qc.draw(qc.ints(2, 3))), None, v:0)
+T("stuck in every first model", [r["why"] = "stuck"])
+r : qc.check(lambda: qc.draw(qc.machine({"never": {"pre": lambda m: False}})), lambda t: len(t) = 0, v:0)
+T("a machine made in a draw", [r["why"] = "stuck"])
+T("in a suite", [not qc.suite({"a": [qc.machine({"never": {"pre": lambda m: False}}), None]}, v:0)[0]["ok"], qc.suite({"a": [qc.machine({"never": {"pre": lambda m: False}}), None, {"xfail": "F1"}]}, v:0)[0]["why"] = "stuck, not failing as F1"])
 
 # models that are values, changed in place, and drawn
 inc : {"up": {"next": lambda m, a, r: m + 1}, "down": {"next": lambda m, a, r: m - 1}}
@@ -166,7 +185,7 @@ T("each example has an instance of its own", [min(qc._norm(all)), len(all) = 7, 
 # what pre gives is true or false, as a condition has it
 r : qc.check(qc.machine({"up": {"next": lambda m, a, r: m + 1}, "bad": {"pre": lambda m: [m > 1, True]}}, start:0), None, v:0)
 T("pre: a list of bools is told with its command", [not r["ok"], r["err"].startswith("pre of \"bad\": it gave [False, True], not True or False")])
-T("pre: a number will do", qc.check(qc.machine({"a": {"pre": lambda m: 2 - m, "next": lambda m, a, r: m + 1}}, start:0, steps:[5, 9]), lambda t: len(t) = 2, v:0)["ok"])
+T("pre: a number will do", qc.check(qc.machine({"a": {"pre": lambda m: 2 - m, "next": lambda m, a, r: m + 1}}, start:0, steps:[0, 9]), lambda t: len(t) <= 2, v:0)["ok"])
 
 # a mistake in pre, gen or next is told with its command and the steps before it
 for w in [["pre", lambda m: m.x], ["gen", lambda m: m + "a"], ["next", lambda m, a, r: m + "a"]]:

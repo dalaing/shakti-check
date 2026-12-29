@@ -44,7 +44,7 @@ def none_such():
     return x
 T("a generator cannot catch it either", qc.check(none_such, lambda x: x != -1, n:5)["why"] = "gaveup")
 r : qc.outcome(lambda: qc.eq(1, 2))
-T("a difference that eq found is an outcome", [not r["ok"], r["error"] = "qc.eq"])
+T("a difference that eq found is an outcome", [not r["ok"], r["error"].startswith("qc.eq"), qc.check(1, lambda x: qc.outcome(lambda: qc.eq(1, 2))["error"] = "qc.eq", v:0)["ok"]])
 def settled(x):
     r : qc.outcome(lambda: qc.eq(x, -1))
     return x < 5
@@ -252,8 +252,8 @@ T("and works outside one", qc.example(qc.ints()) = a)
 M : "import qc\nqc.cfg[\"db\"] : None\nqc.cfg[\"seed\"] : 7\n@qc.given(\"a\", qc.ints(), n:30, seed:5)\ndef _(x):\n    return True\n@qc.given(\"b\", qc.ints())\ndef _(x):\n    return True\nqc.main(argv, None, n:40)\n"
 T("main: an entry's own settings come before main's", h.child(M)["out"] = "ok   a: 30 tests (seed 5)\nok   b: 40 tests (seed 7)\n2 of 2 properties ok\n")
 T("and the command line before both", h.child(M, "--tests", "12", "--seed", "9")["out"] = "ok   a: 12 tests (seed 9)\nok   b: 12 tests (seed 9)\n2 of 2 properties ok\n")
-r : qc.check(qc.machine({"a": {"pre": lambda m: m < 2, "next": lambda m, a, r: m + 1}}, start:0, steps:[5, 9]), lambda t: len(t) = 2)
-T("steps: fewer than the least only when nothing can run", [r["ok"], qc.check(qc.machine({"a": {}}, steps:[5, 9]), lambda t: len(t) in range(5, 10))["ok"]])
+r : qc.check(qc.machine({"a": {"pre": lambda m: m < 2, "next": lambda m, a, r: m + 1}}, start:0, steps:[5, 9]), lambda t: len(t) = 2, v:0)
+T("steps: never fewer than the least", [r["why"] = "error", qc.check(qc.machine({"a": {}}, steps:[5, 9]), lambda t: len(t) in range(5, 10))["ok"]])
 def nodes(k):
     n : 1
     for x in k:

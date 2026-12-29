@@ -80,7 +80,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | key | |
 |---|---|
 | `ok` | did it pass |
-| `why` | `ok`, `falsified`, `error` (in a generator), `gaveup` or `cover` |
+| `why` | `ok`, `falsified`, `error` (in a generator), `gaveup`, `cover` or `stuck` (a machine in which no command ever ran) |
 | `stop` | `n`, `exhausted`, `cover`, `nmax`, `secs`, `fail` or `gaveup` |
 | `n` | tests that passed |
 | `x`, `args` | the counterexample: a dict by name, and a list in order |
@@ -97,6 +97,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `known` | how many of the examples that passed each mask excused |
 | `flaky` | the failure does not come every time with the same choices. If it did not come the second time it was not shrunk |
 | `saved` | it is the failure that an earlier run saved under this name, tried first. The report says so in place of the seed, which had no part in it |
+| `unran` | the commands of a machine that never ran in the run; the first line of a pass has them too |
 | `stale` | (`recheck`) the choices no longer fit the generator. The report says so, of a pass too: it was another input that passed |
 | `secs` | time taken |
 
@@ -310,7 +311,9 @@ commands, so `qc.check(qc.machine(...), None)` is the whole test. `cmds` is a di
 `start()` empties the system and gives the first model (it may draw), or is that model, copied for each sequence (an instance of a
 class field by field; if a field is a function that has hold of the instance, give a `start()`).
 `stop()` runs after every sequence, whatever happened; an error in it is a failure, or a note if something had failed already. `inv(model)` must hold after every step. `steps` is a range for how
-many; left out, up to the size. A sequence is shorter than its least only when no command can run.
+many; left out, up to the size. A sequence ends early when no command can run. That is a failure when it is short of
+the least, and when no sequence of the run got past the first model (`why` is then `stuck`), since nothing was tested. An end state, after which no command can run, needs a least it can reach, or none.
+Commands that never ran in the whole run are named in the report of a pass.
 An error in `pre`, `gen` or `next` is a mistake in the test, reported as an error in a generator, with the command's name and the steps before it. The trace is in the result as `trace`: a dict for each step with `step cmd arg res model ok`.
 `examples/stack.ie` and `examples/order.ie` are complete ones.
 

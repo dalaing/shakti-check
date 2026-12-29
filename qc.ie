@@ -72,6 +72,7 @@ _E : {
     "T": None,           # the trace of a failed state machine
     "Tm": "",            # the message of an error in its pre, gen or next, which has a trace too
     "D": None,           # the difference `eq` found
+    "M": [],             # for each sequence of a machine, its commands, those that ran, and whether none could
     "sig": None,         # why the example must be discarded; it stands even if the error was caught
     "V": {},             # place -> choices that mean nothing there (a command that cannot run)
     "run": False,        # inside a run or a top-level draw
@@ -107,6 +108,7 @@ def _reset(p, size, mode):
     s["T"] : None
     s["Tm"] : ""
     s["D"] : None
+    s["M"] : []
     s["V"] : {}
     s["sig"] : None
 
@@ -2354,7 +2356,8 @@ def machine(cmds, start:None, stop:None, inv:None, steps:None):
       w                    its weight in the choice                  (1)
       errors               True: an error from run is an answer, given to post and next, not a failure
     start() resets the system and gives the first model (it may draw), or is that model; stop() runs after
-    every sequence; inv(model) must hold after every step; steps is a range for how many: fewer than its least only when no command can run."""
+    every sequence; inv(model) must hold after every step; steps is a range for how many. When no command can
+    run the sequence ends there, and that is an error if it is short of the least of `steps`, or if no sequence of the run got further."""
     if type(cmds) != "dict" or is_gen(cmds) or len(cmds.keys()) = 0:
         _raised(cmds)
         raise "qc: machine takes a dict of commands, not " + type(cmds)
@@ -2460,11 +2463,21 @@ def _holds(r, what):
             return ok
     raise "qc: " + what + " gave " + _cut_to(show(r), 60) + ", not True or False"
 
+def _names_of(names):
+    r : []
+    for n in names:
+        r.append(repr(n))
+    return _cut_to(", ".join(r), 120)
+
 def _steps(names, cs, w, m, inv, lo, cap, hi):
     s : _E
     rows : []
     nc : len(cs)
     n : 0
+    ran : {}
+    seq : {"names": names, "ran": ran, "stuck": False}
+    if _none(hi) or hi > 0:             # with no steps asked for there is nothing to say
+        s["M"].append(seq)
     while True:
         b : len(s["C"])
         # The choice is a command's place among them all, and the first that can run is its origin. A place
@@ -2484,6 +2497,13 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
                 can.append(i)
             else:
                 dead.append(i)
+        if len(can) = 0 and n < lo:
+            t : "machine: no command can run at step " + str(n) + ", and `steps` asks for at least " + str(lo) + ": the pre of each refused, of " + _names_of(names)
+            s["T"] : rows
+            s["Tm"] : t
+            s["N"].append("the model at step " + str(n) + ": " + show(m))
+            raise t
+        seq["stuck"] : n = 0 and len(can) = 0
         go : _ch(_OFF, None) if len(can) = 0 else _more(n, lo, cap, hi)
         if go = 0:
             _end(b, "step")
@@ -2510,6 +2530,7 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
             s["C"][at] : j
             k : j
         c : cs[k]
+        ran[names[k]] : True
         a : None
         f : c.get("gen")
         if not _none(f):
@@ -2844,6 +2865,35 @@ def _allcovered(tests):
             return False
     return True
 
+# What the machines of a run did, over the examples that passed: a line for each set of commands.
+
+def _tally(ms):
+    for x in _E["M"]:
+        k : show(x["names"])
+        if k not in ms:
+            ms[k] : {"names": x["names"], "ran": {}, "stuck": True}
+        m : ms[k]
+        m["stuck"] : m["stuck"] and x["stuck"]
+        for c in x["ran"]:
+            m["ran"][c] : True
+    return None
+
+def _stuck(ms):
+    """What to say when a machine never had a command that could run: nothing was tested. "" when that is not so."""
+    for k, m in ms:
+        if m["stuck"]:
+            return "machine: no command ever ran: in the first model the pre of each refused, of " + _names_of(m["names"])
+    return ""
+
+def _unran(ms):
+    """The commands that never ran."""
+    r : []
+    for k, m in ms:
+        for c in m["names"]:
+            if c not in m["ran"] and c not in r:
+                r.append(c)
+    return r
+
 def _recount():
     """Start the labels again, when a rate has been asked for: see _run."""
     for l in _Q["count"].keys():
@@ -2999,6 +3049,7 @@ def _run(gen, prop, app, c):
     drawn : 0                           # the tests that coverage is judged on
     rates : False                       # is a rate asked for? Then only full-size random examples count
     listed : False                      # was everything listed?
+    ms : {}                             # what the machines did
     f : _dbfile(c)
     if not _none(f):
         p : _dbread(f, c["name"])
@@ -3058,6 +3109,7 @@ def _run(gen, prop, app, c):
         if r["st"] = "pass":
             tests : tests + 1
             drawn : drawn + 1
+            _tally(ms)
             for l in e["L"]:
                 _Q["count"][l] : _Q["count"].get(l, 0) + 1
             for h in e["H"]:
@@ -3085,7 +3137,7 @@ def _run(gen, prop, app, c):
     cov : _covered(drawn)
     good : _allcovered(drawn)
     res : {"ok": False, "why": "ok", "stop": stop, "n": tests, "shrinks": 0, "attempts": 0, "seed": sd,
-           "x": None, "args": None, "err": "", "notes": [], "trace": None, "diff": None, "cover": cov,
+           "x": None, "args": None, "err": "", "notes": [], "trace": None, "diff": None, "cover": cov, "unran": _unran(ms) if _none(bad) else [],
            "choices": e["C"], "size": size, "settings": {}, "hist": [], "disc": disc, "known": hits,
            "stale": False, "flaky": False, "saved": saved, "hint": "", "unfinished": "", "unsaved": "", "secs": 0.0}
     if not _none(bad):
@@ -3100,6 +3152,9 @@ def _run(gen, prop, app, c):
         _inputs(gen, app, res)
     elif gaveup:
         res["why"] : "gaveup"
+    elif _stuck(ms) != "":
+        res["why"] : "stuck"
+        res["err"] : _stuck(ms)
     elif not good:
         res["why"] : "cover"
     else:
@@ -3193,7 +3248,7 @@ def _recheck1(gen, app, c, p):
         for l in e["L"]:
             _Q["count"][l] : 1
     res : {"ok": st = "pass", "why": "ok", "stop": "n", "n": tests, "shrinks": 0, "attempts": 0, "seed": None,
-           "x": None, "args": None, "err": "", "notes": [], "trace": None, "diff": None, "cover": _covered(tests),
+           "x": None, "args": None, "err": "", "notes": [], "trace": None, "diff": None, "cover": _covered(tests), "unran": [],
            "choices": got, "size": c["size"], "settings": _kept(c, c["size"]), "hist": [], "disc": {}, "known": {},
            "stale": stale, "flaky": False, "saved": False, "hint": "", "unfinished": "", "unsaved": "", "secs": 0.0}
     if st = "disc":
@@ -4401,9 +4456,14 @@ def _report(r, c):
         for s in r["cover"]:
             if s["state"] = "open":
                 x : x + ", undecided: " + s["label"]
+        if len(r["unran"]) > 0:
+            x : x + ", never ran: " + _cut_to(", ".join(r["unran"]), 80)
         out.append("ok " + str(r["n"]) + (" test" if r["n"] = 1 else " tests") + x + gone + ("" if sd = "" else " (" + sd + ")"))
     elif r["why"] = "gaveup":
         out.append("FAIL gave up" + after + gone + ("" if sd = "" else " (" + sd + ")"))
+    elif r["why"] = "stuck":
+        out.append("FAIL nothing ran" + after + gone + " (" + sd + ")")
+        out.append(r["err"])
     elif r["why"] = "cover":
         out.append("FAIL coverage not met" + after + gone + " (" + sd + ")")
     else:

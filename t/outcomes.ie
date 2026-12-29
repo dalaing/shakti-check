@@ -58,7 +58,7 @@ T("show: a float's every digit, in a list too", [qc.show([0.1 + 0.2]) = "[" + re
 r : qc.check(qc.lists(qc.ints(0, 9)), lambda xs: qc.eq(xs, sorted(xs)))
 T("eq: fails with the difference", [r["why"] = "falsified", r["err"] = "qc.eq", r["args"][0] = [1, 0], r["diff"][0]["path"] = "[0]", r["diff"][0]["a"] = "1", r["diff"][0]["b"] = "0"])
 T("eq: passes with True", qc.eq([1, 2], [1, 2]))
-T("close", [qc.close(0.1 + 0.2, 0.3), qc.close([1.0, 2.0], [1, 2]), h.err(lambda: qc.close(1.0, 1.1)) = "qc.eq", qc.close(0.0, 1e-10, abs_:1e-9)])
+T("close", [qc.close(0.1 + 0.2, 0.3), qc.close([1.0, 2.0], [1, 2]), h.err(lambda: qc.close(1.0, 1.1)).startswith("qc.eq"), qc.close(0.0, 1e-10, abs_:1e-9)])
 def noted(xs):
     qc.note("the sum")
     qc.note(sum(xs))
@@ -88,7 +88,7 @@ def agree(a, b):
     return qc.eq(qc.outcome(lambda: a // b), qc.outcome(lambda: (a - a % b) // b))
 r : qc.check([qc.ints(0, 9), qc.ints(0, 3)], agree)
 T("outcome: errors compared as answers are", [r["args"] = [0, 0], r["diff"][0]["a"] = "\"division by zero\"", r["diff"][0]["b"] = "\"modulo by zero\""])
-T("each result says all there is to say", sorted(r.keys()) = sorted(["ok", "why", "stop", "n", "shrinks", "attempts", "seed", "x", "args", "err", "notes", "trace", "diff", "cover", "choices", "size", "settings", "hint", "unfinished", "unsaved", "hist", "disc", "known", "stale", "flaky", "saved", "secs"]))
+T("each result says all there is to say", sorted(r.keys()) = sorted(["ok", "why", "stop", "n", "shrinks", "attempts", "seed", "x", "args", "err", "notes", "trace", "diff", "cover", "unran", "choices", "size", "settings", "hint", "unfinished", "unsaved", "hist", "disc", "known", "stale", "flaky", "saved", "secs"]))
 
 # an error that is caught leaves the size and the depth as they were
 def caught(deep):

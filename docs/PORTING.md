@@ -101,6 +101,11 @@ that a listing said to be whole is (`t/whole.ie`).
 - **`eq` fails when it is given an error**, on either side or both. Two errors with one message were equal, and a misspelt helper used on both sides passed every
   input. Comparing refusals is asked for, by `outcome`. Errors inside a value are part of it, and compared by message; `same` and `diff` give an answer and no verdict, so they compare all errors so.
 - **A class is taken for a function that makes a value**, since it can be called, and refused where a verdict or a generator is wanted.
+- **A machine that is stuck is no pass.** A sequence that ends for want of a command that can run, short of the least that `steps` asks for, is an error of the machine, with its step, its model and the commands that
+  refused. With no least, or 0, it may end there, as a machine can have an end state; but when no sequence of the run got past the first model the run fails, as nothing was tested. Until the ninth
+  review both passed, as "every input tried". The report of a pass names the commands that never ran.
+- **A finite set of values is listed once for each generator**, and what is left of it kept as places, not as values. A set of up to 1024 values is drawn from by place, so nothing is retried, and is now as
+  quick as a wider range, which is drawn from again until the value is new.
 - **A long list is made plain before it is made short**: its items go to their simplest all together, then by halves. When the length is what matters that is most of the work, and
   of items that are alike the shrinker has to drop only one to know about the others.
 - **An empty column or list without a type is refused by `like`**, rather than taken for ints.
