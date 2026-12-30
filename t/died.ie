@@ -128,6 +128,9 @@ T("a result that is lost is a failure, and the next is told, once", catenate([o[
 o : run(LOST + law("tidies", "qc.ints(0, 9)", "sh(\"rm -f $QC_CHILD/done0\")\nexit(3)") + LAST)
 T("so is one before a death, and the run ends", catenate([o["code"] = 2], has(o, "FAIL fails\n     what came of it is lost", "FAIL tidies", "exit(3)", "1 of 3 properties ok")))
 
+o : run("f : qc._put_\nqc[\"_put_\"] : lambda n, t: f(n, \"\") if n = \"at\" else f(n, t)\n" + law("dies", "qc.ints(0, 9)", "exit(3)") + LAST)
+T("a death at a property of which it is not known which", catenate([o["code"] = 1], has(o, "FAIL dies\n     the interpreter died, and at which property is lost: exit(3)", "ok   after", "1 of 2 properties ok")))
+
 # what cannot be
 o : h.child(START + LAST + "qc.main(None, crash:True)\n")
 T("no argv", catenate([o["code"] != 0], has(o, "qc: crash runs the script again, so it needs the script's argv")))

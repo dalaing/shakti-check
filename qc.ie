@@ -5531,6 +5531,10 @@ def _parent(p, v):
             i : i + 1
         if _none(h):
             break
+        if i < n and _none(at):         # the next begins after it, or this would have no end
+            rows.append(_said(p["names"][i], _nothing("the interpreter died, and at which property is lost: " + _how(h)), v))
+            i : i + 1
+            continue
         if i >= n or at["i"] != i:      # with no property running: what one of them did may be why
             t : "the interpreter died with no property running, after " + repr(str(p["names"][max(i, 1) - 1])) + ": " + _how(h)
             rows.append(_said("(between properties)", _nothing(t), v))
