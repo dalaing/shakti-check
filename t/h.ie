@@ -104,20 +104,6 @@ def _counting(g, n):
         return g(*a)
     return w
 
-def on_clock(f):
-    """f(wait) with a clock that stands still, but for wait(seconds)."""
-    was : qc["clock"]
-    now : [1000000.0]
-    def wait(s):
-        now[0] : now[0] + s
-        return None
-    qc["clock"] : lambda: now[0]
-    try:
-        r : f(wait)
-    finally:
-        qc["clock"] : was
-    return r
-
 def mid(f):
     """A property that calls f on its way."""
     def p(x):
@@ -129,12 +115,12 @@ def _tmp(x):
     d : getenv("TMPDIR")
     return path_join("/tmp" if type(d) != "str" else d, "qc_" + _T["file"] + str(int(clock() * 1000000)) + x)
 
-def script(path, *args):
-    """Run a script in a process of its own: {"out": what it printed, "code": its exit status}."""
+def script(file, *args, path:""):
+    """Run a script in a process of its own: {"out": what it printed, "code": its exit status}. path: where it finds programs first."""
     exe : getenv("SHAKTI")
     exe : "shakti" if type(exe) != "str" else exe
     f : _tmp(".out")
-    sh("SHAKTI_LIB=\"$PWD\" '" + exe + "' '" + path + "' " + " ".join(args) + " >'" + f + "' 2>&1 </dev/null; echo $? >'" + f + ".rc'")
+    sh(("" if path = "" else "PATH='" + path + "':\"$PATH\" ") + "SHAKTI_LIB=\"$PWD\" '" + exe + "' '" + file + "' " + " ".join(args) + " >'" + f + "' 2>&1 </dev/null; echo $? >'" + f + ".rc'")
     r : {"out": read(f), "code": int(read(f + ".rc").strip())}
     sh("rm -f '" + f + "' '" + f + ".rc'")
     return r
@@ -145,4 +131,79 @@ def child(src, *args):
     write(f, src)
     r : script(f, *args)
     sh("rm -f '" + f + "'")
+    return r
+
+# Time that a script makes itself, for what is said of `limit`: it is then so on any machine, however much that has to do.
+# The watchdog waits with the program `sleep` between two looks at the example that is running. Here it finds one that ends when the
+# script says so. look(n) lets n looks go by, adds as many times the watchdog's wait to the clock that qc reads, and comes back when the
+# last is over, if it was not stopped by it; tick(s) moves the clock alone; spin() never comes back. While none is called there is no look.
+_SLEEP : """#!/bin/sh
+# the watchdog's time has a point in it, 1.000; with another it is the real one
+case $1 in *.*) ;; *) exec REAL "$@" ;; esac
+d='DIR'/${QC_CHILD##*/}
+[ -d "$d" ] || mkdir "$d"
+n=1
+while [ -f "$d/at$n" ]; do n=$((n + 1)); done
+echo "$1" > "$d/at$n"
+i=0
+while [ ! -f "$d/go$n" ] && [ ! -f "$d/spin" ] && [ -d "$d" ] && [ $i -lt 6000 ]; do REAL 0.02; i=$((i + 1)); done
+exit 0
+"""
+_LOOK : """d='DIR'/${QC_CHILD##*/}
+n=$1
+i=0
+on() {
+    while [ ! -f "$d/at$1" ]; do
+        i=$((i + 1))
+        [ $i -lt 6000 ] || exit 9
+        REAL 0.01
+    done
+}
+while [ $n -lt $(($1 + $2)) ]; do
+    n=$((n + 1))
+    on $n
+    : > "$d/go$n"
+done
+on $((n + 1))
+"""
+_CLOCK : """import qc
+_looks : [0]
+def _clock():
+    return float(read("DIR/now"))
+def tick(s):
+    write("DIR/now", str(_clock() + s))
+    return True
+qc["clock"] : _clock
+def look(n):
+    if sh("sh 'DIR/look.sh' " + str(_looks[0]) + " " + str(n)) != 0:
+        raise "the watchdog does not look"
+    _looks[0] : _looks[0] + n
+    return tick(n * float(read("DIR/" + path_basename(getenv("QC_CHILD")) + "/at1")))
+def spin():
+    look(1)
+    write("DIR/" + path_basename(getenv("QC_CHILD")) + "/spin", "")
+    while True:
+        pass
+"""
+
+def watched(src, *args):
+    """child() with such a time, for a script that imports qc in a line of its own; `looks` has the number of looks in each of its processes that had one."""
+    d : _tmp(".w")
+    mkdir(d)
+    mkdir(path_join(d, "bin"))
+    x : path_join(d, "x")
+    sh("command -v sleep >'" + x + "'")
+    real : read(x).strip()
+    for f in [["bin/sleep", _SLEEP], ["look.sh", _LOOK], ["now", "1000000.0"]]:
+        write(path_join(d, f[0]), f[1].replace("DIR", d).replace("REAL", real))
+    sh("chmod 755 '" + d + "/bin/sleep'")
+    f : path_join(d, "script.ie")
+    write(f, _CLOCK.replace("DIR", d) + src.replace("import qc\n", ""))      # imported twice, it would be another, with a clock of its own
+    r : script(f, *args, path:path_join(d, "bin"))
+    sh("cd '" + d + "' && for c in $(ls | grep '^[0-9]' | sort -n); do ls \"$c\" | grep -c '^go'; done >x")
+    r["looks"] : []
+    for n in read(x).split("\n"):
+        if n.strip() != "" and int(n.strip()) > 0:
+            r["looks"].append(int(n.strip()))
+    sh("rm -rf '" + d + "'")
     return r

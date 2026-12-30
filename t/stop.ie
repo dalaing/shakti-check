@@ -114,20 +114,29 @@ def ninth(x):
     qc.cover("even", 48, x // 14 % 2 = 0)
 r : qc.check(qc.ints(0, 1000000), ninth, seed:1, v:0, n:50, disc:5)
 T("but not more than disc for each", [r["why"] = "gaveup", r["disc"]["discard"] = 5 * max(50, r["n"]) + 1])
-# time, by a clock that goes only when a property says so
-ran : [0]
-def long_(wait):
-    def slow(xs):
-        ran[0] : ran[0] + 1
-        wait(0.25)
-        return max(xs) < 4
-    return qc.check(qc.lists(qc.ints(0, 1000000), 30, 30), slow, seed:3, v:0, secs:1.5)
-r : h.on_clock(long_)
-T("secs: shrinking has as long again", [not r["ok"], r["unfinished"] = "shrinking stopped when it had taken 1.5 seconds, the setting secs; a larger one may find a simpler input", ran[0] in range(8, 12), r["unfinished"] in "\n".join(qc.report(r))])
-def drawing(wait):
-    return qc.check(qc.ints(), lambda x: type(wait(0.25)) = "NoneType", n:10000, secs:1.5)
-r : h.on_clock(drawing)
-T("secs: a run ends when its time is up", [r["ok"], r["stop"] = "secs", r["n"] = 7])
+# time: the clock is one that the property moves, by a sixteenth of a second, so the number of tests is known
+NOW : [1000000.0, 0]
+qc["clock"] : lambda: NOW[0]
+def slow(xs):
+    NOW[0] : NOW[0] + 0.0625
+    if len(xs) < 60:
+        return True
+    NOW[1] : NOW[1] + 1
+    return False
+def since(xs):
+    ok : slow(xs)
+    if NOW[1] = 1:                      # from its first failure
+        NOW[0] : 1000000.0
+        NOW[1] : 2
+    return ok
+r : qc.check(qc.lists(qc.ints(), 0, 200), since, seed:3, v:0, secs:9.99)
+n : (NOW[0] - 1000000.0) / 0.0625
+T("secs: shrinking has as long again", [not r["ok"], r["n"] > 0, r["unfinished"] = "shrinking stopped when it had taken 9.99 seconds, the setting secs; a larger one may find a simpler input", r["attempts"] >= 159, n = 161.0, r["unfinished"] in "\n".join(qc.report(r))])
+def slow(x):
+    NOW[0] : NOW[0] + 0.0625
+r : qc.check(qc.ints(), slow, n:10000, secs:0.3)
+T("secs: a run ends when its time is up", [r["ok"], r["stop"] = "secs", r["n"] = 5])
+qc["clock"] : clock
 
 # sizes ramp up
 ls : []

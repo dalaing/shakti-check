@@ -116,7 +116,10 @@ o : run(GOOD + "f : qc._put_\nqc[\"_put_\"] : lambda n, t: exit(9) if n = \"end\
 T("a death after the last property fails the run", catenate([o["code"] = 1], has(o, "ok   before", "FAIL (between properties)", "the interpreter died with no property running, after \"before\": exit(9)", "1 of 2 properties ok")))
 o : run("@qc.given(\"probed\", 1)\ndef _(*xs):\n    exit(4)\n" + LAST)
 T("one that dies as it is asked for its parameters", catenate([o["code"] = 1], has(o, "FAIL probed", "exit(4)", "ok   after")))
-o : run(law("late", "qc.ints(5, 900)", "sh(\"(sleep 1; kill -9 $PPID) >/dev/null 2>&1 &\") if not path_exists(\"" + D + "/late\") else None\nwrite(\"" + D + "/late\", \"\")\nreturn True", ", n:1") + law("bystander", "qc.ints()", "sh(\"sleep 0.4\")\nreturn True", ", n:8"))
+# (what it leaves behind waits for the other to have begun, and that one to be killed)
+KILLS : "(n=0; while [ ! -f " + D + "/by ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n + 1)); done; kill -9 $PPID) >/dev/null 2>&1 &"
+o : run(law("late", "qc.ints(5, 900)", "sh(\"" + KILLS + "\") if not path_exists(\"" + D + "/late\") else None\nwrite(\"" + D + "/late\", \"\")\nreturn True", ", n:1")
+    + law("bystander", "qc.ints()", "if not path_exists(\"" + D + "/by\"):\n    write(\"" + D + "/by\", \"\")\n    sh(\"sleep 60\")\nreturn True", ", n:8, limit:None"))
 T("one that an earlier property killed is flaky", has(o, "ok   late", "FAIL bystander", "signal 9", "flaky: run alone with the same seed, it does not die"))
 o : h.child(START + LAST + "qc.main(argv)\n", "--limit", "3")
 T("--limit without --crash is a mistake", catenate([o["code"] != 0], has(o, "qc: --limit is for a run with --crash")))
@@ -152,11 +155,11 @@ T("an interpreter that starts no processes", has({"out": read(path_join(D, "out"
 
 # the parent is killed: the child does not stay
 f : path_join(D, "stay.ie")
-write(f, START + law("loops", "1", "write(\"" + D + "/up\", \"1\")\nwhile True:\n    pass") + "qc.main(argv, crash:True)\n")
-write(path_join(D, "k.sh"), "mkdir \"$1/t\"; TMPDIR=\"$1/t\" SHAKTI_LIB=\"$PWD\" \"$2\" \"$1/stay.ie\" >/dev/null 2>&1 </dev/null & p=$!; n=0; while [ ! -f \"$1/up\" ] && [ $n -lt 60 ]; do sleep 0.5; n=$((n + 1)); done; kill -9 $p; n=0; while ps -A -o args= | grep -F \"$1/stay.ie\" | grep -v grep >/dev/null && [ $n -lt 30 ]; do sleep 0.5; n=$((n + 1)); done; echo $n >\"$1/n\"; sleep 0.5; ls \"$1/t\" >>\"$1/n\"\n")
+write(f, START + law("loops", "1", "write(\"" + D + "/up\", \"1\")\nwhile True:\n    pass", ", limit:None") + "qc.main(argv, crash:True)\n")
+write(path_join(D, "k.sh"), "mkdir \"$1/t\"; TMPDIR=\"$1/t\" SHAKTI_LIB=\"$PWD\" \"$2\" \"$1/stay.ie\" >/dev/null 2>&1 </dev/null & p=$!; n=0; while [ ! -f \"$1/up\" ] && [ $n -lt 240 ]; do sleep 0.5; n=$((n + 1)); done; kill -9 $p; n=0; while ps -A -o args= | grep -F \"$1/stay.ie\" | grep -v grep >/dev/null && [ $n -lt 240 ]; do sleep 0.5; n=$((n + 1)); done; echo $n >\"$1/n\"; k=0; while [ -n \"$(ls \"$1/t\")\" ] && [ $k -lt 240 ]; do sleep 0.5; k=$((k + 1)); done; ls \"$1/t\" >>\"$1/n\"\n")
 sh("sh '" + D + "/k.sh' '" + D + "' '" + exe + "' 2>/dev/null")
 x : read(path_join(D, "n"))
-T("a parent that is killed takes its child with it, and leaves nothing", [path_exists(path_join(D, "up")), int(x.split("\n")[0]) < 30, x.split("\n")[1] = ""])
+T("a parent that is killed takes its child with it, and leaves nothing", [path_exists(path_join(D, "up")), int(x.split("\n")[0]) < 240, x.split("\n")[1] = ""])
 
 sh("rm -rf '" + D + "'")
 

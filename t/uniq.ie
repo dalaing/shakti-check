@@ -6,8 +6,8 @@ T : h.t
 h.start("uniq")
 
 WORK : ["_finite", "_text", "_keytext", "_isone", "_named", "_copy"]
-def work(g):
-    return h.calls(WORK, lambda: qc.check(g, lambda x: True, v:0, seed:5, n:40))
+def work(g, names:WORK):
+    return h.calls(names, lambda: qc.check(g, lambda x: True, v:0, seed:5, n:40))
 WORDS : []
 for i in range(1000):
     WORDS.append(str(i))
@@ -15,6 +15,9 @@ d : lambda hi: qc.ints(0, hi)
 for c in [["lists", lambda h: qc.lists(d(h), unique:True)], ["distinct", lambda h: qc.tables({"a": qc.distinct(d(h))})], ["a key", lambda h: qc.tables({"a": d(h)}, key:"a")], ["a key of two", lambda h: qc.tables({"a": d(31), "b": d(31 if h < 1024 else 32)}, key:["a", "b"])],
           ["dicts", lambda h: qc.dicts(d(h), 1)], ["made in a draw", lambda h: lambda: qc.draw(qc.lists(d(h), unique:True))], ["words", lambda h: qc.lists(qc.elements(WORDS), unique:True) if h < 1024 else qc.lists(d(h), unique:True)]]:
     f : c[1]
+    if c[0] != "made in a draw":        # that is another generator each time
+        few : [work(f(1023), ["_finite"]), work(f(1023), ["_keytext"])]
+        T("a set is listed once, and a text made once for each value: " + c[0] + " " + str(few), [few[0] <= 2, few[1] <= 2200])
     a : work(f(1023))
     b : work(f(1024))
     T("no more work than from a wide range: " + c[0] + " " + str(a) + " calls, " + str(b), a < 2 * b + 5000)

@@ -79,7 +79,7 @@ mixed_.append(1.5)
 few : [work(lambda: qc.diff(v, v * 1.0)), work(lambda: qc.diff(rows, rows[:])), work(lambda: qc.diff(d1, v)), work(lambda: qc.diff(table(a:v), {"a": v})), work(lambda: qc.diff(table(a:v), table(a:v * 1.0))), work(lambda: qc.diff(mixed_, v))]
 T("and those that differ in type, of which only the start is shown: " + str(few), max(few) < 300)
 m : len(d1)
-few : [work(lambda: qc.same(d1, d2)), work(lambda: qc.same(rows, rows[:], "loose")), work(lambda: qc.diff(d1, {})), work(lambda: qc.show(words)), work(lambda: qc._copy(words))]
+few : [work(lambda: qc.same(d1, d2)), work(lambda: qc.same(rows, rows[:], "loose")), work(lambda: qc.diff(d1, {})), work(lambda: qc.show(words)), work(lambda: qc._copy(words)), work(lambda: qc.source(words))]
 T("and dicts, lists of strs, and their text, go through each item once: " + str(few), [max(few) < 3 * m, few[2] < 500, len(qc.diff(d1, {})) = 50])
 bad : []
 v : range(3000)
