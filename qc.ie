@@ -5513,23 +5513,24 @@ def _parent(p, v):
     i : 0
     while i < n:
         h : _start(p, "run", i, {}, 0)
+        at : _got("at")
+        far : n if _none(h) else 0 if _none(at) else at["i"]     # it went on after the properties before this one
         while i < n:
             x : _got("done" + str(i))
             if _none(x):
-                break
+                if i >= far:
+                    break
+                rows.append(_said(p["names"][i], _nothing("what came of it is lost: the file with its result is gone, or empty"), v))
+                i : i + 1
+                continue
             rows.append(_rowsof([x["row"]])[0])
             if not _none(x["last"]):
                 p["last"] : x["last"]
             for a, b in x["hits"]:
                 _K["hits"][a] : _K["hits"].get(a, 0) + b
             i : i + 1
-        if i >= n and _none(h):
+        if _none(h):
             break
-        at : _got("at")
-        if i < n and (_none(h) or not _none(at) and at["i"] > i):      # the process went on after it, and what it said is gone
-            rows.append(_said(p["names"][i], _nothing("what came of it is lost: the file with its result is gone, or empty"), v))
-            i : i + 1
-            continue
         if i >= n or at["i"] != i:      # with no property running: what one of them did may be why
             t : "the interpreter died with no property running, after " + repr(str(p["names"][max(i, 1) - 1])) + ": " + _how(h)
             rows.append(_said("(between properties)", _nothing(t), v))

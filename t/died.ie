@@ -124,7 +124,7 @@ T("--limit without --crash is a mistake", catenate([o["code"] != 0], has(o, "qc:
 # what a child had to say is gone
 LOST : "@qc.given(\"fails\", qc.ints(0, 9))\ndef _(x):\n    return False\n"
 o : run(LOST + law("tidies", "qc.ints(0, 9)", "sh(\"rm -f $QC_CHILD/done0\")\nreturn True"))
-T("a result that is lost is a failure, and the next is told", catenate([o["code"] = 1], has(o, "FAIL fails\n     what came of it is lost", "1 of 2 properties ok")))
+T("a result that is lost is a failure, and the next is told, once", catenate([o["code"] = 1, len(o["out"].split("ok   tidies")) = 2], has(o, "FAIL fails\n     what came of it is lost", "1 of 2 properties ok")))
 o : run(LOST + law("tidies", "qc.ints(0, 9)", "sh(\"rm -f $QC_CHILD/done0\")\nexit(3)") + LAST)
 T("so is one before a death, and the run ends", catenate([o["code"] = 2], has(o, "FAIL fails\n     what came of it is lost", "FAIL tidies", "exit(3)", "1 of 3 properties ok")))
 
