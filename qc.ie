@@ -5499,6 +5499,10 @@ def _plan(p, i):
         c : _conf({})
     return {"q": q, "c": c}
 
+def _nothing(t):
+    """The report of a failure of which nothing is known but t."""
+    return {"x": None, "y": None, "lines": [t], "r": {"ok": False, "why": "died", "stop": "fail", "n": 0, "shrinks": 0, "seed": None, "err": "", "secs": 0.0}}
+
 def _parent(p, v):
     n : len(p["names"])
     for i in range(n):                  # five looks at least in the shortest limit
@@ -5519,13 +5523,16 @@ def _parent(p, v):
             for a, b in x["hits"]:
                 _K["hits"][a] : _K["hits"].get(a, 0) + b
             i : i + 1
-        if _none(h):
+        if i >= n and _none(h):
             break
         at : _got("at")
+        if i < n and (_none(h) or not _none(at) and at["i"] > i):      # the process went on after it, and what it said is gone
+            rows.append(_said(p["names"][i], _nothing("what came of it is lost: the file with its result is gone, or empty"), v))
+            i : i + 1
+            continue
         if i >= n or at["i"] != i:      # with no property running: what one of them did may be why
             t : "the interpreter died with no property running, after " + repr(str(p["names"][max(i, 1) - 1])) + ": " + _how(h)
-            q : {"x": None, "y": None, "lines": [t], "r": {"ok": False, "why": "died", "stop": "fail", "n": 0, "shrinks": 0, "seed": None, "err": "", "secs": 0.0}}
-            rows.append(_said("(between properties)", q, v))
+            rows.append(_said("(between properties)", _nothing(t), v))
             continue
         x : _plan(p, i)
         if h[0] = "time":
