@@ -2,7 +2,7 @@
 
 shakti-check is a port of Dave Laing's qcheck (MIT). The source was its working tree at commit
 `10bee9218c967696e12cfbbfce929adf90d47262` with uncommitted changes (the tree was being edited), copied on the day of the port. Tested
-on Shakti 0.17.0, macOS, Apple M2.
+on Shakti 0.17.0, macOS (Apple M2) and Linux (aarch64).
 
 The engine is the same: an example is a function of a recorded sequence of ints, each drawn in a range with an
 origin; replaying the sequence gives the example again, and shrinking edits the sequence. The interface is new, with the names

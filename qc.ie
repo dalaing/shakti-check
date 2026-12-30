@@ -1339,8 +1339,8 @@ def _days(x):
                 d : None
         except as e:
             d : e
-    if type(d) != "date":
-        raise "qc: dates and datetimes take dates, or strs like \"2024-02-29\", from 1900-01-01 to 9999-12-31 (the language has no others), not " + show(x)
+    if type(d) != "date" or str(d) < "1900-01-01":      # Linux has earlier dates, but no datetimes on them; macOS has neither
+        raise "qc: dates and datetimes take dates, or strs like \"2024-02-29\", from 1900-01-01 to 9999-12-31, not " + show(x)
     x : d
     p : str(x).split("-")
     y : int(p[0])
@@ -4916,7 +4916,8 @@ watch() {
     done
 }
 child() {
-    { sh -c 'echo $$ > "$0/pid"; exec "$@"' "$d" "$exe" "$@" 2>&3 3>&-; echo $? > "$d/rc"; } 3>&2 2>/dev/null </dev/null
+    # (the exec, so that a shell that says how its process died, as dash does, says it to nobody)
+    { (exec 2>&3 3>&-; exec sh -c 'echo $$ > "$0/pid"; exec "$@"' "$d" "$exe" "$@"); echo $? > "$d/rc"; } 3>&2 2>/dev/null </dev/null
 }
 export QC_CHILD="$d"
 watch >/dev/null 2>&1 </dev/null & w=$!
