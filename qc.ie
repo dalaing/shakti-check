@@ -4956,9 +4956,13 @@ def _got(name):
 
 # in the child, before and after an example
 
+def _ofwhich():
+    """The example, for the parent: each property counts from 1, so its number is in it too."""
+    return str(_C["i"]) + ":" + str(_C["k"])
+
 def _beat(what):
     c : _C
-    _put_("beat", what + " " + str(c["most"]) + " " + str(c["k"]) + " " + str(c["n"]) + "\n")
+    _put_("beat", what + " " + str(c["most"]) + " " + _ofwhich() + " " + str(c["n"]) + "\n")
     c["t"] : clock()
     c["told"] : c["k"]
     return None
@@ -5006,7 +5010,7 @@ def _ended(r):
 def _asking():
     """User code is about to run outside an example: a property asked for its parameters, or an input drawn once more."""
     if _C["do"] != "":
-        _put_("beat", "run " + str(_C["most"]) + " " + str(_C["k"]) + "+ " + str(_C["n"]) + "\n")
+        _put_("beat", "run " + str(_C["most"]) + " " + _ofwhich() + "+ " + str(_C["n"]) + "\n")
         _C["t"] : -1.0e9
     return None
 
@@ -5052,7 +5056,7 @@ def _slowed(t):
     c["slow"] : c["slow"] + t
     n : int(c["slow"] / c["step"]) - was
     if n > 0 and c["most"] > 0:
-        _put_("beat", "run " + str(c["most"] + was + n) + " " + str(c["k"]) + "\n")
+        _put_("beat", "run " + str(c["most"] + was + n) + " " + _ofwhich() + "\n")
     return None
 
 def _trace():
@@ -5086,9 +5090,9 @@ def _traced():
 
 def _tells(name, f):
     """Write down what f gives, a list of lines. The example waits, and that is not of its time."""
-    _put_("beat", "hold 0 " + str(_C["k"]) + "\n")
+    _put_("beat", "hold 0 " + _ofwhich() + "\n")
     _put_(name, json_dumps({"t": "\n".join(f())}))
-    _put_("beat", "run " + str(_C["most"]) + " " + str(_C["k"]) + "\n")
+    _put_("beat", "run " + str(_C["most"]) + " " + _ofwhich() + "\n")
     return None
 
 def _tellargs(x):
@@ -5238,6 +5242,7 @@ def _child(tests, kw, over, v, j):
                 x["last"] : _lastly(n, _LF["choices"], _LF["settings"])
             _put_("done" + str(i), json_dumps(x))
     else:
+        c["i"] : j["i"]
         q : {"x": None, "y": None, "k": {}}
         n : names[j["i"]]
         t : tests[n]
@@ -5563,8 +5568,10 @@ def _autopsy(p, i, sd, h, c):
     # the run told of an example at every _OFTEN of them, so it died at that one or among the next so many
     t : path_exists(_C["dir"] + "/beat")
     t : _raised(read(_C["dir"] + "/beat")).strip().split(" ") if t else []
-    k : int(re_sub("[+]$", "", t[2])) if len(t) > 3 else 0
-    res["n"] : int(t[3]) if len(t) > 3 else 0
+    b : re_sub("[+]$", "", t[2]).split(":") if len(t) > 3 else ["", ""]
+    here : b[0] = str(i)                # and not one of the property before
+    k : int(b[1]) if here else 0
+    res["n"] : int(t[3]) if here else 0
     p0 : _got("saved" + str(i))
     h1 : _start(p, "find", i, {"seed": sd, "from": k, "saved": p0}, lim)
     if not _alikedeath(h, h1, c["same"]):
