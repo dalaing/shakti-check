@@ -2095,34 +2095,24 @@ def _differ(out, p, why, a, b):
 def _num(t):
     return t = "int" or t = "float" or t = "bool" or t = "char"
 
-def _index(d, strict):
-    """The entries of a dict by what makes their keys one, as a lookup never finds nan: [that -> key, where it is not the key itself, that -> value].
-    An int or str is itself; a loose comparison takes 1 and 1.0 for one key; any other key goes by its text. What a key goes by is an int or a
-    str, which are quick to find: a text begins with one newline, and a str that begins with one gets two more."""
-    plain : True
+def _plainkeys(d):
+    """Are all keys of d ints and strs? Those a lookup finds as they are."""
     for k in d.keys():
         t : type(k)
-        if t != "int" and (t != "str" or k[:1] = "\n"):
-            plain : False
-            break
-    if plain:
-        return [{}, d]
+        if t != "int" and t != "str":
+            return False
+    return True
+
+def _index(d, strict):
+    """The entries of a dict by the text of their keys: [text -> key, text -> value]. Keys that are one have one text: strictly their type is in it,
+    and loosely 1 and 1.0 are one. A str stands in quotes, so it is never the text of another key."""
     ks : {}
     vs : {}
     for k, v in d:
-        t : type(k)
-        i : k
-        if t = "str":
-            if k[:1] = "\n":
-                i : "\n\n" + k
-                ks[i] : k
-        elif t != "int":
-            i : None if strict else _whole(k, t)
-            if _none(i):
-                i : "\n" + (_text(k) if strict else _keytext(k))
-            while i in vs:              # a dict can hold nan twice: they are compared in order
-                i : i + "\n"
-            ks[i] : k
+        i : _text(k) if strict else _keytext(k)
+        while i in vs:                  # a dict can hold nan twice, and functions have one text: they are compared in order
+            i : i + "\n"
+        ks[i] : k
         vs[i] : v
     return [ks, vs]
 
@@ -2283,8 +2273,9 @@ def _diffitems(p, a, b, how, out):
 def _diffentries(p, a, b, how, out, fields):
     """Two dicts, or the fields of two instances, whose order says nothing."""
     strict : type(how) = "str" and how = "same"
-    x : _index(a, strict)
-    y : _index(b, strict)
+    plain : _plainkeys(a) and _plainkeys(b)
+    x : [{}, a] if plain else _index(a, strict)
+    y : [{}, b] if plain else _index(b, strict)
     ka : x[0]
     va : x[1]
     kb : y[0]

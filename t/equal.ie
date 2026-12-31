@@ -197,31 +197,167 @@ def rekeyed(d):
 r : qc.check(qc.dicts(key, qc.ints(0, 9), 0, 6), rekeyed, n:1000, v:0, seed:3)
 T("dicts go by their keys, of any kind", r["ok"])
 
-# what a key goes by is its own: a str that is written as another key goes by is not that key, and every kind of key is quick to find
-def clash(k):
-    ok : True
+# The keys of two dicts, in pairs, against a slow and obvious pairing that knows nothing of texts: each key of one with the first key of the other
+# that is one with it and is not taken.
+NUMS : ["int", "float", "bool", "char"]
+def number(x):
+    return type(x) in NUMS
+def entries(d):
+    """Its keys "k" and values "v", as they are: in a list of lists, numbers of two types would become one type."""
+    ks : []
+    vs : []
+    for k, v in d:
+        qc._push(ks, k)
+        qc._push(vs, v)
+    return {"k": ks, "v": vs}
+def one(a, b, strict):
+    """Are a and b one? Said here again, by what they are."""
+    t : type(a)
+    u : type(b)
+    if number(a) and number(b):
+        if strict and t != u:
+            return False
+        if a != a or b != b:
+            return a != a and b != b
+        if t = "float" and u = "float" or t = u:
+            return a = b and (not strict or t != "float" or a != 0.0 or repr(a) = repr(b))
+        return (a if t = "float" else int(a)) = (b if u = "float" else int(b))
+    if t[:4] = "list" and u[:4] = "list":
+        if len(a) != len(b) or strict and t != u:
+            return False
+        for i in range(len(a)):
+            if not one(a[i], b[i], strict):
+                return False
+        return True
+    if t != u:
+        return False
+    if t = "str" or t = "NoneType":
+        return a = b
+    x : entries(a)                      # a dict or an instance
+    y : entries(b)
+    n : len(x["k"])
+    if n != len(y["k"]):
+        return False
+    for i in range(n):
+        j : i
+        if not strict:
+            j : 0
+            while j < n and y["k"][j] != x["k"][i]:
+                j : j + 1
+            if j = n:
+                return False
+        if x["k"][i] != y["k"][j] or x["k"][i] != "__class__" and not one(x["v"][i], y["v"][j], strict):
+            return False
+    return True
+class Pt:
+    x : 0
+    y : 0
+def pt(x):
+    p : Pt()
+    p.x : x
+    return p
+atom : qc.elements([0, 1, 2, 1.0, 2.0, 0.0, -0.0, 0.5, True, False, char(1), NAN, None, "", "a", "1", "1.0", "nan", "None", "\n", "\n\n", "\nfloat0.5", "\n0.5", "float0.5", "str\"a\"", "[1]", "0.5\n"])
+def pack(xs):
+    return qc._norm(xs)
+key_ : qc.frequency([[6, atom], [2, qc.lists(atom, 0, 2)], [1, qc.lists(atom, 0, 2).map(pack)], [1, qc.ints(0, 2).map(pt)], [1, qc.ints(0, 1).map(lambda n: {"a": n, "b": 1})], [1, qc.elements([1, 1.0, True]).map(lambda n: {"b": 1, "a": n})]])
+plain_ : qc.elements([0, 1, 2, "", "a", "1", "\n"])
+nans : qc.elements([NAN, [NAN], 1, "nan"])
+def held(ks, vs):
+    d : {}
+    for i in range(len(ks)):
+        d[ks[i]] : vs[i]
+    return d
+def obvious(a, b, strict):
+    """How many of each: [entries that one of the two lacks, values that differ, is the order another]."""
+    x : entries(a)
+    y : entries(b)
+    n : len(y["k"])
+    used : {}
+    lacks : 0
+    differ_ : 0
+    order : False
+    for i in range(len(x["k"])):
+        j : 0
+        while j < n and (j in used or not one(x["k"][i], y["k"][j], strict)):
+            j : j + 1
+        if j = n:
+            lacks : lacks + 1
+        else:
+            used[j] : True
+            differ_ : differ_ + (1 if x["v"][i] != y["v"][j] else 0)
+            order : order or i != j
+    lacks : lacks + n - len(used.keys())
+    return [lacks, differ_, strict and lacks = 0 and order]
+TWINS : [[0, 0.0, -0.0, False], [1, 1.0, True, char(1)], [2, 2.0]]
+def twin(x):
+    """Another that the language takes for the same key, if x is a number that has one."""
+    if number(x):
+        for ys in TWINS:
+            if one(x, ys[0], False):
+                return ys[qc.draw(qc.ints(0, len(ys) - 1))]
+    return x
+def shuffled(xs):
+    """xs in another order, with one changed, or with numbers of other types."""
+    how : qc.draw(qc.ints(0, 4))
+    n : len(xs)
+    at : qc.draw(qc.ints(0, n - 1)) if how = 2 and n > 0 else -1
+    ys : []                             # made anew: what is stored in a list of ints must be an int
+    for i in range(n):
+        x : xs[n - 1 - i if how = 1 else (i + 1) % n if how = 3 else i]
+        if i = at:
+            x : qc.draw(key_)
+        qc._push(ys, twin(x) if how = 4 else x)
+    return ys
+def pairs(ks, vs):
+    ks2 : shuffled(ks)
+    a : held(ks, vs)
+    b : held(ks2, vs if qc.draw(qc.bools()) else reverse(vs))
     for strict in [True, False]:
-        a : {}
-        a[k] : 1
-        ix : qc._index(a, strict)
-        for i in ix[1].keys():
-            for s in [i, "\n" + str(i), "\n\n" + str(i)]:
-                b : {}
-                b[s] : 1
-                same_ : qc.same(a, b) if strict else qc.same(a, b, "loose")
-                ok : ok and same_ = (qc.show(k) = qc.show(s) or not strict and qc._keytext(k) = qc._keytext(s))
-    return ok
-keys_ : qc.elements([0.5, NAN, None, True, 1, 1.0, "a", "", "\n", "\n\n", "\n0.5", char(5), [1, 2], [1.0], ["\n"], 2.0])
-r : qc.check(keys_, clash, v:0, n:60)
-T("a str is never taken for a key of another type: " + r["err"], r["ok"])
+        n : [0, 0, False]
+        for d in (qc.diff(a, b) if strict else qc.diff(a, b, "loose")):
+            if d["why"] = "missing":
+                n[0] : n[0] + 1
+            elif d["why"] = "order":
+                n[2] : True
+            else:
+                n[1] : n[1] + 1
+        want : obvious(a, b, strict)
+        for i in range(3):
+            if n[i] != want[i]:
+                raise ("strict" if strict else "loose") + " " + str(n) + " and not " + str(want) + " for " + qc.show(a) + " and " + qc.show(b)
+        if n[2]:
+            qc.label("order")
+        if strict and qc.show(a.keys()) != qc.show(b.keys()) and obvious(a, b, False)[0] = 0 and n[0] > 0:
+            qc.label("one for the language only")
+        if strict and n[0] + n[1] = 0:
+            qc.label("the same")
+        if n[0] > 0 and n[0] < 2 * len(a):
+            qc.label("some lacking")
+    return True
+r : qc.check([qc.frequency([[3, qc.lists(key_, 0, 6)], [2, qc.lists(plain_, 1, 4)], [1, qc.lists(nans, 2, 5)]]), qc.vectors("int", 6, 6, qc.ints(0, 9))], pairs, v:0, n:1500)
+T("the keys of two dicts are paired as the obvious way does: " + r["err"], r["ok"])
+c : {}
+for x in r["cover"]:
+    c[x["label"]] : x["n"]
+T("and every kind of pair was tried: " + qc.show(c), [c.get("order", 0) > 20, c.get("the same", 0) > 20, c.get("some lacking", 0) > 20, c.get("one for the language only", 0) > 20])
+# no kind of key takes much longer than ints do
 def of(n, f):
     d : {}
     for i in range(n):
         d[f(i)] : i
     return d
-t0 : clock()
-ok : True
-for f in [lambda i: i + 0.5, lambda i: [i, 1]]:
-    ok : ok and qc.same(of(5000, f), of(5000, f)) and qc.same(of(5000, f), of(5000, f), "loose")
-T("dicts of 5000 keys that are no ints or strs, in no long time", [ok, clock() - t0 < 12])
+def took(f, how):
+    a : of(10000, f)
+    b : of(10000, f)
+    best : 1e9
+    for i in range(2):
+        t0 : clock()
+        qc.diff(a, b, how)
+        best : min(best, clock() - t0)
+    return best
+for how in ["same", "loose"]:
+    base : took(lambda i: i, how)
+    for n, f in {"floats": lambda i: i + 0.5, "lists": lambda i: [i, 1], "strs with one None": lambda i: None if i = 7 else str(i), "dicts": lambda i: {"a": i}, "ints and strs": lambda i: i if i % 2 = 0 else str(i)}:
+        x : took(f, how) / base
+        T("10000 " + n + " as keys, " + how + ", are not much slower than ints: " + str(int(x * 10) / 10) + " times", x < 40)
 h.done()
