@@ -115,13 +115,15 @@ def ninth(x):
 r : qc.check(qc.ints(0, 1000000), ninth, seed:1, v:0, n:50, disc:5)
 T("but not more than disc for each", [r["why"] = "gaveup", r["disc"]["discard"] = 5 * max(50, r["n"]) + 1])
 # time, by a clock that goes only when a property says so
+ran : [0]
 def long_(wait):
     def slow(xs):
+        ran[0] : ran[0] + 1
         wait(0.25)
         return max(xs) < 4
     return qc.check(qc.lists(qc.ints(0, 1000000), 30, 30), slow, seed:3, v:0, secs:1.5)
 r : h.on_clock(long_)
-T("secs: shrinking has as long again", [not r["ok"], r["unfinished"] = "shrinking stopped when it had taken 1.5 seconds, the setting secs; a larger one may find a simpler input", r["attempts"] in [7, 8], r["unfinished"] in "\n".join(qc.report(r))])
+T("secs: shrinking has as long again", [not r["ok"], r["unfinished"] = "shrinking stopped when it had taken 1.5 seconds, the setting secs; a larger one may find a simpler input", ran[0] in range(8, 12), r["unfinished"] in "\n".join(qc.report(r))])
 def drawing(wait):
     return qc.check(qc.ints(), lambda x: type(wait(0.25)) = "NoneType", n:10000, secs:1.5)
 r : h.on_clock(drawing)
