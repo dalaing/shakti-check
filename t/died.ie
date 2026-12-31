@@ -41,6 +41,22 @@ X : ", xcrash:\"F9\""
 Y : law("known", "qc.ints(0, 9)", "if x > 5:\n    exit(3)\nreturn True", X)
 o : run(Y + law("fails", "qc.ints(0, 9)", "return x < 5", X) + law("holds", "qc.ints(0, 9)", "return True", X) + law("slip", "qc.ints(0, 9)", "return nosuch(x)", X) + law("other", "qc.ints(0, 9)", "if x > 5:\n    exit(3)\nreturn True", ", xfail:\"F8\""))
 T("xcrash: ok while it dies, and for nothing else", catenate([o["code"] = 4], has(o, "xfail known: F9", "FAIL fails: falsified, not dying as F9", "FAIL holds: passes, not dying as F9", "FAIL slip: mistake, not dying as F9", "FAIL other: died, not failing as F8")))
+# a failure that is found first is told and saved, though its shrinking comes upon an input that dies, each time or only once
+B : "if x = 500 or x = 11:\n    exit(3)\nreturn x < 11"
+o : run(law("first", "qc.ints(0, 1000)", B, X) + law("after", "qc.ints(0, 9)", "if x > 5:\n    exit(3)\nreturn True", X) + law("plain", "qc.ints(0, 1000)", B))
+T("xcrash: not ok when it dies in the shrinking of another failure", catenate([o["code"] = 2], has(o, "FAIL first: falsified, not dying as F9", "xfail after: F9", "FAIL died", "while another failure was being shrunk, which shrinks:0 shows: false")))
+F2 : path_join(D, "once2")
+o : run(law("once", "qc.ints(0, 1000)", "if x < 200:\n    return True\nif not path_exists(\"" + F2 + "\"):\n    write(\"" + F2 + "\", \"1\")\nelif read(\"" + F2 + "\") = \"1\":\n    write(\"" + F2 + "\", \"2\")\n    exit(3)\nreturn False", X))
+T("xcrash: nor when it dies there only once", catenate([o["code"] = 1, read(F2) = "2"], has(o, "FAIL once: falsified, not dying as F9")))
+o : run(law("early", "qc.ints(0, 9)", "return x < 5") + Y)
+T("xcrash: a failure of the property before is not its own", catenate([o["code"] = 1], has(o, "FAIL early", "xfail known: F9")))
+BOTH : law("both ways", "qc.ints(0, 1000)", B, X).replace("import qc", "")
+DB2 : path_join(D, "db2")
+r : []
+for a in [["--seed", "1"], ["--seed", "2"], ["--shrinks", "0"]]:
+    o : h.child("import qc\nqc.cfg[\"db\"] : \"" + DB2 + "\"\n" + BOTH + "qc.main(argv)\n", "--crash", *a)
+    r.append(o["code"] = 1 and "falsified, not dying as F9" in o["out"])
+T("xcrash: nor in the runs after, as it is the failure that is saved", r)
 o : h.child(START + Y + LAST + "qc.main(argv)\n")
 T("xcrash: without crash it is not run, and not ok", catenate([o["code"] = 1], has(o, "xcrash says that this one kills the interpreter", "ok   after")))
 o : run(law("both", "1", "return True", X + ", xfail:\"F8\""))

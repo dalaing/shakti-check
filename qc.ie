@@ -3283,6 +3283,8 @@ def _run(gen, prop, app, c):
     res : _result({"stop": w["stop"], "n": w["tests"], "seed": sd, "cover": _covered(w["drawn"]), "unran": _unran(w["ms"]) if _none(bad) else [],
                    "choices": e["C"], "size": size, "disc": w["disc"], "known": w["hits"], "saved": saved})
     if not _none(bad):
+        if _C["do"] = "run":            # should the shrinker come upon an input that kills the process, this is not lost
+            _put_("bad" + str(_C["i"]), json_dumps(bad["err"]))
         _shrink(gen, call, c, bad, res)
         _rest()
         _LF["gen"] : gen
@@ -5131,9 +5133,7 @@ def _began():
         keep : {}
         for x in _KEEP:
             keep[x] : s["cf"][x]
-        r : {"k": k, "n": c["n"], "g": g, "p": s["P"], "mode": s["m"], "size": s["rs"], "keep": keep, "sp": s["sp"], "err": ""}
-        if s["sp"]:
-            r["err"] : _S["kind"]["err"]
+        r : {"k": k, "n": c["n"], "g": g, "p": s["P"], "mode": s["m"], "size": s["rs"], "keep": keep}
         _put_("rec", json_dumps(r))
     c["slow"] : 0.0
     _beat("run")
@@ -5371,6 +5371,10 @@ def _child(tests, kw, over, v, j):
                 sd : int(clock() * 1000000) % 2147483647 if _none(s["seed"]) else s["seed"]
                 o["seed"] : sd
                 lim : s["limit"]
+                if j["plain"].get("i", -1) = i:
+                    sd : j["plain"]["seed"]
+                    o["seed"] : sd
+                    o["shrinks"] : 0
             except as e:
                 sd : None
             _paced("run", lim, j["step"])
@@ -5651,8 +5655,9 @@ def _parent(p, v):
         raise "qc: crash: a limit needs a way to find processes: a ps that knows -A, -o and -p, or /proc. Without one, set limit to None"
     rows : []
     i : 0
+    plain : {}                          # for the next child: the seed of its first property, which it is not to shrink
     while i < n:
-        h : _start(p, "run", i, {}, 0)
+        h : _start(p, "run", i, {"plain": plain}, 0)
         at : _got("at")
         far : n if _none(h) else 0 if _none(at) else at["i"]     # it went on after the properties before this one
         while i < n:
@@ -5680,9 +5685,14 @@ def _parent(p, v):
             rows.append(_said("(between properties)", _nothing(t), v))
             continue
         x : _plan(p, i)
+        bad : _got("bad" + str(i))
+        if not _none(bad) and not _none(x["q"]["y"]) and plain.get("i", -1) != i:
+            plain : {"i": i, "seed": at["seed"]}    # known to die, but it failed before that: this is what there is to tell, and to save
+            continue
         if h[0] = "time":
             h[1] : x["c"]["limit"]
         r : _autopsy(p, i, at["seed"], h, x["c"])
+        r["hint"] : "" if _none(bad) else bad
         if not _none(r["choices"]):
             c : x["c"]
             p["last"] : _lastly(p["names"][i], r["choices"], {"size": r["size"], "choices": c["choices"], "depth": c["depth"], "tries": c["tries"]})
@@ -5725,8 +5735,6 @@ def _autopsy(p, i, sd, h, c):
     res["n"] : rec["n"]
     if not _none(p0):
         res["saved"] : rec["k"] = 1 and rec["mode"] = 1 and show(_prefix(p0["choices"])) = show(_prefix(rec["p"]))
-    if rec["sp"]:
-        res["hint"] : rec["err"]
     keep : rec["keep"]
     for k, x in keep:
         c[k] : x
@@ -6060,7 +6068,7 @@ def _said(n, q, v):
     if not _none(x) or not _none(q["y"]):
         if why = "falsified" and _mistaken(r["err"]):
             why : "mistake"
-        ok : why = ("falsified" if _none(q["y"]) else "died")
+        ok : why = "falsified" if _none(q["y"]) else why = "died" and r["hint"] = ""
         t : ", not failing as " if _none(q["y"]) else ", not dying as "
         x : x if _none(q["y"]) else q["y"]
         if ok:
