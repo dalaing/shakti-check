@@ -89,6 +89,8 @@ for t in ["", "{\"choices\": [1, 0,"]:
 DEEP : "def g():\n    n : qc.draw(qc.ints(10, 1000, 10))\n    d : [1]\n    for i in range(1500 if n > 11 else n):\n        d : {\"k\": d}\n    return d\ndef deep(d):\n    n : 0\n    while type(d) = \"dict\":\n        d : d[\"k\"]\n        n : n + 1\n    return n\n"
 o : run(DEEP + law("deep", "g", "return deep(x) < 11").replace("import qc", ""))
 T("an input that is too deep to show is shrunk to one that is not", has(o, "FAIL falsified after", "x: {\"k\": {", "[11])"))
+o : run("seen : []\n" + law("sized", "qc.sized(lambda n: qc.ints(0, 10 * n))", "if len(seen) > 0:\n    exit(3)\nif x > 25:\n    seen.append(x)\nreturn x <= 25", X).replace("import qc", ""))
+T("xcrash: the size that it was found at is in its rerun line", has(o, "FAIL sized", "size:"))
 # with the settings that it was found with, and what the masks excused
 o : h.child("import qc\nqc.cfg[\"db\"] : \"" + path_join(D, "db5") + "\"\nqc.known(\"K\", \"f\", lambda c: c < 200)\ndef f(x):\n    if x = 500 or x = 200:\n        exit(3)\n    return x < 5 or qc.excuse(\"f\", x, 1) != False\nqc.cfg[\"choices\"] : 5000\nfor k in range(3):\n    qc.suite({\"p\" + str(k % 2): [qc.ints(0, 250), f, {\"xcrash\": \"F9\"}]}, crash:True, argv:argv, seed:5)\n    print(\"hits\", qc.mask_hits()[\"K\"], qc._LF[\"settings\"][\"choices\"])\n    qc.cfg[\"choices\"] : 6000 + k\n")
 T("xcrash: what was excused before the failure is counted, and the failure has its settings", has(o, "not dying as F9", "hits 14 5000\n", "hits 28 6000\n", "saved by an earlier run", "hits 28 5000\n", "choices:5000"))

@@ -3295,6 +3295,7 @@ def _run(gen, prop, app, c):
                    "choices": e["C"], "size": size, "disc": w["disc"], "known": w["hits"], "saved": saved})
     if not _none(bad):
         if _C["do"] = "run":
+            res["secs"] : clock() - t0
             _asfound(c, bad, res, f)
         _shrink(gen, call, c, bad, res)
         _rest()
@@ -5717,7 +5718,6 @@ def _parent(p, v):
             h[1] : x["c"]["limit"]
         if not _none(bad) and not _none(x["q"]["y"]):   # known to die, but it failed before that: this is what there is to tell
             r : _result(bad["r"])
-            r["choices"] : _prefix(r["choices"])
             for a, b in bad["keep"]:
                 x["c"][a] : b
             for a, b in r["known"]:
@@ -5819,7 +5819,6 @@ def _asfar(i, r, c):
         return None
     for k, x in less:
         r[k] : x
-    r["choices"] : _prefix(r["choices"])
     r["settings"] : _kept(c, r["size"])
     r["unfinished"] : "shrinking stopped: the process ended before it was done"
     f : _dbfile(c)
