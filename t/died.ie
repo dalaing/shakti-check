@@ -93,6 +93,8 @@ o : run(DEEP + law("deep", "g", "return deep(x) < 11").replace("import qc", ""))
 T("an input that is too deep to show is shrunk to one that is not", has(o, "FAIL falsified after", "x: {\"k\": {", "[11])"))
 o : run("seen : []\n" + law("sized", "qc.sized(lambda n: qc.ints(0, 10 * n))", "if len(seen) > 0:\n    exit(3)\nif x > 25:\n    seen.append(x)\nreturn x <= 25", X).replace("import qc", ""))
 T("xcrash: the size that it was found at is in its rerun line", has(o, "FAIL sized", "size:"))
+o : run(law("shut", "qc.lists(qc.ints(0, 1000), 0, 60)", "mkdir(getenv(\"QC_CHILD\") + \"/less0\") if not path_exists(getenv(\"QC_CHILD\") + \"/less0\") else None\nreturn len(x) < 2", X))
+T("xcrash: what cannot be written on the way does not end it", has(o, "FAIL shut: falsified, not dying as F9", "x: [0, 0]"))
 # it is told as one failure, whatever it was at first: the kind, the message, what differs
 KINDS : "seen : []\nbroke : []\ndef g():\n    n : qc.draw(qc.ints(0, 1000))\n    if len(broke) > 0:\n        exit(3)\n    if n < 300 and len(seen) > 0:\n        broke.append(1)\n        raise \"broke\"\n    return n\n"
 o : run(KINDS + law("kinds", "g", "if x >= 300:\n    seen.append(1)\nreturn x < 300", X + ", same:False").replace("import qc", ""), "--seed", "1")

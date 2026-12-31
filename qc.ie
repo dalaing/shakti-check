@@ -3961,7 +3961,7 @@ def _test(c):
             s["ns"] : s["ns"] + 1
             s["idle"] : 0
             s["hist"].append({"attempt": s["na"], "pass": s["pass"], "choices": len(e["C"])})
-            if _C["do"] = "run":        # for the parent, should the process end: in a file of its own, as it may do so while that is written
+            if _C["do"] = "run" and _C["less"]:     # for the parent, should the process end: in a file of its own, as it may do so while that is written
                 d : _shrunk({})
                 d["notes"] : []
                 d["trace"] : None
@@ -5016,6 +5016,7 @@ _C : {
     "k": 0,              # the examples begun, of this property
     "n": 0,              # those that count as tests
     "from": 0,           # in find: the example to begin at with writing them down
+    "less": False,       # does the parent want each simpler input: for a property with xcrash
     "told": 0,           # the example that the parent was last told of,
     "t": 0.0,            # and when
     "per": 1.0,          # how often it is told, in a run
@@ -5420,6 +5421,7 @@ def _child(tests, kw, over, v, j):
             except as e:
                 sd : None
             _paced("run", lim, j["step"])
+            c["less"] : not _none(q["y"])
             c["i"] : i
             _put_("at", json_dumps({"i": i, "seed": sd}))
             q : _entry(n, tests[n], kw, o, v)
