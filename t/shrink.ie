@@ -302,6 +302,7 @@ for c in [["bad abc", ["abc"], "bad 5", [5], "said"], ["bad abc", ["abc"], "bad 
           ["bad 7 size", [" ", 7], "bad size", [" "], "two"], ["bad ab size", ["ab"], "bad size", [" "], "said"], ["bad ab size", ["ab"], "bad  size", [""], "said"], ["bad ab size", ["ab"], "bad size", [""], "said"],
           ["expected ')'", ["a"], "expected ','", ["b"], "two"], ["expected ')'", [""], "expected ','", [""], "two"], ["expected ')' 5", [""], "expected ',' 7", [""], "said"],
           ["bad a:b:c", [["a", "b", "c"]], "bad c", [["c"]], "said"], ["bad a, b", [["a", "b"]], "bad ", [[]], "said"], ["bad 5, 0", [[1, 2]], "bad 0", [[1]], "said"], ["bad 5:0", {"xs": [5, 0]}, "bad 7", {"xs": [7]}, "said"], ["bad \"a\\nb\"", ["a\nb"], "bad \"a\"", ["a"], "one"],
+          ["got [a 5]", ["[a"], "got [5]", [], "said"], ["got [a [5]", ["[a"], "got [b []", ["[b"], "one"],
           ["it's ab", ["ab"], "it's c", ["c"], "one"], ["", [], "", [], "one"], ["", [], "a", [], "two"]]:
     T("what an input has: " + c[0] + " and " + c[2] + ", " + judged(c[0], c[1], c[2], c[3]), judged(c[0], c[1], c[2], c[3]) = c[4])
 big : ", ;" * 30000
