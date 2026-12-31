@@ -1657,6 +1657,7 @@ def _probe(f):
         s[k] : v
     _reset(range(0), s["sz"], 1)
     _E["sp"] : False
+    _E["tr"] : False                    # nor written down by a child
     x : None
     try:
         x : f()
