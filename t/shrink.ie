@@ -295,7 +295,7 @@ for i in range(len(groups)):
                 if qc._alikefault(says_of(x), qc._fault(says_of(y))) != (i = j):
                     wrong.append(x + " | " + y)
 T("which messages are one: " + "; ".join(wrong), len(wrong) = 0)
-for c in [["got 1", "got -1.5", "one"], ["got [1, 2]", "got list[int]()", "one"], ["got {}", "got {1: 2}", "one"], ["got 1", "got \"\"", "said"], ["got []", "got {}", "said"], ["got [1]", "got 1", "said"], ["5", "1 + 1", "said"], ["1", "1, 2", "said"]]:
+for c in [["got 1", "got -1.5", "one"], ["got [1, 2]", "got list[int]()", "one"], ["got {}", "got {1: 2}", "one"], ["got 1", "got \"\"", "said"], ["got []", "got {}", "said"], ["got [1]", "got 1", "said"], ["got [1, None]", "got [1]", "two"], ["got [1 < 2]", "got [1]", "said"], ["5", "1 + 1", "said"], ["1", "1, 2", "said"]]:
     T("whether the first message is said: " + c[0] + " and " + c[1], judged(c[0], [], c[1], []) = c[2])
 # what the input has decides what can be read: a str, one that looks like the message's own signs, a list that is joined. Said for no need now and then, but never not said
 for c in [["bad abc", ["abc"], "bad 5", [5], "said"], ["bad abc", ["abc"], "bad 5", ["5"], "one"], ["x=ab y=c", ["ab", "c"], "x= y=c", ["", "c"], "said"], ["bad ab(", ["ab("], "bad (", ["("], "said"], ["bad ((", ["(("], "bad (", ["("], "said"], ["bad 'ab'", ["ab"], "bad ''", [""], "said"], ["bad '('", ["("], "bad 'a('", ["a("], "said"], ["bad \"(\"", ["("], "bad \"a(\"", ["a("], "one"],
