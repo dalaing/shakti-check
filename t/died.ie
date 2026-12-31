@@ -59,7 +59,7 @@ for a in [["--seed", "1"], ["--seed", "2"], ["--shrinks", "0"]]:
 T("xcrash: nor in the runs after, as it is the failure that is saved", r)
 # the failure is not looked for again: another process may not have it, and to draw its input once more may end this one
 o : h.child(START + "warm : []\n" + law("warms", "qc.ints(0, 9)", "warm.append(x)\nreturn True") + law("cold", "qc.ints(0, 1000)", "if x >= 470 and x < 500:\n    exit(3)\nreturn x < 500 or len(warm) = 0", X).replace("import qc", "") + END, "--seed", "9")
-T("xcrash: nor when the failure needs what ran before", catenate([o["code"] = 1], has(o, "FAIL cold: falsified, not dying as F9", "x: 576", "shrinking stopped: the process ended before it was done")))
+T("xcrash: nor when the failure needs what ran before", catenate([o["code"] = 1], has(o, "FAIL cold: falsified, not dying as F9", "x: 576", "the simplest input that was found before the process ended")))
 SHOWN : "seen : {}\ndef g():\n    n : qc.draw(qc.ints(0, 1000))\n    seen[str(n)] : seen.get(str(n), 0) + 1\n    if n > 10 and seen[str(n)] = 2:\n        exit(3)\n    return n\n" + law("shown", "g", "return x < 11", X).replace("import qc", "")
 r : []
 for a in [[], ["--shrinks", "0"]]:
@@ -78,9 +78,11 @@ FAR : "if len(xs) = 2:\n    END\nreturn len(xs) < 2"
 def far(end, *args):
     return h.child("import qc\nqc.cfg[\"db\"] : \"" + path_join(D, "db6") + "\"\n" + law("far", "qc.lists(qc.ints(0, 1000), 0, 60)", FAR.replace("END", end), X).replace("import qc", "").replace("(x)", "(xs)") + "qc.main(argv)\n", "--crash", *args)
 o : far("exit(3)", "--seed", "1")
-T("xcrash: the simplest input that was found by then", catenate([o["code"] = 1], has(o, "FAIL far: falsified, not dying as F9", "1 shrink (1 attempt, seed 1)", "xs: [0, 0, 0]", "shrinking stopped: the process ended before it was done", "[1, 0, 1, 0, 1, 0, 0])")))
+T("xcrash: the simplest input that was found by then", catenate([o["code"] = 1], has(o, "FAIL far: falsified, not dying as F9", "1 shrink (1 attempt, seed 1)", "xs: [0, 0, 0]", "the simplest input that was found before the process ended", "[1, 0, 1, 0, 1, 0, 0])")))
+f : json_loads(read(path_join(D, "db6", listdir(path_join(D, "db6"))[0])))
+T("xcrash: and that is saved", [qc.same(f["choices"], [1, 0, 1, 0, 1, 0, 0]), f["settings"] = {}])
 o : far("exit(3)", "--seed", "2")
-T("xcrash: and it is what is saved", has(o, "saved by an earlier run", "xs: [0, 0, 0]"))
+T("xcrash: and it is where the next run begins", has(o, "saved by an earlier run", "xs: [0, 0, 0]"))
 sh("rm -r '" + path_join(D, "db6") + "'")
 for t in ["", "{\"choices\": [1, 0,"]:
     o : far("write(getenv(\"QC_CHILD\") + \"/less0\", " + repr(t) + ")\n    exit(3)", "--seed", "1")
@@ -91,6 +93,15 @@ o : run(DEEP + law("deep", "g", "return deep(x) < 11").replace("import qc", ""))
 T("an input that is too deep to show is shrunk to one that is not", has(o, "FAIL falsified after", "x: {\"k\": {", "[11])"))
 o : run("seen : []\n" + law("sized", "qc.sized(lambda n: qc.ints(0, 10 * n))", "if len(seen) > 0:\n    exit(3)\nif x > 25:\n    seen.append(x)\nreturn x <= 25", X).replace("import qc", ""))
 T("xcrash: the size that it was found at is in its rerun line", has(o, "FAIL sized", "size:"))
+# it is told as one failure, whatever it was at first: the kind, the message, what differs
+KINDS : "seen : []\nbroke : []\ndef g():\n    n : qc.draw(qc.ints(0, 1000))\n    if len(broke) > 0:\n        exit(3)\n    if n < 300 and len(seen) > 0:\n        broke.append(1)\n        raise \"broke\"\n    return n\n"
+o : run(KINDS + law("kinds", "g", "if x >= 300:\n    seen.append(1)\nreturn x < 300", X + ", same:False").replace("import qc", ""), "--seed", "1")
+T("xcrash: a failure that became another", has(o, "FAIL kinds: error, not dying as F9", "FAIL error in a generator", "broke", "before shrinking the message was: false"))
+o : run("v : []\n" + law("differs", "qc.lists(qc.ints(0, 9))", "if len(xs) = 2 and len(v) > 0:\n    exit(3)\nif len(xs) > 5:\n    v.append(1)\nreturn len(v) = 0 or qc.eq(len(xs), 2)", X).replace("(x)", "(xs)").replace("import qc", ""), "--seed", "1")
+T("xcrash: what differs is of the input that is told", has(o, "FAIL differs", "xs: [0, 0, 0]", "value  value  3  2"))
+# the time that it took
+o : h.child(START + law("time", "qc.ints(0, 1000)", B, X) + "print(\"secs\", qc.suite(qc._REG[\"tests\"], crash:True, argv:argv, seed:1)[0][\"secs\"] > 0.0)\n")
+T("xcrash: the time of a failure whose process ended", has(o, "not dying as F9", "secs True"))
 # with the settings that it was found with, and what the masks excused
 o : h.child("import qc\nqc.cfg[\"db\"] : \"" + path_join(D, "db5") + "\"\nqc.known(\"K\", \"f\", lambda c: c < 200)\ndef f(x):\n    if x = 500 or x = 200:\n        exit(3)\n    return x < 5 or qc.excuse(\"f\", x, 1) != False\nqc.cfg[\"choices\"] : 5000\nfor k in range(3):\n    qc.suite({\"p\" + str(k % 2): [qc.ints(0, 250), f, {\"xcrash\": \"F9\"}]}, crash:True, argv:argv, seed:5)\n    print(\"hits\", qc.mask_hits()[\"K\"], qc._LF[\"settings\"][\"choices\"])\n    qc.cfg[\"choices\"] : 6000 + k\n")
 T("xcrash: what was excused before the failure is counted, and the failure has its settings", has(o, "not dying as F9", "hits 14 5000\n", "hits 28 6000\n", "saved by an earlier run", "hits 28 5000\n", "choices:5000"))

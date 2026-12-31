@@ -3833,6 +3833,21 @@ def _stopped(why, x):
             "secs": f"shrinking stopped when it had taken {x}, the setting secs; a larger one may find a simpler input",
             "time": f"shrinking stopped when it had taken {x}; the setting secs says how long it may"}[why]
 
+def _shrunk(res):
+    """Put into res what the shrinker has come to."""
+    s : _S
+    _outcome_of(s["o"], res)
+    res["size"] : s["size"]
+    res["shrinks"] : s["ns"]
+    res["attempts"] : s["na"]
+    res["first"] : "" if _alikefault(s["o"], s["kind"], True) else s["kind"]["err"]
+    a : s["alt"]
+    res["hint"] : ""
+    if not _none(a):
+        if _less(a["C"], a["R"], s["c"], s["r"]):
+            res["hint"] : a["err"]
+    return res
+
 def _shrink(gen, call, c, bad, res):
     s : _shrinker(gen, call, c, c["secs"], 0)
     s["kind"] : _fault(bad)
@@ -3861,7 +3876,7 @@ def _shrink(gen, call, c, bad, res):
                 if s["ns"] > n:
                     going : True
     _E["sp"] : False
-    _outcome_of(s["o"], res)
+    _shrunk(res)
     # once more, as recheck will run it
     o : _attempt(s["c"], 1)
     res["flaky"] : o["st"] != "fail" or not _alikefault(o, _fault(s["o"]))
@@ -3872,16 +3887,8 @@ def _shrink(gen, call, c, bad, res):
             res["unfinished"] : _stopped("shrinks", s["max"])
         elif _late():
             res["unfinished"] : _stopped("secs", _seconds(s["secs"]))
-    res["shrinks"] : s["ns"]
     res["attempts"] : s["na"]
     res["hist"] : s["hist"]
-    if not _alikefault(s["o"], s["kind"], True):
-        res["first"] : bad["err"]
-    a : s["alt"]
-    if not _none(a):
-        if _less(a["C"], a["R"], s["c"], s["r"]):
-            res["hint"] : a["err"]
-    res["size"] : s["size"]
     s["o"] : None
     s["gen"] : None
     s["call"] : None
@@ -3954,8 +3961,14 @@ def _test(c):
             s["ns"] : s["ns"] + 1
             s["idle"] : 0
             s["hist"].append({"attempt": s["na"], "pass": s["pass"], "choices": len(e["C"])})
-            if _C["do"] = "run":        # in a file of its own: the process may end as it is written
-                _put_("less" + str(_C["i"]), json_dumps({"choices": s["c"], "size": s["size"], "err": o["err"], "diff": o["D"], "shrinks": s["ns"], "attempts": s["na"]}))
+            if _C["do"] = "run":        # for the parent, should the process end: in a file of its own, as it may do so while that is written
+                d : _shrunk({})
+                d["notes"] : []
+                d["trace"] : None
+                try:
+                    _put_("less" + str(_C["i"]), json_dumps(d))
+                except as e_:
+                    d : None            # the one before it will do
     return ok
 
 def _try(c):
@@ -5820,7 +5833,7 @@ def _asfar(i, r, c):
     for k, x in less:
         r[k] : x
     r["settings"] : _kept(c, r["size"])
-    r["unfinished"] : "shrinking stopped: the process ended before it was done"
+    r["unfinished"] : "the simplest input that was found before the process ended"
     f : _dbfile(c)
     if not _none(f):
         r["unsaved"] : _dbwrite(c, f, r)
