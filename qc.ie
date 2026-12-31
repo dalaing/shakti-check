@@ -2296,7 +2296,7 @@ def _diffentries(p, a, b, how, out, fields):
                 return None
     for t, v in va:
         if t in vb:
-            if not plain and not _surely(ka[t], kb[t], how):    # functions, and what holds one, have one text and may differ
+            if not plain and "<" in t:      # <fn> is the text of every function, so the keys may differ yet
                 _diff(at(ka[t]), ka[t], kb[t], how, out)
             w : vb[t]
             if not _surely(v, w, how):
