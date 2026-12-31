@@ -3630,65 +3630,70 @@ def _strsin(x, out, up):
 
 _KINDS : [" bare", " number", " quoted", " list", " dict"]      # the marks: no piece of a message has a blank and more
 _ANUM : "-?([0-9]+([.][0-9]+)?|[.][0-9]+|nan|inf)([eE][-+]?[0-9]+)?"
-_PIECE : _ANUM + "|[A-Za-z_]+|list\\[[a-z0-9]+\\]\\(\\)|\\[" + _ANUM + "(, " + _ANUM + ")*\\]|."      # (a list of numbers whole, as it may be long)
+_BARE : chr(1)                          # these stand for a str in the text until it is read
+_QUOTED : chr(2)
+_NUMS : "\\[" + _ANUM + "(, " + _ANUM + ")*\\]"       # (whole, as it may be long)
+_CUT : _NUMS + "|[A-Za-z_]+|."
+_PIECE : _ANUM + "|list\\[[a-z0-9]+\\]\\(\\)|" + _CUT
 
 def _pieces(t, ss):
-    """The message t cut up, a str of the input in double quotes, as show and repr write one, in one piece."""
+    """The message t cut where a str of the input may begin: before each sign, each digit and each run of letters. One in double quotes, as show and repr write it, is one piece, and so is a list of numbers."""
     out : []
-    for p in re_findall("\"([^\"\\\\]|\\\\.)*\"|" + _PIECE, t):
+    for p in re_findall("\"([^\"\\\\]|\\\\.)*\"|" + _CUT, t):
         if len(p) > 1 and p[0] = "\"" and p != "\"\"" and p[1:-1] not in ss:
             _push(out, "\"")
-            for q in re_findall(_PIECE, p[1:]):
+            for q in re_findall(_CUT, p[1:]):
                 _push(out, q)
         else:
             _push(out, p)
     return out
 
-def _form(t, ss, lens):
-    """The message t as a list of words, signs and marks. ss: the strs of both inputs, bare and as repr has them; lens: for each first char how long they are, longest first."""
-    ps : _pieces(t, ss)
-    n : len(ps)
-    ks : range(n)                       # the tokens, m so far: the number of a mark or -1, and the piece of one that is none
-    at : range(n)
+def _tokens(t, ss, lens):
+    """The message t as words, signs and marks, but for lists and dicts of several. The longest str of the input that begins at a place is a mark, unless it ends within a word; numbers are read in what is left then.
+    ss: the strs of both inputs, bare and as repr has them; lens: for each first char how long they are, longest first."""
+    out : []
+    left : 0                            # the text from here on is not in out yet
+    pos : 0
+    for p in _pieces(t, ss):
+        if pos >= left:
+            quoted : len(p) > 1 and p[0] = "\""
+            for w in ([len(p)] if quoted else lens.get(p[0], [])):
+                if quoted or t[pos:pos + w] in ss and not re_match("^[A-Za-z_][A-Za-z_]$", t[pos + w - 1:pos + w + 1]):
+                    _push(out, t[left:pos])
+                    _push(out, _QUOTED if quoted else _BARE)
+                    left : pos + w
+                    break
+        pos : pos + len(p)
+    _push(out, t[left:])
+    ts : re_findall(_PIECE, "".join(out))
+    for i in range(len(ts)):
+        p : ts[i]
+        if p = _BARE or p = _QUOTED:
+            ts[i] : _KINDS[0 if p = _BARE else 2]
+        elif len(p) > 1 or p in "0123456789":
+            ts[i] : _KINDS[1] if re_match("^" + _ANUM + "$", p) else _KINDS[3] if p[0] = "[" or p[-1] = ")" else p
+    return ts
+
+def _form(ts):
+    """The tokens ts with one mark for a list or dict of nothing but values."""
+    at : range(len(ts))                 # which are left, m so far: a place in ts, or -1 for a list and -2 for a dict
     m : 0
     open : range(0)                     # the brackets with nothing but values since
-    i : 0
-    pos : 0
-    while i < n:
-        p : ps[i]
-        c : p[0]
-        k : -1
-        to : i + 1
-        end : pos + len(p)
-        for w in lens.get(c, []):       # a str of the input that ends where a piece does
-            if t[pos:pos + w] in ss:
-                j : to
-                e : end
-                while e < pos + w and j < n:
-                    e : e + len(ps[j])
-                    j : j + 1
-                if e = pos + w:
-                    k : 0
-                    to : j
-                    end : e
-                    break
-        if k < 0 and (len(p) > 1 or c in "0123456789"):
-            k : 1 if re_match("^" + _ANUM + "$", p) else 2 if c = "\"" else 3 if c = "[" or p[-1] = ")" else -1
-        if k < 0 and (p = "[" or p = "{"):
+    for i in range(len(ts)):
+        p : ts[i]
+        k : i
+        if p = "[" or p = "{":
             open.append(m)
-        elif k < 0 and (p = "]" or p = "}") and len(open) > 0 and ps[at[open[-1]]] = ("[" if p = "]" else "{"):
+        elif (p = "]" or p = "}") and len(open) > 0 and ts[at[open[-1]]] = ("[" if p = "]" else "{"):
             m : open.pop()
-            k : 3 if p = "]" else 4
-        elif k < 0 and p not in " ,\n" and (p != ":" or len(open) > 0 and ps[at[open[-1]]] = "["):
+            k : -1 if p = "]" else -2
+        elif p not in _KINDS and p not in " ,\n" and (p != ":" or len(open) > 0 and ts[at[open[-1]]] = "["):
             open : range(0)
-        ks[m] : k
-        at[m] : i
+        at[m] : k
         m : m + 1
-        i : to
-        pos : end
     out : []
     for i in range(m):
-        _push(out, ps[at[i]] if ks[i] < 0 else _KINDS[ks[i]])
+        _push(out, ts[at[i]] if at[i] >= 0 else _KINDS[2 - at[i]])
     return out
 
 def _between(form, own):
@@ -3730,8 +3735,8 @@ def _alikefault(o, k, strict:False):
                     own[c] : True
     for c, ns in lens:
         lens[c] : reverse(sorted(ns.keys()))
-    a : _form(o["err"], ss, lens)
-    b : _form(k["err"], ss, lens)
+    a : _form(_tokens(o["err"], ss, lens))
+    b : _form(_tokens(k["err"], ss, lens))
     if strict:
         return a = b
     a : _between(a, own)

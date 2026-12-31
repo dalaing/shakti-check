@@ -132,6 +132,20 @@ for c in [["input", {"gen": word, "run": longish}], ["answer", {"gen": word, "ru
     for s in r["trace"]:
         n : n + len(s["arg"])
     T("a message that quotes a machine's " + c[0], [len(r["trace"]) = (2 if c[0] = "model" else 1), n = (2 if c[0] = "answer" else 3), r["hint"] = ""])
+# a str of the input that touches a number, or stands behind a sign or point, where a number could begin too
+def beside(f):
+    def g(*xs):
+        n : 0
+        for x in xs:
+            n : n + (len(x) if type(x) = "str" else 0)
+        if n > 2:
+            raise f(xs)
+    return g
+for a in [[qc.AZ, "aaa"], ["0123456789ab", "000"]]:
+    g : qc.strs(a[0], 0, 8)
+    for c in [["behind a dash", [g], lambda x: "key-" + x[0] + " missing", [a[1]]], ["behind a point", [g], lambda x: "no file x." + x[0] + " here", [a[1]]],
+              ["before a number", [g, qc.ints(0, 99)], lambda x: "no column " + x[0] + str(x[1]) + " here", [a[1], 0]], ["two with a dash", [g, g], lambda x: "no route " + x[0] + "-" + x[1] + " here", ["", a[1]]]]:
+        T("a str of " + a[1] + " " + c[0], h.every(8, lambda s: qc.show(qc.check(c[1], beside(c[2]), n:500, v:0, seed:s)["args"]) = qc.show(c[3])))
 def two_kinds(xs):
     if len(xs) > 0 and xs[0] = "":
         raise "it is empty"
