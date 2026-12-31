@@ -275,4 +275,14 @@ r : qc.check(qc.machine({"a": {"pre": lambda m: 1 / 0}}), None)
 T("before any step there is no table", [r["trace"] = [], "step" not in "\n".join(qc.report(r))])
 r : qc.check(qc.machine({"a": {"pre": lambda m: qc.draw(qc.ints(0, 9)) > 5}}), None, n:20)
 T("a discard in one is still a discard", [qc.check(qc.machine({"a": {"gen": lambda m: qc.ints().filter(lambda x: False)}}, steps:[1, 1]), None, n:3)["why"] = "gaveup", r["ok"]])
+
+# a failure that the property caught is not the one that it fails with
+def shrug(x):
+    try:
+        qc.draw(qc.machine({"a": {"run": lambda y: 1 / 0}}, 0, steps:[1, 3]))
+    except as e:
+        pass
+    return qc.eq(x, 1)
+r : qc.check(qc.ints(0, 3), shrug, v:0)
+T("a failure that was caught leaves no steps in the report of another", [r["err"] = "qc.eq", type(r["trace"]) = "NoneType", len(r["diff"]) = 1])
 h.done()

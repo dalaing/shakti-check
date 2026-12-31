@@ -13,6 +13,8 @@ START : "import qc\nqc.cfg[\"db\"] : None\n"
 END : "\nqc.main(argv, crash:True)\n"
 def run(src, *args):
     return h.child(START + src + END, "--seed", "7", *args)
+def watched(src, *args):
+    return h.watched(START + src + END, "--seed", "7", *args)
 def law(name, gen, body, more:""):
     return "@qc.given(\"" + name + "\", " + gen + more + ")\ndef _(x):\n    " + body.replace("\n", "\n    ") + "\n"
 def has(o, *ts):
@@ -25,19 +27,16 @@ def has(o, *ts):
     return r
 GOOD : law("before", "qc.ints()", "return True")
 
-# What the library does is not of an example's time. Here it takes long over it, on any machine.
-WAIT : "def wait(s):\n    t : clock()\n    while clock() - t < s:\n        pass\n"
-o : run(WAIT + "def slowly(x):\n    wait(0.06)\n    return json_dumps(x)\nqc[\"json_dumps\"] : slowly\n" + law("long", "qc.lists(qc.ints(0, 9), 40, 40)", "exit(3)"), "--shrinks", "0", "--limit", "2")
-T("to write down a long example is not of its time", catenate(["flaky" not in o["out"]], has(o, "it ended the process: exit(3)", "x: [")))
-o : run(WAIT + "f : qc._test\ndef slowly(c):\n    wait(4.0)\n    return f(c)\nqc[\"_test\"] : slowly\n" + law("long", "qc.ints(0, 1000)", "return x < 5"), "--shrinks", "1", "--limit", "1")
-T("nor is what the shrinker does between two", catenate(["died" not in o["out"]], has(o, "FAIL falsified")))
-o : run(law("star", "1", "while True:\n    pass").replace("(x)", "(*xs, **kw)") + GOOD, "--limit", "0.5")
-T("a property that never returns when it is asked for its parameters", has(o, "FAIL star", "no end in 0.5 seconds", "it was before the first example, as the property was asked for its parameters", "ok   before"))
-# the counter gives the example that dies; how long the run is given does not matter, but it must get there
-for s in ["1", "5", "25"]:
-    o : run("n : [0]\n" + law("late", "qc.ints(0, 2000000000)", "n[0] : n[0] + 1\nif n[0] = 4000:\n    exit(3)\nreturn True", ", n:100000000"), "--secs", s)
-    if "ok   late" not in o["out"]:
-        break
+# What the library does is not of an example's time. Here it takes long over it, by the script's own clock (h.ie): the parent looks some
+# twenty times as it writes down one example, and eight times are the limit.
+o : watched("f : json_dumps\ndef slowly(x):\n    if type(getenv(\"QC_CHILD\")) = \"str\":\n        look(2)\n    return f(x)\nqc[\"json_dumps\"] : slowly\n" + law("long", "qc.lists(qc.ints(0, 9), 9, 9)", "exit(3)"), "--shrinks", "0", "--limit", "5")
+T("to write down a long example is not of its time", catenate(["flaky" not in o["out"], max(o["looks"]) > 20], has(o, "it ended the process: exit(3)", "x: [")))
+o : watched("f : qc._test\ndef slowly(c):\n    look(9)\n    return f(c)\nqc[\"_test\"] : slowly\n" + law("long", "qc.ints(0, 1000)", "return x < 5"), "--shrinks", "1", "--limit", "5")
+T("nor is what the shrinker does between two", catenate(["died" not in o["out"], max(o["looks"]) >= 9], has(o, "FAIL falsified")))
+o : watched(law("star", "1", "spin()").replace("(x)", "(*xs, **kw)") + GOOD, "--limit", "5")
+T("a property that never returns when it is asked for its parameters", has(o, "FAIL star", "no end in 5 seconds", "it was before the first example, as the property was asked for its parameters", "ok   before"))
+# the counter gives the example that dies, and each thousand take a second of the script's clock
+o : watched("n : [0]\n" + law("late", "qc.ints(0, 2000000000)", "n[0] : n[0] + 1\nif n[0] % 1000 = 0:\n    tick(1)\nif n[0] = 4000:\n    exit(3)\nreturn True", ", n:100000000"), "--secs", "4.5")
 T("with secs, the example is found that the run came to", has(o, "died after 3999 tests", "flaky: the example that was running does not do it alone"))
 
 # steps

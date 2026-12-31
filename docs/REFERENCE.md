@@ -89,7 +89,7 @@ What to know of it:
 - **It takes time when something dies**: a process for each step, about 0.1 s when little else runs and up to half a second on a busy machine, with 5 to 30 steps for most inputs. Lists of lists, or a long input, may take 100 steps. `secs` or `shrinks` limits it, and `shrinks:0` has the input as it was found.
 - **For one property**, or in a script that has more to do, `r : qc.suite({"name": [gen, prop]}, crash:True, argv:argv)` gives its rows and goes on. `check`, `must` and `recheck` run where they are called, and do not take `crash`.
 - **`limit`** is in seconds of the clock on the wall, 10 unless set, for one example: drawing it and running the property, but not what the library does before, after or to write it down. A property that is asked for its parameters, which runs one that takes any (`*xs, **kw`), has the same limit. The script's own code, up to the suite, has none, and a crash there is not caught: a generator is made there, and drawn from in the properties. `None` is no limit. On a machine with much else to do, or for examples that take seconds, give more. An example is never stopped
-  sooner, and at the default limit most often two to three seconds after. When one is stopped, so are the processes that it started, but for any that have let go of their parent.
+  sooner, and at the default limit most often two to three seconds after. When one is stopped, so are the processes that it started, but for any that have let go of their parent. If one cannot be stopped, the script says so about ten seconds after the limit, and ends.
 - **Shrinking keeps to one end**: an input that ends the process with another signal or status is not taken, unless `same` is `False` (the report then says how the input that it shows ended), and one that fails without ending it never is. Signals 10 and 11 (7 and 11 on Linux) count as one, a bad use of memory. It is done within `shrinks` and `secs`. For
   one that never returns each step takes the `limit`, so without `secs` it is given 20 times the `limit`.
   It is the same shrinker, started again after each step, so it may end at another input than for an ordinary failure, now and then a longer one.
@@ -99,7 +99,7 @@ What to know of it:
 - **A crash that you know of**: `xcrash:"F17"` in the settings of the property, or in `given`. It is ok while the property ends its process or never returns, and not when it fails in the ordinary way, or passes. Without `crash` such a property is not run, and is not ok. `xfail` does not cover a death.
 - **The input is shown** as text that was written down before the property ran. When the generator itself is what crashes there is no input to show, only the choices.
 - Without `crash`, a saved input that ended an earlier run is tried first all the same, and ends this one too; a line that says so comes before it.
-- It needs `sh`, `ps`, `awk`, `mkdir`, `rm` and `sleep`, and on Linux `readlink`, as the systems have them, and an interpreter that may start processes; without, the script stops and says so. The time it adds to a run in which nothing dies is one start of the script, about 0.1 s, and a few milliseconds for each property.
+- It needs `sh`, `awk`, `mkdir`, `rm` and `sleep`, and on Linux `readlink`, as the systems have them, and an interpreter that may start processes; without, the script stops and says so. For a `limit` it needs `/proc`, or a `ps` that knows `-A`, `-o` and `-p`: with neither the script stops before the first property, and runs with `limit` set to `None`. The time it adds to a run in which nothing dies is one start of the script, about 0.1 s, and a few milliseconds for each property.
 
 Without `crash`, the status of a script does not tell a suite that ended from one that called `exit(0)` on the way. The last line does, `12 of 12 properties ok`: `shakti suite.ie > out.txt && tail -1 out.txt | grep -q "properties ok"`.
 
@@ -130,7 +130,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `depth` | 100 | how deep generators may nest before the example is discarded |
 | `choices` | 8192 | how many choices an example may make before it is discarded |
 | `secs` | `None` | stop drawing after so many seconds, though not before one example has run. A failure is then shrunk for as long again at most, which `unfinished` tells |
-| `same` | `True` | a shrunk example must fail with the same message, setting aside the numbers in it, lists of numbers, and any str of the input that it quotes: one anywhere in it (a key, a field), in what `draw` gave the property, or in the inputs, answers and models of a machine; lists of them too. When a simpler input fails in another way the report says so |
+| `same` | `True` | a shrunk example must fail with the same message, but for the values in it that are of the input. See [One failure or two](#one-failure-or-two). When a simpler input fails in another way the report says so |
 | `clamp` | `True` | a replayed choice out of its range is moved into it; `False` discards |
 | `db` | `".qc"` | the directory for the failures of named checks, made when there is one to save, with those above it; `None` for none |
 | `name` | `None` | the name a failure is saved under, with the settings it needs: a file for each name, however alike two are. `suite` and `main` name each entry |
@@ -154,6 +154,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `choices`, `size`, `seed` | what reproduces it |
 | `settings` | those of `size`, `choices`, `depth` and `tries` that it needs and that are not what `qc.cfg` has, or not what the library comes with; the rerun line has them |
 | `hint` | the message of a simpler input that failed in another way, or `""` |
+| `first` | the message of the failure as it was found, when the one that is reported differs from it in more than values of the same kind (`[]` for `{}` or for a number, a sign more), or, with `same:False`, in anything else; or `""` |
 | `unfinished` | why shrinking stopped before it had no more to try, or `""`: the setting `shrinks` was reached, or `secs` |
 | `unsaved` | why the failure could not be saved in `db`, or `""` |
 | `shrinks`, `attempts`, `hist` | simplifications made, examples tried, and each step that got somewhere |
@@ -168,6 +169,19 @@ Set them for every check in `qc.cfg`, or by name in a call.
 
 A run stops at the first failure; when every input has been listed, if the choices that make them go together in at most `n` ways; or at `n` tests, unless the rate
 of a `cover` is still in doubt.
+
+### One failure or two
+
+Shrinking must not end at another fault than the one that was found, and has only the messages to go by. A number, a str of the input, and a list or dict of these count as values, and may change.
+Two failures are taken for one when their messages have the same words in the same order, and between two words either both have a value, or neither has and the signs are the same; a str may be missing, since it may be empty.
+When the two differ in more than values of the same kind, down to the signs, the report has the line `before shrinking the message was: ...`, and `first` that message: most often it is the same fault, and the message only got shorter.
+
+The strs of an input are those anywhere in it (a key, a field), in what `draw` gave the property, and in the inputs, answers and models of a machine. What the report cannot tell, and does not say:
+
+- messages that differ only in numbers are one: `error 404` and `error 500`, `rule 1 broken` and `rule 2 broken`;
+- so are two whose only different word is a str of the input: `add failed` and `mul failed`, when the input is a list with `"add"` and `"mul"` in it. The same goes for a word that touches a number, when a str of the input has it with some of the digits: `code 40x` and `code 40y`, with `"0x"` and `"0y"`.
+
+Give such faults messages that differ in another word.
 
 ### What `cover` promises
 
@@ -207,7 +221,7 @@ Each shrinks towards the value given last.
 | `ints(lo, hi, origin)` | an int; any at all without a range. Towards the origin: 0, or the end nearest it. `lo` may be a function of the size that gives `[lo, hi]` |
 | `widening(lo, hi)` | such a function: from `[lo, lo]` to `[lo, hi]` as the size grows |
 | `bools(p)` | `True` with probability `p`; towards `False`. `p` is from 0 to 1 here, in `optional` and in `recursive`; anything else is refused, as a percentage would be |
-| `floats(lo, hi, special:False)` | a finite float; with `special`, also nan, the infinities and `-0.0`. The ends of a range, and 0 if it is inside, come up often. In a range whose ends are both under 4e18 the values are multiples of powers of two, so that one with 0 in it gives nothing nearer 0 than a 2^62nd of its greater end, but 0. Towards whole numbers near 0. An end that is an int past 2^53 is rounded to a float |
+| `floats(lo, hi, special:False)` | a finite float; with `special`, also nan, the infinities and `-0.0`. The ends of a range, and 0 if it is inside, come up often, but not the ends of one that goes past 4e18. In a range whose ends are both under 4e18 the values are multiples of powers of two, so that one with 0 in it gives nothing nearer 0 than a 2^62nd of its greater end, but 0. Towards whole numbers near 0. An end that is an int past 2^53 is rounded to a float |
 | `strs(alphabet, lo, hi)` | a str of `lo` to `hi` characters; `qc.AZ` (letters, digits, space) if no alphabet is given, `qc.BYTES` for any byte but 0. Towards `""` and the first characters |
 | `chars(alphabet)` | a char |
 | `dates(lo:"1970-01-01", hi:"2069-12-31")` | a date from one to the other, given as dates or `"2024-02-29"`, and `datetimes` likewise, with the same two days if they are left out. The days go from 1900-01-01 to 9999-12-31. One outside, or that there is not, such as `"2024-02-30"`, is refused |
@@ -294,6 +308,7 @@ A list that you write is packed before the library sees it. `elements([1, 0.5])`
 `unique`, `distinct`, `key` and the keys of `dicts` go by value: numbers that are equal are one, so `1`, `1.0`, `True` and
 `char(1)` are, and `0.0` and `-0.0`, in a list as well as alone. Any one of such equals may come, and the others then do not. A str and a char are not. Dicts with the same items are one in any order. A generator that has fewer distinct
 values than are asked for is refused if its values can be counted, and otherwise the example is discarded.
+To count the values of a set of functions, or of what shows as another does, each is compared with each: `n * n / 2` comparisons for `n` of them, some 6 seconds for 300.
 
 ### Tables
 

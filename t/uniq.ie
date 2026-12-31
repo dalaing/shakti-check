@@ -5,13 +5,9 @@ qc : h.qc
 T : h.t
 h.start("uniq")
 
-def secs(g):
-    best : 1e9
-    for i in range(3):
-        t : clock()
-        r : qc.check(g, lambda x: True, v:0, seed:5, n:20)
-        best : min(best, clock() - t)
-    return best
+WORK : ["_finite", "_text", "_keytext", "_isone", "_named", "_copy"]
+def work(g, names:WORK):
+    return h.calls(names, lambda: qc.check(g, lambda x: True, v:0, seed:5, n:40))
 WORDS : []
 for i in range(1000):
     WORDS.append(str(i))
@@ -19,12 +15,14 @@ d : lambda hi: qc.ints(0, hi)
 for c in [["lists", lambda h: qc.lists(d(h), unique:True)], ["distinct", lambda h: qc.tables({"a": qc.distinct(d(h))})], ["a key", lambda h: qc.tables({"a": d(h)}, key:"a")], ["a key of two", lambda h: qc.tables({"a": d(31), "b": d(31 if h < 1024 else 32)}, key:["a", "b"])],
           ["dicts", lambda h: qc.dicts(d(h), 1)], ["made in a draw", lambda h: lambda: qc.draw(qc.lists(d(h), unique:True))], ["words", lambda h: qc.lists(qc.elements(WORDS), unique:True) if h < 1024 else qc.lists(d(h), unique:True)]]:
     f : c[1]
-    a : secs(f(1023))
-    b : secs(f(1024))
-    T("no slower than from a wide range: " + c[0] + " " + str(int(a * 1000)) + " ms, " + str(int(b * 1000)), a < 6 * b)
-t : clock()
+    if c[0] != "made in a draw":        # that is another generator each time
+        few : [work(f(1023), ["_finite"]), work(f(1023), ["_keytext"])]
+        T("a set is listed once, and a text made once for each value: " + c[0] + " " + str(few), [few[0] <= 2, few[1] <= 2200])
+    a : work(f(1023))
+    b : work(f(1024))
+    T("no more work than from a wide range: " + c[0] + " " + str(a) + " calls, " + str(b), a < 2 * b + 5000)
 r : qc.check(qc.tables({"a": qc.distinct(qc.ints(0, 999))}, 0, 60), lambda t: len(t) < 30, v:0, seed:5)
-T("a failure is as quick to shrink", [clock() - t < 20, sorted(r["args"][0].a) = range(30)])
+T("a failure is as quick to shrink: " + str(r["attempts"]), [r["attempts"] < 400, sorted(r["args"][0].a) = range(30)])
 
 # what is drawn
 def all_(g, n:3000):
@@ -50,4 +48,149 @@ g : qc.lists(qc.elements([{"a": 1}]), 1, 1, unique:True)
 x : qc.example(g)
 x[0]["a"] : 9
 T("nor the next time", [qc.example(g)[0]["a"] = 1])
+
+# the rule: of items, keys, a distinct column and the keys of rows no two are equal as numbers, whether there is a set to draw from or not
+def push(xs, x):
+    xs.append(x)
+def differ(xs):
+    for i in range(len(xs)):
+        for j in range(i):
+            if qc.same(xs[i], xs[j], "loose"):
+                return False
+    return True
+some : [qc.ints(0, 5), qc.ints(0, 5).map(lambda x: x), qc.elements([0, False, 1, 1.0, True, "1", 2.5]), qc.elements([0, False, 1, 1.0, True, "1", 2.5]).map(lambda x: x), qc.elements([[1, 2], [1.0, 2.0], [2], []]), qc.floats(special:True),
+        qc.elements([9007199254740992, 9007199254740993, 1.5]), qc.optional(qc.bools()), qc.strs("ab", 0, 2), qc.vectors("int", 0, 2, qc.ints(0, 1)), qc.elements([{"a": 1, "b": 2}, {"b": 2, "a": 1}, {"a": 1.0}])]
+def any_():
+    return some[qc.draw(qc.ints(0, len(some) - 1))]
+def row_keys(t, ks):
+    r : []
+    for i in range(len(t)):
+        k : ["key"]
+        for c in ks:
+            push(k, t[c][i])
+        push(r, k)
+    return r
+def distinct_all(x):
+    g : any_()
+    xs : qc.draw(qc.lists(g, 0, 5, unique:True))
+    ds : qc.draw(qc.dicts(g, qc.ints(0, 9), 0, 4)).keys()
+    k : any_()
+    cols : {"a": qc.distinct(g), "b": k, "c": qc.dependent(lambda r: qc.ints(0, 2)), "d": qc.ascending(qc.ints(0, 3), qc.ints(0, 1))}
+    key : qc.draw(qc.elements([["b"], ["b", "c"], ["c", "d"], ["d"], ["a", "c"]]))
+    t : qc.draw(qc.tables(cols, 0, 4, key:key))
+    return [differ(xs), differ(ds), differ(t.a), differ(row_keys(t, key)), sorted(t.d) = t.d]
+r : qc.check(1, distinct_all, v:0, n:400, seed:4)
+T("no two are equal, whatever they are drawn from: " + r["err"], [r["ok"], r["n"] >= 400])
+# (The first example, of the simplest choices only, has one key again and again, and is discarded, and so are a few more.)
+# a row whose key is refused has taken nothing: each of the three values of `a` is needed, and the key is drawn again and again
+g : qc.tables({"a": qc.distinct(qc.ints(0, 2)), "n": qc.ascending(5, qc.ints(1, 1)), "k": qc.dependent(lambda r: qc.ints(0, 3))}, 3, 3, key:"k")
+r : qc.check(g, lambda t: [sorted(t.a) = range(3), t.n = [5, 6, 7], differ(t.k)], v:0, n:300, seed:4)
+T("a row that is refused takes nothing", [r["ok"], r["n"] >= 300, r["disc"].get("discard", 0) < 30])
+g : qc.tables({"a": qc.distinct(qc.ints(0, 2).map(lambda x: x)), "k": qc.dependent(lambda r: qc.ints(0, 3))}, 3, 3, key:"k")
+r : qc.check(g, lambda t: sorted(t.a) = range(3), v:0, n:300, seed:4)
+T("nor when there is no set to draw from", [r["ok"], r["n"] >= 300, r["disc"].get("discard", 0) < 30])
+
+# the set of rows that is known by place is the one that listing the rows gives
+def grown(r, x):
+    y : []
+    for i in r:
+        qc._push(y, i)
+    qc._push(y, x)
+    return y
+def byplace(cs):
+    gs : []
+    rows : [[]]
+    for c in cs:
+        gs.append(qc.elements(c))
+        more : []
+        for r in rows:
+            for x in c:
+                qc._push(more, grown(r, x))
+        rows : more
+    return [qc._product(gs), rows]
+def same_set(cs):
+    x : byplace(cs)
+    f : x[0]
+    rows : x[1]
+    firsts : {}
+    for r in rows:
+        firsts[qc._keytext(r)] : True
+    if f["n"] != len(firsts.keys()):
+        return False
+    nth : f["nth"]
+    seen : {}
+    for i in range(len(f["at"])):
+        r : nth(i)
+        k : qc._keytext(r)
+        if k not in firsts or (k in seen) != (f["at"][i] < i) or qc._keytext(nth(f["at"][i])) != k:
+            return False
+        seen[k] : True
+    return len(seen.keys()) = f["n"]
+r : qc.check(qc.lists(qc.lists(qc.elements([0, False, 1, 1.0, True, "a", 2, 0.5]), 1, 5), 1, 3), same_set, v:0, n:150)
+T("the rows of a key by place: as many, and as equal, as when they are listed", r["ok"])
+# a key made in a draw has its columns listed in each, and not its rows
+two_ : lambda: qc.draw(qc.tables({"a": qc.ints(0, 30), "b": qc.ints(0, 30)}, key:["a", "b"]))
+n : work(two_)
+T("a key of two that is made in every draw takes no listing of its rows: " + str(n) + " calls", n < 500)
+
+# what is in a finite set, whatever it holds: each value that can be told from the others, and which of them are equal. `same` says which are
+class Ca:
+    def __init__(a):
+        self.a : a
+class Cb:
+    def __init__(a):
+        self.a : a
+    def more():
+        return 1
+fs : [lambda x: x, lambda x: x + 1]
+any_of : qc.one_of([qc.elements([0, 1, 1.0, True, -0.0, "a", None]), qc.ints(0, 1).map(lambda i: fs[i]), qc.ints(0, 1).map(lambda i: [fs[i]]), qc.ints(0, 1).map(lambda i: {"f": fs[i]}), qc.ints(0, 1).map(Ca), qc.ints(0, 1).map(Cb), qc.lists(qc.elements([1, 1.0, 2]), 1, 2)])
+def among(x, xs, how):
+    for y in xs:
+        if qc.same(x, y, how):
+            return True
+    return False
+def set_of(c):
+    s : qc._finite(lambda: c)
+    f : s["nth"]
+    xs : []
+    ones : []
+    for i in range(len(s["at"])):
+        x : f(i)
+        if among(x, xs, "same") or qc.same(f(s["at"][i]), x, "loose") != True or among(x, ones, "loose") != (s["at"][i] < i):
+            return False
+        qc._push(xs, x)
+        if s["at"][i] = i:
+            qc._push(ones, x)
+    for x in c:
+        if not among(x, xs, "same"):
+            return False
+    return s["n"] = len(ones)
+r : qc.check(qc.lists(any_of, 0, 8), set_of, v:0, n:1000)
+T("a finite set has every value once, and knows which are equal: " + r["err"], r["ok"])
+def every_one(c, wide):
+    """Each value of the list c comes in a list, a column, a key and the keys of a dict of distinct values, from a set or drawn again and again."""
+    g : qc.elements(c)
+    if wide:
+        g : g.map(lambda x: x)
+    least : []
+    for x in c:
+        if not among(x, least, "loose"):
+            qc._push(least, x)
+    n : len(least)
+    for k in range(4):
+        x : qc.draw([qc.lists(g, n, n, unique:True), qc.tables({"a": qc.distinct(g)}, n, n), qc.tables({"a": g, "b": qc.dependent(lambda r: 1)}, n, n, key:["a", "b"]), qc.dicts(g, qc.just(0), n, n)][k])
+        got : []
+        for y in (x if k = 0 else x.keys() if k = 3 else x["a"]):
+            if among(y, got, "loose"):
+                return False
+            qc._push(got, y)
+        if len(got) != n:
+            return False
+    return True
+r : qc.check([qc.lists(any_of, 1, 4), qc.bools()], every_one, v:0, n:300)
+T("distinct values, all there are: " + r["err"] + " " + qc.show(r["args"]), r["ok"])
+isf : lambda x: type(x) = "function" and x(1) = 1
+for n, g in {"list": qc.lists(qc.elements(fs), 1, 1, unique:True), "column": qc.tables({"a": qc.distinct(qc.elements(fs))}, 1, 1).map(lambda t: t["a"]), "key": qc.tables({"a": qc.elements(fs)}, 1, 1, key:"a").map(lambda t: t["a"]), "dict": qc.dicts(qc.elements(fs), qc.just(0), 1, 1).map(lambda d: d.keys())}:
+    r : qc.check(g, lambda xs: isf(xs[0]), v:0)
+    T("every function of a set is tried: " + n, [not r["ok"], r["err"] = "false"])
 h.done()

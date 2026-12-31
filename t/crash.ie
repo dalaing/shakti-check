@@ -14,6 +14,8 @@ START : "import qc\nqc.cfg[\"db\"] : None\n"
 END : "\nqc.main(argv, crash:True)\n"
 def run(src, *args):
     return h.child(START + src + END, "--seed", "7", *args)
+def watched(src, *args):
+    return h.watched(START + src + END, "--seed", "7", *args)
 def law(name, gen, body, more:""):
     return "@qc.given(\"" + name + "\", " + gen + more + ")\ndef _(x):\n    " + body.replace("\n", "\n    ") + "\n"
 def has(o, *ts):
@@ -50,19 +52,21 @@ c : rerun("dies", o)
 x : h.child(START + "qc.recheck(" + LISTS + ", lambda x: exit(3) if len(x) > 1 and x[0] > 100 else True, " + c + ")\nprint(\"back\")\n")
 T("the rerun line dies as the property did", [x["code"] = 3, "back" not in x["out"]])
 
-# no end
-o : run(GOOD + law("hangs", "qc.ints(0, 100)", "while x > 20:\n    pass\nreturn True") + LAST, "--limit", "0.5")
-T("an endless loop is stopped and shrunk", catenate([o["code"] = 1], has(o, "ok   before", "\n     x: 21\n", "it was stopped: no end in 0.5 seconds", "ok   after")))
-o : run(law("waits", "qc.ints(0, 100)", "if x > 20:\n    sh(\"sleep 61.7; true\")\nreturn True"), "--limit", "0.5", "--shrinks", "3")
-T("one that waits for a process is stopped, and the process too", catenate([o["code"] = 1, sh("ps -A -o args= | grep '^sleep 61[.]7' >/dev/null") != 0], has(o, "it was stopped: no end in 0.5 seconds")))
-o : run(law("slow", "qc.ints(0, 100)", "sh(\"sleep 0.3\")\nreturn True"), "--limit", "2", "--tests", "12")
-T("many that are slow are not one that hangs", catenate([o["code"] = 0], has(o, "ok   slow: 12 tests")))
-# (the first of each is example 1: the looks at one are not the other's, however little is between them)
-o : run(law("one", "1", "sh(\"sleep 14\")\nreturn True", ", limit:None") + law("two", "1", "sh(\"sleep 3\")\nreturn True", ", limit:10"))
-T("nor is the one example of each of two properties", catenate([o["code"] = 0], has(o, "ok   one: 1 test", "ok   two: 1 test")))
-o : run(law("slow", "qc.ints(0, 100)", "sh(\"sleep 1.5\")\nreturn True", ", limit:None") + law("hangs", "1", "while True:\n    pass", ", limit:0.4"), "--tests", "1")
-T("each property has a limit of its own, or none", has(o, "ok   slow: 1 test", "FAIL hangs", "no end in 0.4 seconds"))
-o : run(law("both", "qc.ints(0, 100)", "if x > 50:\n    exit(3)\nwhile x > 20:\n    pass\nreturn True"), "--limit", "0.3")
+# no end: here on the clock of the machine, and all that has a limit goes on for ever, so that a slow one only takes longer
+# (it waits as long as nobody else here does, so that the look for it finds no other)
+WAIT : "61." + str(int(clock() * 1000000))
+o : run(GOOD.replace(", qc.ints()", ", qc.ints(), limit:None") + law("loops", "qc.ints(0, 100)", "while True:\n    pass", ", limit:0.5") + law("waits", "qc.ints(0, 100)", "sh(\"sleep " + WAIT + "; true\")\nreturn True", ", limit:0.5"), "--shrinks", "0")
+T("an endless loop, and one that waits for a process, are stopped, and the process too", catenate([o["code"] = 2, len(o["out"].split("it was stopped: no end in 0.5 seconds")) = 3, sh("ps -A -o args= | grep '^sleep " + WAIT + "' >/dev/null") != 0], has(o, "ok   before", "FAIL loops", "FAIL waits")))
+# and the rest by a clock of the script's own (h.ie)
+o : watched(GOOD + law("hangs", "qc.ints(0, 100)", "if x > 20:\n    spin()\nreturn True") + LAST, "--limit", "5")
+T("it is shrunk", catenate([o["code"] = 1], has(o, "ok   before", "\n     x: 21\n", "it was stopped: no end in 5 seconds", "ok   after")))
+o : watched(law("slow", "qc.ints(0, 100)", "return look(5)", ", n:12") + law("hangs", "1", "return look(99)", ", shrinks:0"), "--limit", "5")
+T("many that take the limit are not one that hangs, and one that has more than it is stopped", catenate([o["code"] = 1, o["looks"][0] = 60 + 8, o["looks"][1] = 8, min(o["looks"]) = 7], has(o, "ok   slow: 12 tests", "FAIL hangs")))
+o : watched(law("slow", "qc.ints(0, 100)", "return look(40)", ", limit:None") + law("ends", "1", "return look(7)", ", limit:5") + law("hangs", "1", "return look(99)", ", limit:10, shrinks:0"), "--tests", "1")
+T("each property has a limit of its own, or none", catenate([o["looks"][0] = 40 + 7 + 13], has(o, "ok   slow: 1 test", "ok   ends", "FAIL hangs", "no end in 10 seconds")))
+o : watched(law("slow", "1", "return look(40)", ", limit:None") + law("next", "1", "return look(7)", ", limit:5") + law("last", "1", "return look(7)", ", limit:5"))
+T("the time of one property's only example is not of the next one's", catenate([o["code"] = 0, o["looks"] = [54]], has(o, "ok   next: 1 test", "ok   last: 1 test")))
+o : watched(law("both", "qc.ints(0, 100)", "if x > 50:\n    exit(3)\nif x > 20:\n    spin()\nreturn True"), "--limit", "5")
 T("one kind of end does not shrink to another", catenate([len(o["out"].split("FAIL both\n")) = 2], [("x: 51\n" in o["out"] and "exit(3)" in o["out"]) or ("x: 21\n" in o["out"] and "no end" in o["out"])]))
 
 # where in an example it ends

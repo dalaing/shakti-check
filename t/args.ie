@@ -89,4 +89,20 @@ def more_(x2, x3, *more):
     return False
 r : qc.check([qc.ints(5, 9), qc.ints(6, 9), qc.ints(7, 9), qc.ints(8, 9)], more_, v:0)
 T("and two of them", [r["args"] = [5, 6, 7, 8], len(r["x"].keys()) = 4])
+
+# a setting is taken as it is, and no other changes, or the message says which it is and what it may be
+def setting(k, x):
+    kw : {}
+    kw[k] : x
+    before : qc._conf({})
+    o : qc.outcome(lambda: qc._conf(kw))
+    if not o["ok"]:
+        return o["error"][:4] = "qc: " and k in o["error"] and (" is " in o["error"])
+    for n, v in o["value"]:
+        if not qc.same(v, x if n = k else before[n]):
+            return False
+    return True
+some : qc.elements([0, 1, -1, 7, 2.5, 0.0, -0.5, None, True, False, "a", "", [1], [], {}, float("nan"), float("inf")])
+r : qc.check([qc.elements(qc._SETTINGS), some], setting, v:0, n:400)
+T("a setting is taken as it is, or the message names it: " + r["err"], [r["ok"], qc.outcome(lambda: qc._conf({"nosuch": 1}))["ok"] = False])
 h.done()
