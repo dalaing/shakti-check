@@ -196,4 +196,32 @@ def rekeyed(d):
     return x[0]["why"] = "missing" and x[0]["path"] = "[" + qc.show(k) + "]"
 r : qc.check(qc.dicts(key, qc.ints(0, 9), 0, 6), rekeyed, n:1000, v:0, seed:3)
 T("dicts go by their keys, of any kind", r["ok"])
+
+# what a key goes by is its own: a str that is written as another key goes by is not that key, and every kind of key is quick to find
+def clash(k):
+    ok : True
+    for strict in [True, False]:
+        a : {}
+        a[k] : 1
+        ix : qc._index(a, strict)
+        for i in ix[1].keys():
+            for s in [i, "\n" + str(i), "\n\n" + str(i)]:
+                b : {}
+                b[s] : 1
+                same_ : qc.same(a, b) if strict else qc.same(a, b, "loose")
+                ok : ok and same_ = (qc.show(k) = qc.show(s) or not strict and qc._keytext(k) = qc._keytext(s))
+    return ok
+keys_ : qc.elements([0.5, NAN, None, True, 1, 1.0, "a", "", "\n", "\n\n", "\n0.5", char(5), [1, 2], [1.0], ["\n"], 2.0])
+r : qc.check(keys_, clash, v:0, n:60)
+T("a str is never taken for a key of another type: " + r["err"], r["ok"])
+def of(n, f):
+    d : {}
+    for i in range(n):
+        d[f(i)] : i
+    return d
+t0 : clock()
+ok : True
+for f in [lambda i: i + 0.5, lambda i: [i, 1]]:
+    ok : ok and qc.same(of(5000, f), of(5000, f)) and qc.same(of(5000, f), of(5000, f), "loose")
+T("dicts of 5000 keys that are no ints or strs, in no long time", [ok, clock() - t0 < 12])
 h.done()

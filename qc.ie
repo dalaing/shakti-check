@@ -2096,20 +2096,33 @@ def _num(t):
     return t = "int" or t = "float" or t = "bool" or t = "char"
 
 def _index(d, strict):
-    """The entries of a dict by what makes their keys one, as a lookup never finds nan: [that -> key, that -> value]. An int or str is itself;
-    a loose comparison takes 1 and 1.0 for one key; any other key goes by its text, in a list, so that it is never a str that is a key."""
+    """The entries of a dict by what makes their keys one, as a lookup never finds nan: [that -> key, where it is not the key itself, that -> value].
+    An int or str is itself; a loose comparison takes 1 and 1.0 for one key; any other key goes by its text. What a key goes by is an int or a
+    str, which are quick to find: a text begins with one newline, and a str that begins with one gets two more."""
+    plain : True
+    for k in d.keys():
+        t : type(k)
+        if t != "int" and (t != "str" or k[:1] = "\n"):
+            plain : False
+            break
+    if plain:
+        return [{}, d]
     ks : {}
     vs : {}
     for k, v in d:
         t : type(k)
         i : k
-        if t != "int" and t != "str":
+        if t = "str":
+            if k[:1] = "\n":
+                i : "\n\n" + k
+                ks[i] : k
+        elif t != "int":
             i : None if strict else _whole(k, t)
             if _none(i):
-                i : [_text(k) if strict else _keytext(k)]
-            while i in ks:              # a dict can hold nan twice: they are compared in order
-                i : [i]
-        ks[i] : k
+                i : "\n" + (_text(k) if strict else _keytext(k))
+            while i in vs:              # a dict can hold nan twice: they are compared in order
+                i : i + "\n"
+            ks[i] : k
         vs[i] : v
     return [ks, vs]
 
@@ -2269,37 +2282,42 @@ def _diffitems(p, a, b, how, out):
 
 def _diffentries(p, a, b, how, out, fields):
     """Two dicts, or the fields of two instances, whose order says nothing."""
-    ia : _index(a, type(how) = "str" and how = "same")
-    ib : _index(b, type(how) = "str" and how = "same")
-    all_ : len(ia[0]) = len(ib[0])
+    strict : type(how) = "str" and how = "same"
+    x : _index(a, strict)
+    y : _index(b, strict)
+    ka : x[0]
+    va : x[1]
+    kb : y[0]
+    vb : y[1]
+    all_ : len(va) = len(vb)
     at : lambda k: p + "." + k if fields else p + "[" + show(k) + "]"
-    for t, k in ia[0]:
-        if t not in ib[0]:
+    for t, v in va:
+        if t not in vb:
             all_ : False
-            _differ(out, at(k), "missing", _brief(ia[1][t], 200), "")
+            _differ(out, at(ka.get(t, t)), "missing", _brief(v, 200), "")
             if len(out) >= _MOST:
                 return None
-    for t, k in ib[0]:
-        if t not in ia[0]:
+    for t, v in vb:
+        if t not in va:
             all_ : False
-            _differ(out, at(k), "missing", "", _brief(ib[1][t], 200))
+            _differ(out, at(kb.get(t, t)), "missing", "", _brief(v, 200))
             if len(out) >= _MOST:
                 return None
-    for t, x in ia[1]:
-        if t in ib[1]:
-            y : ib[1][t]
-            if not _surely(x, y, how):
-                _diff(at(ia[0][t]), x, y, how, out)
-    if all_ and not fields and type(how) = "str" and how = "same" and not _inorder(ia[0].keys(), ib[0].keys()):
+    for t, v in va:
+        if t in vb:
+            w : vb[t]
+            if not _surely(v, w, how):
+                _diff(at(ka.get(t, t)), v, w, how, out)
+    if strict and all_ and not fields and not _inorder(va.keys(), vb.keys()):
         _differ(out, p, "order", _brief(a.keys(), 200), _brief(b.keys(), 200))
     return None
 
 def _inorder(xs, ys):
-    """Are two lists of what _index goes by the same? (Comparing them whole, or a str with an int, is an error.)"""
+    """Are two lists of what _index goes by the same? (To compare a str with an int is an error.)"""
+    if _surely(xs[:], ys[:], "same"):   # a slice of nothing but ints, or strs, is a vector
+        return True
     for i in range(len(xs)):
-        x : xs[i]
-        y : ys[i]
-        if not _surely(x, y, "same") and show(x) != show(y):
+        if type(xs[i]) != type(ys[i]) or xs[i] != ys[i]:
             return False
     return True
 
