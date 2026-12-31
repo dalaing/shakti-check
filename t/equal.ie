@@ -373,4 +373,20 @@ for n, f in {"floats": lambda i: i + 0.5, "lists": lambda i: [i, 1], "strs with 
         for k in qc._index(a, strict, {})[0].keys():
             strs_ : strs_ and type(k) = "str"
     T("dicts with " + n + " for keys: " + str(few), [max(few) < 400 * 25, strs_])
+
+# an int and a float are as far apart as the ints that they are, also where the floats have not every int
+MAX : 9223372036854775807
+bad : []
+for a in [9007199254740993, -9007199254740993, 1152921504606847000, MAX - 5000, 5000 - MAX, 5]:
+    for k in [0, 1, 2, 100, 1000, -1, -1000]:
+        f : float(a - k)
+        t : abs(a - int(f))
+        for how in [[0.0, 1e-9], [0.0, 1.0], [0.0, 99.0], [0.0, 1023.0], [1e-18, 0.0], [1e-15, 0.0]]:
+            want : t <= max(how[1], how[0] * max(abs(a), abs(f)))
+            for got in [qc.same(a, f, how), qc.same(f, a, how), qc.same([a, 0], [f, 0.0], how), qc.same({"k": [f]}, {"k": [a]}, how)]:
+                if got != want:
+                    bad.append([a, k, how])
+        if qc.same({a: 1}, {f: 1}, "loose") != (t = 0):
+            bad.append([a, k, "a key"])
+T("large ints and floats within a tolerance: " + qc.show(bad[:3]), len(bad) = 0)
 h.done()

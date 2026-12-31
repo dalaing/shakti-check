@@ -495,4 +495,17 @@ ok : True
 for x in qc.sample([qc.lists(qc.frequency([[4, qc.just(False)], [1, qc.just(True)]]), 0, 60), qc.ints(1, 2)], 200):
     ok : ok and halved(x[0], x[1])
 T("things that are dropped by halves, down to those that are needed", ok)
+
+# at the ends of the ints there is no next one
+MAX : 9223372036854775807
+MIN : -MAX - 1
+bad : []
+for r in [[MAX, MAX], [MAX - 1, MAX], [MIN, MIN], [MIN, MIN + 3], [MIN, MAX, MAX], [MIN, MAX, MIN], [MIN, MAX]]:
+    i : qc.ints(*r)
+    for g in [qc.lists(i, 2, 4), qc.tables({"a": i}, 2, 4), qc.lists(qc.one_of([i, qc.ints(0, 9)]), 2, 4), [i, i]]:
+        for f in [lambda x: False, lambda x: len(str(x)) < 25]:
+            o : qc.outcome(lambda: qc.check(g, (lambda a, b: f([a, b])) if type(g) = "list" else f, seed:1, v:0, shrinks:200))
+            if not o["ok"]:
+                bad.append([r, o["error"]])
+T("ints at the ends of their type are shrunk: " + qc.show(bad[:3]), len(bad) = 0)
 h.done()

@@ -2142,7 +2142,7 @@ def _whole(x, t):
     if t = "int":
         return x
     if t = "float":
-        return int(x) if x = floor(x) and abs(x) < 9.2e18 else None
+        return int(x) if x = floor(x) and abs(x) < 9223372036854775808.0 else None
     return int(x) if t = "bool" or t = "char" else None
 
 def _fields(x):
@@ -2175,7 +2175,13 @@ def _near2(a, b, how):
         return True
     if type(how) = "str" or type(a) = "bool" or type(b) = "bool" or abs(a) = _INF or abs(b) = _INF:
         return False
-    return abs(a - b) <= max(how[1], how[0] * max(abs(a), abs(b)))
+    m : max(how[1], how[0] * max(abs(a), abs(b)))
+    if type(a) != type(b):              # an int less a float is a float, to which large ints are the same as their neighbours
+        i : _whole(a, type(a))
+        j : _whole(b, type(b))
+        if not _none(i) and not _none(j):
+            return abs(i - j) <= m
+    return abs(a - b) <= m
 
 def _floats(x):
     """x as floats, when it is a vector of numbers that are the same ones as floats; else None."""
@@ -4740,7 +4746,7 @@ def _p_lengths():
         if _isint(i):
             v : s["c"][i]
             o : s["r"][i][2]
-            c : _set1(s["c"], i, v - 1 if v > o else v + 1)
+            c : s["c"] if v = o else _set1(s["c"], i, v - 1 if v > o else v + 1)     # from its origin there may be no way on
             if v != o and len(s["r"][i]) = 3 and _gos()[i] = 0 and not _fatal(c):
                 n : len(s["c"])
                 # not one of the shrinker's questions (it knows this fails to fail), but how many it takes
