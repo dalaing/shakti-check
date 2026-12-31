@@ -4992,12 +4992,13 @@ below() {
         function go(x, a, n, i) { n = split(k[x], a, " "); for (i = 1; i <= n; i++) { print a[i]; go(a[i]) } }
         END { go(r) }'
 }
+lives() { p= at=; read -r p at < "$d/pid"; [ -n "$at" ] && [ "$(born "$p")" = "$at" ]; }
 fell() {
-    p= at=
-    read -r p at < "$d/pid"
-    [ -n "$at" ] && [ "$(born "$p")" = "$at" ] || return
+    lives || return
     kill -STOP "$p"
     kill -9 "$p" $(below "$p")
+    i=0                                 # it is over when the child has ended: the directory, which says who it is, stays until then
+    while lives && [ $i -lt 5 ]; do sleep 1 & s=$!; wait $s; i=$((i + 1)); done
 }
 stuck() {
     # The child does not end, or is not to be found, and the parent is not to wait for ever. $$ is the shell that this one was started by, and no other's: what is started here is below it
@@ -5015,7 +5016,7 @@ watch() {
         sleep "$step" & s=$!
         wait $s || { sleep 1 & s=$!; wait $s; }
         s=
-        kill -0 "$pp" || { fell; rm -rf "${d%/*}"; exit; }
+        kill -0 "$pp" || { fell; lives || { rm -rf "${d%/*}"; exit; }; }
         kill -0 $$ || { fell; exit; }
         what= most= k=
         read -r what most k rest < "$d/beat"

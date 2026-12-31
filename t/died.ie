@@ -153,13 +153,27 @@ write(f, START + LAST + "qc.main(argv, crash:True)\n")
 sh("SHAKTI_ALLOW_EXEC=0 SHAKTI_LIB=\"$PWD\" '" + exe + "' '" + f + "' >'" + D + "/out' 2>&1; echo $? >>'" + D + "/out'")
 T("an interpreter that starts no processes", has({"out": read(path_join(D, "out"))}, "qc: crash needs processes, and this interpreter starts none", "\n1\n"))
 
-# the parent is killed: the child does not stay
+# the parent is killed in the middle of an endless example, or the shell between it and its child, or both: neither the child stays, nor a shell, nor the directory
 f : path_join(D, "stay.ie")
-write(f, START + law("loops", "1", "write(\"" + D + "/up\", \"1\")\nwhile True:\n    pass", ", limit:None") + "qc.main(argv, crash:True)\n")
-write(path_join(D, "k.sh"), "mkdir \"$1/t\"; TMPDIR=\"$1/t\" SHAKTI_LIB=\"$PWD\" \"$2\" \"$1/stay.ie\" >/dev/null 2>&1 </dev/null & p=$!; n=0; while [ ! -f \"$1/up\" ] && [ $n -lt 240 ]; do sleep 0.5; n=$((n + 1)); done; kill -9 $p; n=0; while ps -A -o args= | grep -F \"$1/stay.ie\" | grep -v grep >/dev/null && [ $n -lt 240 ]; do sleep 0.5; n=$((n + 1)); done; echo $n >\"$1/n\"; k=0; while [ -n \"$(ls \"$1/t\")\" ] && [ $k -lt 240 ]; do sleep 0.5; k=$((k + 1)); done; ls \"$1/t\" >>\"$1/n\"\n")
-sh("sh '" + D + "/k.sh' '" + D + "' '" + exe + "' 2>/dev/null")
-x : read(path_join(D, "n"))
-T("a parent that is killed takes its child with it, and leaves nothing", [path_exists(path_join(D, "up")), int(x.split("\n")[0]) < 240, x.split("\n")[1] = ""])
+write(f, START + law("loops", "1", "sh(\"echo $PPID >" + D + "/up_; mv " + D + "/up_ " + D + "/up\")\nwhile True:\n    pass", ", limit:None") + "qc.main(argv, crash:True)\n")
+write(path_join(D, "k.sh"), """D=$1
+mkdir "$D/t"; rm -f "$D/up"
+TMPDIR="$D/t" SHAKTI_LIB="$PWD" "$2" "$D/stay.ie" >/dev/null 2>&1 </dev/null & p=$!
+n=0; while [ ! -f "$D/up" ] && [ $n -lt 240 ]; do sleep 0.5; n=$((n + 1)); done
+# (only what this shell started, and what that started)
+r=$(ps -A -o pid= -o ppid= | awk -v p=$p '$2 == p { print $1; exit }')
+case $3 in parent) kill -9 $p ;; shell) kill -9 $r ;; both) kill -9 $p $r ;; esac
+left() { ps -A -o pid= -o args= | grep -F -e "$D/stay.ie" -e "$D/t/" | grep -v -e grep -e awk; }
+n=0; while [ -n "$(left)" ] && [ $n -lt 60 ]; do sleep 0.5; n=$((n + 1)); done
+{ echo "$r"; left; ls "$D/t"; } >"$D/n"
+c=$(cat "$D/up")
+ps -o args= -p "$c" | grep -Fq "$D/stay.ie" && kill -9 "$c"
+rm -rf "$D/t"
+""")
+for c in ["parent", "shell", "both"]:
+    sh("sh '" + D + "/k.sh' '" + D + "' '" + exe + "' " + c + " 2>/dev/null")
+    x : read(path_join(D, "n")).strip()
+    T("killed: " + c + ", and nothing stays: " + x, [path_exists(path_join(D, "up")), re_match("^[0-9]+$", x)])
 
 # What is stopped at the limit: the child and what is below it, and no other process, whatever the file `pid` says. Once a child has ended,
 # any process may have its number. Here STOP and KILL are only written down, each wait is short, and this interpreter is the stranger.
@@ -192,7 +206,8 @@ X : read(path_join(D, "x")).strip()
 for c in [["stranger", X + "\\n"], ["later", X + " Thu Jan 1 00:00:00 1970\\n"], ["one", "1\\n"], ["nought", "0 0\\n"], ["minus", "-1 0\\n"], ["blank", "\\n"], ["empty", ""]]:
     o : stopped(c[0], c[1])
     T("no process that is not its own, but its shell, and the parent does not wait for ever: " + c[0] + ": " + "; ".join(o["kills"]), [o["timed"], o["stuck"], qc.show(o["kills"]) = qc.show(["-9 " + o["me"][2]])])
-o : run(law("lost", "qc.ints(0, 9)", "sh(\"echo 1 >$QC_CHILD/pid; exec sleep 30\")\nreturn True", ", limit:0.5") + LAST)
+o : run(law("lost", "qc.ints(0, 9)", "sh(\"echo $PPID >" + D + "/lost; echo 1 >$QC_CHILD/pid; exec sleep 30\")\nexit(0)", ", limit:0.5") + LAST)
+sh("c=$(cat '" + D + "/lost'); ps -o args= -p $c | grep -q qc_died && kill -9 $c")
 T("a child that cannot be found is told of, and the run ends", catenate([o["code"] != 0], has(o, "qc: crash: an example of \"lost\" took longer than its limit, and its process could not be stopped")))
 # where ps does not say, /proc does: here one of the test's own
 P : path_join(D, "proc")
