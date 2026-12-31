@@ -4925,13 +4925,16 @@ _OFTEN : 1000            # after so many examples the parent is told of one, how
 _RUN : """d=$1 exe=$2 step=$3 mark=$4 out=$5
 shift 5
 pp=$PPID
-fell() {
-    read -r p < "$d/pid" || return
-    kill -STOP "$p"
-    ks=$(ps -A -o pid= -o ppid= | awk -v r="$p" '{ k[$2] = k[$2] " " $1 }
+below() {
+    ps -A -o pid= -o ppid= | awk -v r="$1" '{ k[$2] = k[$2] " " $1 }
         function go(x, a, n, i) { n = split(k[x], a, " "); for (i = 1; i <= n; i++) { print a[i]; go(a[i]) } }
-        END { go(r) }')
-    kill -9 "$p" $ks
+        END { go(r) }'
+}
+fell() {
+    # (once the child has ended, its number may be that of any other process: only one that this shell started is stopped)
+    read -r p < "$d/pid" && below $$ | grep -Fqx -e "$p" || return
+    kill -STOP "$p"
+    kill -9 "$p" $(below "$p")
 }
 watch() {
     trap 'kill $s; exit 0' TERM
@@ -4939,6 +4942,7 @@ watch() {
     while :; do
         sleep "$step" & s=$!
         wait $s || { sleep 1 & s=$!; wait $s; }
+        s=
         kill -0 "$pp" || { fell; rm -rf "${d%/*}"; exit; }
         what= most= k=
         read -r what most k rest < "$d/beat"
@@ -4946,7 +4950,7 @@ watch() {
         hold) ;;
         run)
             if [ "$k" = "$was" ]; then n=$((n + 1)); else n=0 was=$k; fi
-            if [ "$most" -gt 0 ] && [ "$n" -ge "$most" ]; then echo > "$d/time"; fell; exit; fi ;;
+            if [ "$most" -gt 0 ] && [ "$n" -ge "$most" ]; then echo > "$d/time"; fell; fi ;;
         *) n=0 was= ;;
         esac
     done

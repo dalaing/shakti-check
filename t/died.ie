@@ -116,8 +116,8 @@ o : run(GOOD + "f : qc._put_\nqc[\"_put_\"] : lambda n, t: exit(9) if n = \"end\
 T("a death after the last property fails the run", catenate([o["code"] = 1], has(o, "ok   before", "FAIL (between properties)", "the interpreter died with no property running, after \"before\": exit(9)", "1 of 2 properties ok")))
 o : run("@qc.given(\"probed\", 1)\ndef _(*xs):\n    exit(4)\n" + LAST)
 T("one that dies as it is asked for its parameters", catenate([o["code"] = 1], has(o, "FAIL probed", "exit(4)", "ok   after")))
-# (what it leaves behind waits for the other to have begun, and that one to be killed)
-KILLS : "(n=0; while [ ! -f " + D + "/by ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n + 1)); done; kill -9 $PPID) >/dev/null 2>&1 &"
+# (what it leaves behind waits for the other to have begun, and that one to be killed; had it ended, its number could be another's)
+KILLS : "(n=0; while [ ! -f " + D + "/by ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n + 1)); done; [ -f " + D + "/by ] && ps -o args= -p $PPID | grep -q qc_died && kill -9 $PPID) >/dev/null 2>&1 &"
 o : run(law("late", "qc.ints(5, 900)", "sh(\"" + KILLS + "\") if not path_exists(\"" + D + "/late\") else None\nwrite(\"" + D + "/late\", \"\")\nreturn True", ", n:1")
     + law("bystander", "qc.ints()", "if not path_exists(\"" + D + "/by\"):\n    write(\"" + D + "/by\", \"\")\n    sh(\"sleep 60\")\nreturn True", ", n:8, limit:None"))
 T("one that an earlier property killed is flaky", has(o, "ok   late", "FAIL bystander", "signal 9", "flaky: run alone with the same seed, it does not die"))
@@ -160,6 +160,27 @@ write(path_join(D, "k.sh"), "mkdir \"$1/t\"; TMPDIR=\"$1/t\" SHAKTI_LIB=\"$PWD\"
 sh("sh '" + D + "/k.sh' '" + D + "' '" + exe + "' 2>/dev/null")
 x : read(path_join(D, "n"))
 T("a parent that is killed takes its child with it, and leaves nothing", [path_exists(path_join(D, "up")), int(x.split("\n")[0]) < 240, x.split("\n")[1] = ""])
+
+# What is stopped at the limit: the child and what is below it, and no other process, whatever the file `pid` says. Once a child has ended,
+# any process may have its number. Here STOP and KILL are only written down, and this interpreter is the stranger.
+SAID : "kill() { case $1 in -STOP|-9) echo \"$@\" >>'" + D + "/kills' ;; *) command kill \"$@\" ;; esac; }\n"
+write(path_join(D, "run.sh"), SAID + qc["_RUN"])
+write(path_join(D, "c.sh"), "n=0\nif [ $1 = own ]; then sleep 30 & else printf '%b' \"$2\" >\"$QC_CHILD/pid\"; fi\necho $$ $! >'" + D + "/me'\necho 'run 1 0:1 0' >\"$QC_CHILD/beat\"\n"
+    + "while [ ! -f \"$QC_CHILD/time\" ] && [ $n -lt 1200 ]; do sleep 0.1; n=$((n + 1)); done\nsleep 1\n[ $1 != own ] || kill $!\n")
+sh("echo $PPID >'" + D + "/x'")
+mkdir(path_join(D, "r"))
+def stopped(what, pid):
+    """What run.sh would have sent STOP and KILL to, and the numbers of the child and of the process below it."""
+    d : path_join(D, "r", what)
+    mkdir(d)
+    write(path_join(D, "kills"), "")
+    sh("sh '" + D + "/run.sh' '" + d + "' /bin/sh 0.1 M drop '" + D + "/c.sh' " + what + " '" + pid + "'")
+    return {"timed": path_exists(path_join(d, "time")), "kills": read(path_join(D, "kills")).strip(), "me": read(path_join(D, "me")).strip()}
+o : stopped("own", "")
+T("at its limit the child is stopped, and what is below it", [o["timed"], ("-STOP " + o["me"].split(" ")[0] + "\n-9 " + o["me"]) in o["kills"]])
+for c in [["stranger", read(path_join(D, "x")).strip() + "\\n"], ["one", "1\\n"], ["nought", "0\\n"], ["minus", "-1\\n"], ["blank", "\\n"], ["empty", ""]]:
+    o : stopped(c[0], c[1])
+    T("and no process that is not its own: " + c[0] + " " + o["kills"][:60], [o["timed"], o["kills"] = ""])
 
 sh("rm -rf '" + D + "'")
 
