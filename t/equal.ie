@@ -340,6 +340,16 @@ c : {}
 for x in r["cover"]:
     c[x["label"]] : x["n"]
 T("and every kind of pair was tried: " + qc.show(c), [c.get("order", 0) > 20, c.get("the same", 0) > 20, c.get("some lacking", 0) > 20, c.get("one for the language only", 0) > 20])
+# functions have one text, and are still told apart, alone and in a list
+f : lambda x: x
+g : lambda x: x + 1
+def fkeys(i, j, wrap):
+    ks : [f, g]
+    a : held([[ks[i]] if wrap else ks[i], "k"], [1, 2])
+    b : held([[ks[j]] if wrap else ks[j], "k"], [1, 2])
+    return qc.same(a, b) = (i = j) and qc.same(a, b, "loose") = (i = j)
+r : qc.check([qc.ints(0, 1), qc.ints(0, 1), qc.bools()], fkeys, v:0)
+T("a dict with a function for a key is not the same with another: " + r["err"], [r["ok"], qc.same(f, g) = False])
 # no kind of key takes much longer than ints do
 def of(n, f):
     d : {}
