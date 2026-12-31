@@ -968,12 +968,13 @@ def _still(*vs):
     if f:
         seen : {}
         for i in range(len(vs[0])):
-            t : ""
+            k : []
             for v in vs:
-                t : t + _keytext(v[i]) + "\n"
+                _push(k, v[i])
+            t : _named(k, _keytext(k), seen, "loose")
             if t in seen:
                 _stop("qc.discard")
-            seen[t] : True
+            seen[t] : k
     return None
 
 def _atmost(u, lo, hi, what, of):
@@ -1012,7 +1013,7 @@ def _uniq(g):
     """The state of values that are to be distinct: of the generator g, or with None of what _another is given to draw."""
     f : _kept_of(g)
     if _none(f["at"]):
-        return {"g": g, "at": None, "used": {}, "new": None}
+        return {"g": g, "at": None, "used": {}, "new": None, "was": None}
     return {"nth": f["nth"], "at": f["at"], "n": f["n"], "left": range(len(f["at"])), "new": None}
 
 def _finite(list_):
@@ -1027,27 +1028,29 @@ def _finite(list_):
             return {"nth": lambda i: c[i], "at": range(len(c)), "n": len(c)}
     xs : []                             # a plain list, so items keep their types
     at : range(0)
-    seen : {}
+    seen : {}                           # name -> value: those that can be told apart
+    ones : {}                           # and those that are not equal
     first : {}
     for x in c:
-        k : _keytext(x)
-        t : k if type(x) = "int" or type(x) = "str" else k + "\n" + _text(x)
+        t : _named(x, _text(x), seen, "same")
         if t not in seen:
-            seen[t] : True
-            if k not in first:
+            seen[t] : x
+            k : _named(x, _keytext(x), ones, "loose")
+            if k not in ones:
+                ones[k] : x
                 first[k] : len(xs)
             at.append(first[k])
             _push(xs, x)
     return {"nth": lambda i: _copy(xs[i]), "at": at, "n": len(first)}
 
 def _text(x):
-    """What tells x from every other value, of whatever type."""
+    """A text of x that no value has with which it is not one, strictly, but for functions and what holds them, or instances: see _named."""
     return type(x) + show(x)
 
 def _udraw(u):
     """A value that is not taken."""
     if _none(u["at"]):
-        return _another(u, lambda: _draw(u["g"]), _keytext)
+        return _another(u, lambda: _draw(u["g"]), lambda x: x)
     r : u["left"]
     if len(r) = 0:
         raise "qc.nomore"
@@ -1056,14 +1059,16 @@ def _udraw(u):
     f : u["nth"]
     return f(r[k])
 
-def _another(u, f, text):
-    """What f draws, once its text is a new one."""
+def _another(u, f, of):
+    """What f draws, once what `of` gives of it is not among those used."""
     for k in range(_E["cf"]["tries"]):
         b : _beg()
         x : f()
-        t : text(x)
+        v : of(x)
+        t : _named(v, _keytext(v), u["used"], "loose")
         if t not in u["used"]:
             u["new"] : t
+            u["was"] : v
             _end(b, "try")
             return x
         _end(b, "try", 1)
@@ -1072,7 +1077,7 @@ def _another(u, f, text):
 def _taken(u):
     """The value drawn last does not come again, nor one that is equal."""
     if _none(u["at"]):
-        u["used"][u["new"]] : True
+        u["used"][u["new"]] : u["was"]
     else:
         w : u["at"] != u["at"][u["new"]]
         u["left"] : u["left"][w]
@@ -1530,11 +1535,11 @@ def _nilof(p, c):
     return []
 
 def _keyof(r, ks):
-    """The text of a row's key."""
-    t : ""
+    """The key of a row, as a list."""
+    k : []
     for c in ks:
-        t : t + _keytext(r[c]) + "\n"
-    return t
+        _push(k, r[c])
+    return k
 
 def _keygen(cols, keyed):
     """The key columns of a row as one value, with its finite set when each column has a small one."""
@@ -2095,6 +2100,21 @@ def _differ(out, p, why, a, b):
 def _num(t):
     return t = "int" or t = "float" or t = "bool" or t = "char"
 
+def _isone(a, b, how):
+    """Is there no difference between a and b?"""
+    if _surely(a, b, how):
+        return True
+    out : []
+    _diff("", a, b, how, out)
+    return len(out) = 0
+
+def _named(x, text, names, how):
+    """The name of x among names: name -> value. It has one already if this is in names. Values that differ in their text are not one, but those with one
+    text may be two, as all functions have one: so the name is the text, and newlines after it while it is that of a value that is not one with x."""
+    while text in names and not _isone(names[text], x, how):
+        text : text + "\n"
+    return text
+
 def _plainkeys(d):
     """Are all keys of d ints and strs? Those a lookup finds as they are."""
     for k in d.keys():
@@ -2103,15 +2123,15 @@ def _plainkeys(d):
             return False
     return True
 
-def _index(d, strict):
-    """The entries of a dict by the text of their keys: [text -> key, text -> value]. Keys that are one have one text: strictly their type is in it,
-    and loosely 1 and 1.0 are one. A str stands in quotes, so it is never the text of another key."""
+def _index(d, strict, names):
+    """The entries of a dict by the names of their keys, see _named: [name -> key, name -> value]. `names` are those of the dict that it is compared with."""
+    how : "same" if strict else "loose"
     ks : {}
     vs : {}
     for k, v in d:
-        i : _text(k) if strict else _keytext(k)
-        while i in vs:                  # a dict can hold nan twice, and functions have one text: they are compared in order
-            i : i + "\n"
+        i : _named(k, _text(k) if strict else _keytext(k), names, how)
+        while i in vs:                  # a dict can hold nan twice: they are compared in order
+            i : _named(k, i + "\n", names, how)
         ks[i] : k
         vs[i] : v
     return [ks, vs]
@@ -2274,8 +2294,8 @@ def _diffentries(p, a, b, how, out, fields):
     """Two dicts, or the fields of two instances, whose order says nothing."""
     strict : type(how) = "str" and how = "same"
     plain : _plainkeys(a) and _plainkeys(b)
-    x : [{}, a] if plain else _index(a, strict)
-    y : [{}, b] if plain else _index(b, strict)
+    x : [{}, a] if plain else _index(a, strict, {})
+    y : [{}, b] if plain else _index(b, strict, x[0])
     ka : x[0]
     va : x[1]
     kb : y[0]
@@ -2296,8 +2316,6 @@ def _diffentries(p, a, b, how, out, fields):
                 return None
     for t, v in va:
         if t in vb:
-            if not plain and "<" in t:      # <fn> is the text of every function, so the keys may differ yet
-                _diff(at(ka[t]), ka[t], kb[t], how, out)
             w : vb[t]
             if not _surely(v, w, how):
                 _diff(at(ka.get(t, t)), v, w, how, out)

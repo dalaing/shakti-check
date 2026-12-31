@@ -54,14 +54,13 @@ T("and of ints with floats, past 2^53 too", r["ok"])
 
 n : 100000
 f : range(n) * 1.5
-def ms(g):
-    t : clock()
-    g()
-    return (clock() - t) * 1000
+def work(g):
+    return h.calls(["_diff", "_surely", "_text", "_keytext", "_write", "_brief", "_copy"], g)
 last : range(n) * 1.5
 last[n - 1] : 0.5
-T("large ones are quick", [ms(lambda: qc.same(f, range(n) * 1.5)) < 300, ms(lambda: qc.same(f * NAN, f * NAN)) < 300, ms(lambda: qc.same(f, f + 1e-12, [1e-9, 1e-9])) < 300, ms(lambda: qc.same(range(n), range(n) * 1.0, "loose")) < 300, ms(lambda: qc.same(f * 0.0, f * 0.0)) < 600,
-    ms(lambda: qc.diff(f, last)) < 300, ms(lambda: qc.diff(f, f + 1.0)) < 300])
+few : [work(lambda: qc.same(f, range(n) * 1.5)), work(lambda: qc.same(f * NAN, f * NAN)), work(lambda: qc.same(f, f + 1e-12, [1e-9, 1e-9])), work(lambda: qc.same(range(n), range(n) * 1.0, "loose")), work(lambda: qc.same(f * 0.0, f * 0.0)),
+    work(lambda: qc.diff(f, last)), work(lambda: qc.diff(f, f + 1.0))]
+T("large vectors are compared as a whole: " + str(few), max(few) < 2000)
 v : range(n)
 def push(xs, x):
     xs.append(x)
@@ -77,8 +76,11 @@ for i in range(n // 5):
     d2[i] : i
 mixed_ : words[:]
 mixed_.append(1.5)
-T("and those that differ in type, of which only the start is shown", [ms(lambda: qc.diff(v, v * 1.0)) < 200, ms(lambda: qc.diff(rows, rows[:])) < 200, ms(lambda: qc.diff(d1, v)) < 200, ms(lambda: qc.diff(table(a:v), {"a": v})) < 200, ms(lambda: qc.diff(table(a:v), table(a:v * 1.0))) < 200, ms(lambda: qc.diff(mixed_, v)) < 200])
-T("and dicts, lists of strs, and their text", [ms(lambda: qc.same(d1, d2)) < 1500, ms(lambda: qc.same(rows, rows[:], "loose")) < 1500, len(qc.diff(d1, {})) = 50, ms(lambda: qc.diff(d1, {})) < 500, ms(lambda: qc.show(words)) < 1500, ms(lambda: qc._copy(words)) < 500, ms(lambda: qc.source(words)) < 1500])
+few : [work(lambda: qc.diff(v, v * 1.0)), work(lambda: qc.diff(rows, rows[:])), work(lambda: qc.diff(d1, v)), work(lambda: qc.diff(table(a:v), {"a": v})), work(lambda: qc.diff(table(a:v), table(a:v * 1.0))), work(lambda: qc.diff(mixed_, v))]
+T("and those that differ in type, of which only the start is shown: " + str(few), max(few) < 300)
+m : len(d1)
+few : [work(lambda: qc.same(d1, d2)), work(lambda: qc.same(rows, rows[:], "loose")), work(lambda: qc.diff(d1, {})), work(lambda: qc.show(words)), work(lambda: qc._copy(words))]
+T("and dicts, lists of strs, and their text, go through each item once: " + str(few), [max(few) < 3 * m, few[2] < 500, len(qc.diff(d1, {})) = 50])
 bad : []
 v : range(3000)
 rows : rows[:300]
@@ -233,6 +235,11 @@ def one(a, b, strict):
         return False
     if t = "str" or t = "NoneType":
         return a = b
+    if t = "function":                  # of two that are not one the language may say that it cannot compare them
+        e : a = b
+        return type(e) = "bool" and e
+    if "__class__" in a and "__class__" in b and a.tag() != b.tag():
+        return False
     x : entries(a)                      # a dict or an instance
     y : entries(b)
     n : len(x["k"])
@@ -252,16 +259,25 @@ def one(a, b, strict):
 class Pt:
     x : 0
     y : 0
+    def tag():
+        return "Pt"
+class Pu:
+    x : 0
+    y : 0
+    def tag():
+        return "Pu"
 def pt(x):
-    p : Pt()
-    p.x : x
+    p : Pt() if x < 3 else Pu()
+    p.x : x % 3
     return p
+fs : [lambda x: x, lambda x: x + 1, lambda x: x + 2]
 atom : qc.elements([0, 1, 2, 1.0, 2.0, 0.0, -0.0, 0.5, True, False, char(1), NAN, None, "", "a", "1", "1.0", "nan", "None", "\n", "\n\n", "\nfloat0.5", "\n0.5", "float0.5", "str\"a\"", "[1]", "0.5\n"])
 def pack(xs):
     return qc._norm(xs)
-key_ : qc.frequency([[6, atom], [2, qc.lists(atom, 0, 2)], [1, qc.lists(atom, 0, 2).map(pack)], [1, qc.ints(0, 2).map(pt)], [1, qc.ints(0, 1).map(lambda n: {"a": n, "b": 1})], [1, qc.elements([1, 1.0, True]).map(lambda n: {"b": 1, "a": n})]])
+key_ : qc.frequency([[6, atom], [2, qc.lists(atom, 0, 2)], [1, qc.lists(atom, 0, 2).map(pack)], [1, qc.ints(0, 5).map(pt)], [1, qc.ints(0, 2).map(lambda i: fs[i])], [1, qc.ints(0, 1).map(lambda n: {"a": n, "b": 1})], [1, qc.elements([1, 1.0, True]).map(lambda n: {"b": 1, "a": n})]])
 plain_ : qc.elements([0, 1, 2, "", "a", "1", "\n"])
 nans : qc.elements([NAN, [NAN], 1, "nan"])
+alike : qc.one_of([qc.ints(0, 2).map(lambda i: fs[i]), qc.ints(0, 2).map(lambda i: [fs[i], 1]), qc.ints(0, 2).map(lambda i: {"f": fs[i]}), qc.elements([0, 3]).map(pt), qc.elements([0, 3]).map(lambda i: [pt(i)])])  # one text each
 def held(ks, vs):
     d : {}
     for i in range(len(ks)):
@@ -334,40 +350,27 @@ def pairs(ks, vs):
         if n[0] > 0 and n[0] < 2 * len(a):
             qc.label("some lacking")
     return True
-r : qc.check([qc.frequency([[3, qc.lists(key_, 0, 6)], [2, qc.lists(plain_, 1, 4)], [1, qc.lists(nans, 2, 5)]]), qc.vectors("int", 6, 6, qc.ints(0, 9))], pairs, v:0, n:1500)
+r : qc.check([qc.frequency([[3, qc.lists(key_, 0, 6)], [2, qc.lists(plain_, 1, 4)], [1, qc.lists(nans, 2, 5)], [2, qc.lists(alike, 1, 5)]]), qc.vectors("int", 6, 6, qc.ints(0, 9))], pairs, v:0, n:1500)
 T("the keys of two dicts are paired as the obvious way does: " + r["err"], r["ok"])
 c : {}
 for x in r["cover"]:
     c[x["label"]] : x["n"]
 T("and every kind of pair was tried: " + qc.show(c), [c.get("order", 0) > 20, c.get("the same", 0) > 20, c.get("some lacking", 0) > 20, c.get("one for the language only", 0) > 20])
-# functions have one text, and are still told apart, alone and in a list
-f : lambda x: x
-g : lambda x: x + 1
-def fkeys(i, j, wrap):
-    ks : [f, g]
-    a : held([[ks[i]] if wrap else ks[i], "k"], [1, 2])
-    b : held([[ks[j]] if wrap else ks[j], "k"], [1, 2])
-    return qc.same(a, b) = (i = j) and qc.same(a, b, "loose") = (i = j)
-r : qc.check([qc.ints(0, 1), qc.ints(0, 1), qc.bools()], fkeys, v:0)
-T("a dict with a function for a key is not the same with another: " + r["err"], [r["ok"], qc.same(f, g) = False])
-# no kind of key takes much longer than ints do
+T("a function is one with itself, and the order says nothing loosely", [qc.same(held([fs[0], fs[1]], [1, 2]), held([fs[1], fs[0]], [2, 1]), "loose"), qc.diff(held([fs[0], fs[1]], [1, 2]), held([fs[1], fs[0]], [2, 1]))[0]["why"] = "order", not qc.same(held([fs[0]], [1]), held([fs[1]], [1]))])
+# no kind of key takes more than a few steps, and what stands for one is a str, which a dict finds at once (a list for a key it looks for one by one)
 def of(n, f):
     d : {}
     for i in range(n):
         d[f(i)] : i
     return d
-def took(f, how):
-    a : of(10000, f)
-    b : of(10000, f)
-    best : 1e9
-    for i in range(2):
-        t0 : clock()
-        qc.diff(a, b, how)
-        best : min(best, clock() - t0)
-    return best
-for how in ["same", "loose"]:
-    base : took(lambda i: i, how)
-    for n, f in {"floats": lambda i: i + 0.5, "lists": lambda i: [i, 1], "strs with one None": lambda i: None if i = 7 else str(i), "dicts": lambda i: {"a": i}, "ints and strs": lambda i: i if i % 2 = 0 else str(i)}:
-        x : took(f, how) / base
-        T("10000 " + n + " as keys, " + how + ", are not much slower than ints: " + str(int(x * 10) / 10) + " times", x < 40)
+STEPS : ["_diff", "_surely", "_text", "_keytext", "_write", "_isone"]
+for n, f in {"floats": lambda i: i + 0.5, "lists": lambda i: [i, 1], "strs with one None": lambda i: None if i = 7 else str(i), "dicts": lambda i: {"a": i}, "ints and strs": lambda i: i if i % 2 = 0 else str(i), "ints": lambda i: i}:
+    a : of(400, f)
+    b : of(400, f)
+    few : [h.calls(STEPS, lambda: qc.same(a, b)), h.calls(STEPS, lambda: qc.same(a, b, "loose"))]
+    strs_ : True
+    for strict in [True, False]:
+        for k in qc._index(a, strict, {})[0].keys():
+            strs_ : strs_ and type(k) = "str"
+    T("dicts with " + n + " for keys: " + str(few), [max(few) < 400 * 25, strs_])
 h.done()

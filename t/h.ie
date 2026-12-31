@@ -82,6 +82,42 @@ def every(seeds, f):
         print("  seeds: " + repr(bad))
     return len(bad) = 0
 
+def calls(names, f):
+    """How many calls f makes of these functions of qc, those that qc makes itself too. A test of what a thing costs counts, for how long it takes is the machine's affair."""
+    n : [0]
+    was : {}
+    for x in names:
+        was[x] : qc[x]
+        qc[x] : _counting(qc[x], n)
+    try:
+        r : qc.outcome(f)
+    finally:
+        for x in names:
+            qc[x] : was[x]
+    if not r["ok"]:
+        raise r["error"]
+    return n[0]
+
+def _counting(g, n):
+    def w(*a):
+        n[0] : n[0] + 1
+        return g(*a)
+    return w
+
+def on_clock(f):
+    """f(wait) with a clock that stands still, but for wait(seconds)."""
+    was : qc["clock"]
+    now : [1000000.0]
+    def wait(s):
+        now[0] : now[0] + s
+        return None
+    qc["clock"] : lambda: now[0]
+    try:
+        r : f(wait)
+    finally:
+        qc["clock"] : was
+    return r
+
 def mid(f):
     """A property that calls f on its way."""
     def p(x):
