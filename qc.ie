@@ -5004,11 +5004,10 @@ below() {
 under() { case " $(echo $(below "$1")) " in *" $2 "*) ;; *) return 1 ;; esac; }
 lives() { p= at=; read -r p at < "$d/pid"; [ -n "$at" ] && [ "$(born "$p")" = "$at" ]; }
 fell() {
-    i=0
     lives || return
     kill -STOP "$p"
     kill -9 "$p" $(below "$p")
-    # it is over when the child has ended: the directory, which says who it is, stays until then
+    i=0                                 # it is over when the child has ended: the directory, which says who it is, stays until then
     while lives && [ $i -lt 5 ]; do sleep 1 & s=$!; wait $s; s=; i=$((i + 1)); done
 }
 stuck() {
@@ -5037,6 +5036,7 @@ watch() {
             if [ "$k" = "$was" ]; then n=$((n + 1)); else n=0 was=$k; fi
             if [ "$most" -gt 0 ] && [ "$n" -ge "$most" ]; then
                 [ $late = 0 ] && echo > "$d/time"
+                i=0
                 fell
                 late=$((late + 1 + i)) step=1
                 [ $late -le 10 ] || [ -f "$d/rc" ] || stuck
