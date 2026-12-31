@@ -130,7 +130,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `depth` | 100 | how deep generators may nest before the example is discarded |
 | `choices` | 8192 | how many choices an example may make before it is discarded |
 | `secs` | `None` | stop drawing after so many seconds, though not before one example has run. A failure is then shrunk for as long again at most, which `unfinished` tells |
-| `same` | `True` | a shrunk example must fail with the same message, but for the values in it that are of the input: a number, a list or dict of values, an empty one, and any str of the input that it quotes: one anywhere in it (a key, a field), in what `draw` gave the property, or in the inputs, answers and models of a machine. When a simpler input fails in another way the report says so |
+| `same` | `True` | a shrunk example must fail with the same message, but for the values in it that are of the input. See [One failure or two](#one-failure-or-two). When a simpler input fails in another way the report says so |
 | `clamp` | `True` | a replayed choice out of its range is moved into it; `False` discards |
 | `db` | `".qc"` | the directory for the failures of named checks, made when there is one to save, with those above it; `None` for none |
 | `name` | `None` | the name a failure is saved under, with the settings it needs: a file for each name, however alike two are. `suite` and `main` name each entry |
@@ -154,7 +154,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `choices`, `size`, `seed` | what reproduces it |
 | `settings` | those of `size`, `choices`, `depth` and `tries` that it needs and that are not what `qc.cfg` has, or not what the library comes with; the rerun line has them |
 | `hint` | the message of a simpler input that failed in another way, or `""` |
-| `first` | the message of the failure as it was found, when the one that is reported tells of another kind of value (`[]` for `{}` or for a number, say), or, with `same:False`, says another thing; or `""` |
+| `first` | the message of the failure as it was found, when the one that is reported differs from it in more than values of the same kind (it has `[]` for `{}` or for a number, say, or another sign), or, with `same:False`, says another thing; or `""` |
 | `unfinished` | why shrinking stopped before it had no more to try, or `""`: the setting `shrinks` was reached, or `secs` |
 | `unsaved` | why the failure could not be saved in `db`, or `""` |
 | `shrinks`, `attempts`, `hist` | simplifications made, examples tried, and each step that got somewhere |
@@ -169,6 +169,20 @@ Set them for every check in `qc.cfg`, or by name in a call.
 
 A run stops at the first failure; when every input has been listed, if the choices that make them go together in at most `n` ways; or at `n` tests, unless the rate
 of a `cover` is still in doubt.
+
+### One failure or two
+
+Shrinking must not end at another fault than the one that was found, and has only the messages to go by. What a message says of the input is a value: a number, a str of the input, bare or in quotes, and a list or dict
+of these, or an empty one. The strs are those anywhere in the input (a key, a field), in what `draw` gave the property, and in the inputs, answers and models of a machine. Two failures are taken for one when their
+messages have the same words in the same order, with values in the same places and the same signs around them. Signs between two values may go, as they do when a joined list gets shorter. When an input has
+an empty str or list, or a str of signs or blanks alone, that cannot be seen in a message, so there less is asked of the signs beside a value.
+
+When the message that is reported differs from the first one in more than values of the same kind, the report says so, and `first` has the first message. What it cannot tell, and does not say:
+
+- messages that differ only in numbers are one: `error 404` and `error 500`, `rule 1 broken` and `rule 2 broken`;
+- so are two whose only different word is a str of the input: `add failed` and `mul failed`, when the input is a list with `"add"` and `"mul"` in it.
+
+Give such faults messages that differ in another word. Now and then the report has the first message although it was one fault, when a message holds something made of the input that is not in it, such as a part of a str.
 
 ### What `cover` promises
 

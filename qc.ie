@@ -3592,99 +3592,308 @@ def _less(c, r, c1, r1):
     return False
 
 def _fault(o):
-    """What a failure is, for _alikefault: its phase and message, and the strs that the example has."""
-    ss : {}
-    _strsin(o["x"], ss, [])
-    _strsin(o["drawn"], ss, [])
+    """What a failure is, for _alikefault: its phase and message, the strs that the example has, and its lists."""
+    k : {"ph": o["ph"], "err": o["err"], "ss": {}, "ls": []}
+    _strsin(o["x"], k, [])
+    _strsin(o["drawn"], k, [])
     for r in (o["T"] if type(o["T"]) = "list" else []):
-        for k in ["arg", "res", "model"]:
-            _strsin(r[k], ss, [])
-    return {"ph": o["ph"], "err": o["err"], "ss": ss}
+        for w in ["arg", "res", "model"]:
+            _strsin(r[w], k, [])
+    return k
 
-def _alikefault(o, k, kinds:False):
-    """Is the failure o the one that k, a _fault, is of, for the setting `same`? It is when it came in the same phase with the same message, but
-    for what the messages say of the input; with `kinds`, only for values of the same kind there."""
-    if o["ph"] != k["ph"]:
-        return False
-    if o["err"] = k["err"]:
-        return True
-    ss : _fault(o)["ss"]
-    return _gist(o["err"], ss, k["ss"], kinds) = _gist(k["err"], k["ss"], ss, kinds)
-
-def _gist(t, own, other, kinds:False):
-    """The message t with a mark for each value that it tells of, and everything else as it is. A value is a number, a str of its input (`own`; also of another's, to
-    compare the two), in quotes or not, a list or dict of nothing but values or of nothing, and several with only spaces and commas between. No value is
-    dropped, for where it stands is part of the message. With `kinds` a list and a dict have marks of their own.
-    Every number is found before the strs are looked for, in them too: a str "1" is not to be found in -1."""
-    t : _nonum(t)
-    if "" in own or "" in other:        # one without quotes leaves a gap
-        t : " " + t + " "
-        while "  " in t:
-            t : t.replace("  ", " \t ")
-    for ss in [own, other]:
-        ws : []
-        for s in ss:
-            for w in [_nonum(s), _nonum(repr(s)[1:-1])]:    # as it is, and as it is in a list or a dict that the message shows
-                if w.replace("\t", "") != "":
-                    _push(ws, w)
-        for w in sorted(ws, key: lambda w: 0 - len(w)):
-            t : _without(t, w, "\t")
-    t : re_sub("\"\t*\"|'\t*'", "\t", t)
-    was : ""
-    while t != was:                     # from the inside out
-        was : t
-        t : re_sub("list\\[[a-z0-9]+\\]\\(\\)|\\[[\t\r, \n]*\\]", "\r" if kinds else "\t", t)
-        t : re_sub("\\{[\t\r:, \n]*\\}", "\r\r" if kinds else "\t", t)
-    t : re_sub("\t([, \n]*\t)+", "\t", t)
-    return re_sub("^ | $", "", re_sub(" +", " ", t))
-
-def _nonum(t):
-    """Text with a tab for every number, whatever its sign, its places and its exponent, and no other."""
-    t : re_sub("[\t\r]", " ", t)
-    for w in ["nan", "inf"]:
-        t : _without(t, w, "0")
-    return re_sub("[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][-+]?[0-9]+)?", "\t", t)
-
-def _strsin(x, out, up):
-    """The strs in a value, the first 5000, as the keys of out: of dicts the keys too, of instances the fields."""
+def _strsin(x, k, up):
+    """The strs in a value, the first 5000, as the keys of k["ss"]: of dicts the keys too, of instances the fields. An empty list is one, for joined it gives "". And in k["ls"]
+    the first 100 lists of two or more."""
     t : type(x)
-    if len(out) >= 5000:
+    if len(k["ss"]) >= 5000:
         return None
     if t = "str":
-        out[x] : True
-    elif t = "list":
-        for y in x:
-            _strsin(y, out, up)
+        k["ss"][x] : True
+    elif t = "list" or t.startswith("list["):
+        if len(x) = 0:
+            k["ss"][""] : True
+        elif len(x) > 1 and len(k["ls"]) < 100:
+            _push(k["ls"], x)
+        if t = "list":
+            for y in x:
+                _strsin(y, k, up)
     elif t = "dict":
         if is_gen(x) or _within(x, up) >= 0:
             return None
         up : _and(up, x)
-        for k, y in (_fields(x) if "__class__" in x else x):
+        for w, y in (_fields(x) if "__class__" in x else x):
             if "__class__" not in x:
-                _strsin(k, out, up)
-            _strsin(y, out, up)
+                _strsin(w, k, up)
+            _strsin(y, k, up)
     elif t = "table":
-        for k in x.keys():
-            _strsin(x[k], out, up)
+        for w in x.keys():
+            _strsin(x[w], k, up)
     return None
 
-def _wordy(c):
-    return re_match("^[A-Za-z_]$", c)
+# Two messages, are they of one failure? What a message says of the input is a value, and may be another. Each message is read once, into tokens, and two
+# questions are asked of those: _alikefault, may shrinking take the one for the other, which is generous, and _onlyvalues, do they differ in nothing but values, which is
+# strict. What the first lets by and the second does not is told in the report, so that a slip to another fault is never silent.
+# The kinds of token: a word, a sign (each by itself, blanks too), and the values: a number, a str of the input bare or in quotes, a list, a dict.
 
-def _without(t, s, by):
-    """t with `by` for s, where that stands as words of its own."""
+_WORD : 0
+_SIGN : 1
+_NUM : 2
+_BARE : 3
+_QUOTED : 4
+_LIST : 5
+_DICT : 6
+_ANUM : "-?([0-9]+([.][0-9]+)?|[.][0-9]+)([eE][-+]?[0-9]+)?"
+_ISNUM : "^" + _ANUM + "$"
+_PIECE : _ANUM + "|[A-Za-z_]+|list\\[[a-z0-9]+\\]\\(\\)|\\[" + _ANUM + "(, " + _ANUM + ")*\\]|."    # (a list of numbers as one, as it may be long)
+_FIRST : {}                             # what a piece is by its first char, but for a sign
+for _c in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_":
+    _FIRST[_c] : _WORD
+for _c in "0123456789":
+    _FIRST[_c] : _NUM
+_BLANK : {" ": 1, "\n": 1, "\t": 1, "\r": 1}
+
+def _known(own, other):
+    """The strs of two inputs, for _tokens. One with neither letter nor digit, bare, looks like the message's own signs, and an empty one like nothing: it is not looked for, but `faint` says
+    that there is one, and `signs` what is in it."""
+    by : {}
+    f : {"ss": [own, other], "at": {}, "esc": None, "faint": False, "signs": {}}
+    for ss in f["ss"]:
+        for s in ss:
+            if re_match("[A-Za-z0-9_]", s) and not re_match(_ISNUM, s):
+                if s[0] not in by:
+                    by[s[0]] : {}
+                by[s[0]][len(s)] : True
+            elif not re_match("[0-9]", s):
+                f["faint"] : True
+                for c in s:
+                    f["signs"][c] : True
+    for c, ns in by:
+        f["at"][c] : reverse(sorted(ns.keys()))
+    return f
+
+def _quotes(w, f):
+    """Is w, that stands in quotes, a value: a str of the input as it is or as repr writes it, an empty one or a number?"""
+    if w = "" or w in f["ss"][0] or w in f["ss"][1] or re_match(_ISNUM, w):
+        return True
+    if "\\" not in w:
+        return False
+    if _none(f["esc"]):
+        f["esc"] : {}
+        for ss in f["ss"]:
+            for s in ss:
+                f["esc"][repr(s)[1:-1]] : True
+    return w in f["esc"]
+
+def _tokens(t, f):
+    """The message t as tokens: their kinds, and their texts as places in t, "from" and "to", as ints, which the language writes and appends in place. The longest str of the input that begins at a place is what stands there, if it ends where a piece does."""
+    ps : re_findall(_PIECE, t)
+    n : len(ps)
+    ks : range(n)
+    a : range(n)
+    b : range(n)
+    m : 0                               # so many tokens
+    open : range(0)                     # the brackets with nothing but values since
+    shut : -1                           # a quote that ends what is no value
     i : 0
-    while True:
-        j : t[i:].find(s)               # find takes no place to start from
-        if j < 0:
-            return t
-        j : i + j
-        k : j + len(s)
-        if (j > 0 and _wordy(t[j - 1]) and _wordy(s[0])) or (k < len(t) and _wordy(t[k]) and _wordy(s[-1])):
-            i : j + 1
-        else:
-            t : t[:j] + by + t[k:]
-            i : j + len(by)
+    at : 0
+    while i < n:
+        p : ps[i]
+        c : p[0]
+        k : _FIRST.get(c, _SIGN)
+        if len(p) > 1 and k = _SIGN:
+            k : _LIST if c = "[" else _NUM
+        elif p[-1] = ")" and len(p) > 1:
+            k : _LIST
+        to : i + 1                      # the piece after the token, and its place
+        end : at + len(p)
+        if c in f["at"]:
+            for w in f["at"][c]:
+                s : t[at:at + w]
+                if s in f["ss"][0] or s in f["ss"][1]:
+                    j : to
+                    e : end
+                    while e < at + w and j < n:
+                        e : e + len(ps[j])
+                        j : j + 1
+                    if e = at + w:
+                        k : _BARE
+                        to : j
+                        end : e
+                        break
+        if k = _WORD and (p = "nan" or p = "inf"):
+            k : _NUM
+            if m > 0 and ks[m - 1] = _SIGN and t[at - 1] = "-":
+                m : m - 1
+                at : a[m]
+        elif k = _WORD:
+            open : range(0)
+        elif k = _SIGN and p != " " and p != ",":
+            if (p = "\"" or p = "'") and i != shut and (m = 0 or ks[m - 1] = _SIGN):
+                j : to
+                e : end
+                while j < n and ps[j] != p:
+                    if ps[j] = "\\" and j + 1 < n:
+                        e : e + 1
+                        j : j + 1
+                    e : e + len(ps[j])
+                    j : j + 1
+                if j < n and _quotes(t[end:e], f):
+                    k : _QUOTED
+                    to : j + 1
+                    end : e + 1
+                else:
+                    shut : j
+                    open : range(0)
+            elif p = "[" or p = "{":
+                open.append(m)
+            elif (p = "]" or p = "}") and len(open) > 0 and t[a[open[-1]]] = ("[" if p = "]" else "{"):
+                m : open.pop()
+                at : a[m]
+                k : _LIST if p = "]" else _DICT
+            elif p not in _BLANK and (p != ":" or len(open) > 0 and t[a[open[-1]]] = "["):
+                open : range(0)
+        ks[m] : k
+        a[m] : at
+        b[m] : end
+        m : m + 1
+        i : to
+        at : end
+    return {"t": t, "k": ks[:m], "from": a[:m], "to": b[:m]}
+
+def _textof(m, i):
+    return m["t"][m["from"][i]:m["to"][i]]
+
+def _stretches(m, f):
+    """What stands between the words: [the words, for each stretch the signs before its first value and after its last, and 0 if it has none, 1 if only what may be bare strs, else 2]. Signs that
+    a str of the input may be are left out."""
+    ws : []
+    out : []
+    a : []
+    b : []
+    v : 0
+    for i in range(len(m["k"])):
+        k : m["k"][i]
+        t : _textof(m, i)
+        if k = _WORD:
+            _push(ws, t)
+            _push(out, ["".join(a), "".join(b), v])
+            a : []
+            b : []
+            v : 0
+        elif k != _SIGN:
+            v : max(v, 1 if k = _BARE or k = _NUM and (t in f["ss"][0] or t in f["ss"][1]) else 2)
+            b : []
+        elif t not in _BLANK and t not in f["signs"]:
+            _push(b if v > 0 else a, t)
+    _push(out, ["".join(a), "".join(b), v])
+    return [ws, out]
+
+def _alikefault(o, k):
+    """Is the failure o the one that k, a _fault, is of, for the setting `same`? It is when it came in the same phase and the message has the same words, and between them the same signs, but for
+    those between two values, or values in the same place."""
+    if o["ph"] != k["ph"]:
+        return False
+    if o["err"] = k["err"]:
+        return True
+    f : _known(_fault(o)["ss"], k["ss"])
+    x : _stretches(_tokens(o["err"], f), f)
+    y : _stretches(_tokens(k["err"], f), f)
+    if x[0] != y[0]:
+        return False
+    for i in range(len(x[1])):
+        a : x[1][i]
+        b : y[1][i]
+        if a[2] > 0 and b[2] > 0 or f["faint"] and a[2] + b[2] = 1:     # beside a str that can't be seen no sign is sure, nor that there is a value
+            if not f["faint"] and (a[0] != b[0] or a[1] != b[1]):
+                return False
+        elif a != b:
+            return False
+    return True
+
+def _onlyvalues(o, k):
+    """Do the messages of two failures differ in nothing but values, each of the same kind?"""
+    if o["ph"] != k["ph"]:
+        return False
+    if o["err"] = k["err"]:
+        return True
+    o : _fault(o)
+    f : _known(o["ss"], k["ss"])
+    a : _tokens(o["err"], f)
+    b : _tokens(k["err"], f)
+    return _fits(a, o["ss"], b, k["ss"]) or _fits(_unjoined(a, o["ls"]), o["ss"], _unjoined(b, k["ls"]), k["ss"])
+
+def _fits(a, own, b, other):
+    """Is there one text with holes that both are, each hole filled with a value of one kind? Every way is followed, from each pair of places once; with too many, no."""
+    n : len(a["k"])
+    m : len(b["k"]) + 1
+    todo : [0]                          # pairs of places, i * m + j
+    seen : {}
+    while len(todo) > 0 and len(seen) < 20000:
+        i : todo[-1] // m
+        j : todo.pop() % m
+        while i < n or j < m - 1:
+            x : a["k"][i] if i < n else -1
+            y : b["k"][j] if j < m - 1 else -1
+            same : x = y and (x > _SIGN or _textof(a, i) = _textof(b, j))
+            if not same or x = _BARE:
+                for u in _strends(a, i, own):
+                    for w in _strends(b, j, other):
+                        if u * m + w not in seen:
+                            seen[u * m + w] : True
+                            todo.append(u * m + w)
+            if not same:
+                break
+            i : i + 1
+            j : j + 1
+        if i = n and j = m - 1:
+            return True
+    return False
+
+def _strends(m, i, own):
+    """Where a bare str of the input that begins at token i may end: one that was read as such, or that could not be, as it is empty or signs and numbers."""
+    if i < len(m["k"]) and m["k"][i] = _BARE:
+        r : [i + 1]
+    else:
+        r : range(0)
+    if "" in own:
+        r.append(i)
+    t : ""
+    for j in range(i, min(i + 20, len(m["k"]))):
+        if m["k"][j] != _SIGN and m["k"][j] != _NUM:
+            break
+        t : t + _textof(m, j)
+        if t in own:
+            r.append(j + 1)
+    return r
+
+def _unjoined(m, ls):
+    """The tokens with one value for those that are the items of a list of the input, in order, with signs between."""
+    by : {}
+    for l in ls:
+        ws : []
+        for y in l:
+            if type(y) in ["str", "int", "float"] and str(y) != "":
+                _push(ws, str(y))
+        if len(ws) > 1:
+            by[ws[0]] : by.get(ws[0], []) + [ws]
+    ks : m["k"]
+    n : len(ks)
+    keep : range(0)
+    i : 0
+    while i < n:
+        to : i + 1
+        if ks[i] = _BARE or ks[i] = _NUM:
+            for ws in by.get(_textof(m, i), []):
+                j : i + 1
+                w : 1
+                while w < len(ws) and j < n and (ks[j] = _SIGN or ks[j] = ks[i] and _textof(m, j) = ws[w]):
+                    w : w + int(ks[j] = ks[i])
+                    j : j + 1
+                if w = len(ws):
+                    to : max(to, j)
+        keep.append(i)
+        i : to
+    return {"t": m["t"], "k": take(ks, keep), "from": take(m["from"], keep), "to": take(m["to"], keep)}
 
 def _attempt(p, mode):
     _reset(p, _S["size"], mode)
@@ -3780,7 +3989,7 @@ def _shrink(gen, call, c, bad, res):
     res["shrinks"] : s["ns"]
     res["attempts"] : s["na"]
     res["hist"] : s["hist"]
-    if not _alikefault(s["o"], s["kind"], True):
+    if not _onlyvalues(s["o"], s["kind"]):
         res["first"] : bad["err"]
     a : s["alt"]
     if not _none(a):
