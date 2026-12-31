@@ -165,8 +165,9 @@ T("a parent that is killed takes its child with it, and leaves nothing", [path_e
 # any process may have its number. Here STOP and KILL are only written down, and this interpreter is the stranger.
 SAID : "kill() { case $1 in -STOP|-9) echo \"$@\" >>'" + D + "/kills' ;; *) command kill \"$@\" ;; esac; }\n"
 write(path_join(D, "run.sh"), SAID + qc["_RUN"])
-write(path_join(D, "c.sh"), "n=0\nif [ $1 = own ]; then sleep 30 & else printf '%b' \"$2\" >\"$QC_CHILD/pid\"; fi\necho $$ $! >'" + D + "/me'\necho 'run 1 0:1 0' >\"$QC_CHILD/beat\"\n"
-    + "while [ ! -f \"$QC_CHILD/time\" ] && [ $n -lt 1200 ]; do sleep 0.1; n=$((n + 1)); done\nsleep 1\n[ $1 != own ] || kill $!\n")
+write(path_join(D, "c.sh"), "n=0\nif [ $1 = own ]; then sleep 3600 & else printf '%b' \"$2\" >\"$QC_CHILD/pid\"; fi\necho $$ $! >'" + D + "/me'\necho 'run 1 0:1 0' >\"$QC_CHILD/beat\"\n"
+    + "while [ ! -f \"$QC_CHILD/time\" ] && [ $n -lt 1200 ]; do sleep 0.1; n=$((n + 1)); done\n"
+    + "if [ $1 = own ]; then while ! grep -q '^-9' '" + D + "/kills' && [ $n -lt 1200 ]; do sleep 0.1; n=$((n + 1)); done; kill $!; else sleep 1; fi\n")
 sh("echo $PPID >'" + D + "/x'")
 mkdir(path_join(D, "r"))
 def stopped(what, pid):
@@ -177,7 +178,9 @@ def stopped(what, pid):
     sh("sh '" + D + "/run.sh' '" + d + "' /bin/sh 0.1 M drop '" + D + "/c.sh' " + what + " '" + pid + "'")
     return {"timed": path_exists(path_join(d, "time")), "kills": read(path_join(D, "kills")).strip(), "me": read(path_join(D, "me")).strip()}
 o : stopped("own", "")
-T("at its limit the child is stopped, and what is below it", [o["timed"], ("-STOP " + o["me"].split(" ")[0] + "\n-9 " + o["me"]) in o["kills"]])
+x : o["kills"].split("\n")
+me : o["me"].split(" ")
+T("at its limit the child is stopped, and what is below it: " + o["me"] + ": " + "; ".join(x[:2]), [o["timed"], x[0] = "-STOP " + me[0], x[1].split(" ")[:2] = ["-9", me[0]], me[1] in x[1].split(" ")])
 for c in [["stranger", read(path_join(D, "x")).strip() + "\\n"], ["one", "1\\n"], ["nought", "0\\n"], ["minus", "-1\\n"], ["blank", "\\n"], ["empty", ""]]:
     o : stopped(c[0], c[1])
     T("and no process that is not its own: " + c[0] + " " + o["kills"][:60], [o["timed"], o["kills"] = ""])
