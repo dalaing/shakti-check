@@ -1490,8 +1490,9 @@ def _table(cols, lo, hi, ks, kept):
     for c, u in st:
         hi : _atmost(u, lo, hi, "tables", "rows, and only # distinct values")
     last : {}                           # the row before, for the columns in order
+    draw_ : lambda: _rowof(cols, marks, st, keyed, last)
     def row():
-        r : _rowof(cols, marks, st, keyed, last) if not redraw else _another(st["\nkey"], lambda: _rowof(cols, marks, st, keyed, last), lambda r: _keyof(r, ks))
+        r : _another(st["\nkey"], draw_, lambda r: _keyof(r, ks)) if redraw else draw_()
         for c, u in st:                 # the row is one of the table's: only now has it taken its values
             _taken(u)
         for c in cols:
@@ -2609,6 +2610,37 @@ def _canrun(pre, name, rows, m):
     ok : _part(pre, "pre", name, rows, m)
     return ok if type(ok) = "bool" else _part(_truth, "pre", name, rows, ok)
 
+def _command(can, dead, w):
+    """The number of the command that comes next, with the weights w. The choice is its place among them all, and the first that can run is
+    the origin. A place among those that can run now would change its meaning when an earlier step is deleted. A number
+    whose command cannot run stands for the next that can, and the record is put right, so what is recorded is what ran."""
+    s : _E
+    at : len(s["C"])
+    if len(dead) > 0:
+        s["V"][at] : dead
+        if s["tr"]:
+            _wrote(["dead", at, dead])
+    if len(can) = 1:
+        h : can[0]
+    else:
+        h : []
+        for i in range(len(w)):
+            h.append(0.0 if i in dead else w[i])
+        h : _norm(h)
+    k : _ch([0, len(w) - 1, can[0]], h)
+    if k in can:
+        return k
+    if s["ls"] and at < len(s["P"]):    # listing every input: it could run when this place was last visited
+        _stop("qc.discard")
+    j : can[0]
+    for i in reverse(can):
+        if i > k:
+            j : i
+    s["C"][at] : j
+    if s["tr"]:
+        _wrote(["fix", at, j])
+    return j
+
 def _answer(run, c, a, rows):
     """What the system says to the command c with the input a; an error too, if c has it so."""
     try:
@@ -2654,10 +2686,6 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
         s["M"].append(seq)
     while True:
         b : len(s["C"])
-        # The choice is a command's place among them all, and the first that can run is its origin. A place
-        # among those that can run now would change its meaning when an earlier step is deleted. A number
-        # whose command cannot run stands for the next that can, and the record is put right, so what is
-        # recorded is what ran.
         can : range(0)
         dead : range(0)
         for i in range(nc):
@@ -2673,31 +2701,7 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
         if go = 0:
             _end(b, "step")
             return rows
-        at : len(s["C"])
-        if len(dead) > 0:
-            s["V"][at] : dead
-            if s["tr"]:
-                _wrote(["dead", at, dead])
-        old : s["ls"] and at < len(s["P"])
-        if len(can) = 1:
-            h : can[0]
-        else:
-            h : []
-            for i in range(nc):
-                h.append(0.0 if i in dead else w[i])
-            h : _norm(h)
-        k : _ch([0, nc - 1, can[0]], h)
-        if k not in can:
-            if old:                     # listing every input: it could run when this place was last visited
-                _stop("qc.discard")
-            j : can[0]
-            for i in reverse(can):
-                if i > k:
-                    j : i
-            s["C"][at] : j
-            k : j
-            if s["tr"]:
-                _wrote(["fix", at, j])
+        k : _command(can, dead, w)
         c : cs[k]
         ran[names[k]] : True
         a : None
