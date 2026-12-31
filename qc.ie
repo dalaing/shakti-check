@@ -1047,6 +1047,7 @@ def _finite(list_):
     return {"xs": xs, "rem": range(len(xs)), "same": None if n = len(xs) else at, "n": n}
 
 def _text(x):
+    """What tells x from every other value, of whatever type."""
     return type(x) + show(x)
 
 def _udraw(u):
@@ -1398,15 +1399,10 @@ def _keytext(k):
     """What makes two values one: numbers by value, 1, 1.0 and True being one as they are for a dict, and lists
     and the like by what is in them."""
     t : type(k)
-    if t = "int":
-        return str(k)
-    if _num(t):
-        if t != "float":
-            return str(int(k))
-        if k = floor(k) and abs(k) < 9.2e18:
-            return str(int(k))
-        return show(k)
-    if t = "str" or (t = "list[int]" and len(k) > 0):
+    n : _whole(k, t)
+    if not _none(n):
+        return str(n)
+    if t = "str" or t = "float" or (t = "list[int]" and len(k) > 0):
         return show(k)
     if _seq(t):
         p : []
@@ -2028,70 +2024,72 @@ def _and(up, v):
 def show(v):
     """v as a report writes it: what repr gives, with every digit of a float (repr of a list[float] gives
     six), and a table as its columns. A dict or instance inside itself is written <cycle>."""
-    return _show(v, [], None)
+    return _text_of(v, _MAX)
 
 def _brief(v, n):
     """The first n characters of show(v), or all of it, without going through what comes after."""
-    return _cut_to(_show(v, [], {"left": n}), n)
+    return _cut_to(_text_of(v, n), n)
 
-def _show(v, up, b):
-    """b: how many characters are still wanted, as {"left": n}, or None for all. What is given then may be longer, and may end
-    anywhere past that."""
-    if not _none(b):
-        if b["left"] < 0:
-            return ""
-        t : type(v)                     # of what is left out of these nothing can be seen
-        if t = "str" or _seq(t):
-            if t.startswith("matrix"):
-                v : v[:b["left"] // max(1, shape(v)[1]) + 1]
-            elif t != "list":           # a slice of a plain list may have other types
-                v : v[:b["left"] + 1]
-        r : _shown(v, up, b)
-        if t in _ATOMS or t != "list" and t != "list[float]" and t != "matrix[float]" and _seq(t):
-            b["left"] : b["left"] - len(r)
-        return r
-    return _shown(v, up, b)
+def _text_of(v, n):
+    """What show gives; anything after the first n characters may be missing or wrong."""
+    b : {"left": n, "out": []}
+    _write(v, [], b)
+    return "".join(b["out"])
 
-def _enough(b):
-    if _none(b):
-        return False
-    b["left"] : b["left"] - 2           # what is between two items
-    return b["left"] < 0
+def _say(b, t):
+    _push(b["out"], t)
+    b["left"] : b["left"] - len(t)
 
-def _shown(v, up, b):
+def _write(v, up, b):
+    """The text of v, piece by piece, until there is enough of it. `up` are the dicts that v is in."""
+    n : b["left"]
+    if n < 0:
+        return None
     t : type(v)
-    if t = "table":
-        p : []
-        for k in v.keys():
-            _push(p, show(k) + ": " + _show(v[k], up, b))
-            if _enough(b):
-                break
-        return "table({" + ", ".join(p) + "})"
+    # an item of a str or vector is a character at least, so no more of them are gone through. (A slice of a plain list may have other types.)
+    if (t = "str" or t.endswith("]")) and len(v) > n:
+        v : v[:n + 1]
+    if t in _ATOMS:
+        return _say(b, repr(v))
     if t = "dict":
         if _within(v, up) >= 0:
-            return "<cycle>"
+            return _say(b, "<cycle>")
         up : _and(up, v)
-    if t = "dict" and "__class__" not in v:
-        p : []
-        for k, x in v:
-            _push(p, _show(k, up, b) + ": " + _show(x, up, b))
-            if _enough(b):
-                break
-        return "{" + ", ".join(p) + "}"
-    if t = "list" or t = "list[float]" or t = "matrix[float]":
-        if len(v) = 0:
-            return "[]" if t = "list" else _bare(v, t)
-        p : []
+        if "__class__" in v:            # the language does not say of which class
+            if is_gen(v):
+                return _say(b, "<generator>")
+            _say(b, "instance(")
+            _write(_fields(v), up, b)
+            return _say(b, ")")
+        return _entries_of(v, up, b)
+    if t = "table":
+        _say(b, "table(")
+        _entries_of(_cols(v), up, b)
+        return _say(b, ")")
+    if t.endswith("]") and len(v) = 0:
+        return _say(b, _bare(v, t))
+    if t = "list" and len(v) > 0 or t = "list[float]" or t = "matrix[float]":
+        sep : "["
         for x in v:
-            _push(p, _show(x, up, b))
-            if _enough(b):
+            _say(b, sep)
+            _write(x, up, b)
+            if b["left"] < 0:
                 break
-        return "[" + ", ".join(p) + "]"
-    if t != "list[int]" and _seq(t) and len(v) = 0:
-        return _bare(v, t)
-    if t = "dict":                      # an instance; the language does not say of which class
-        return "<generator>" if is_gen(v) else "instance(" + _show(_fields(v), up, b) + ")"
-    return repr(v)
+            sep : ", "
+        return _say(b, "]")
+    return _say(b, repr(v))
+
+def _entries_of(d, up, b):
+    sep : "{"
+    for k, x in d:
+        _say(b, sep)
+        _write(k, up, b)
+        _say(b, ": ")
+        _write(x, up, b)
+        if b["left"] < 0:
+            break
+        sep : ", "
+    return _say(b, "{}" if sep = "{" else "}")
 
 def _bare(v, t):
     """An empty vector, or a matrix without rows and its width."""
@@ -2115,7 +2113,8 @@ def diff(a, b, how:"same"):
     if not ok:
         raise "qc: how to compare is \"same\", \"loose\" or [relative, absolute], each a number from 0, not " + show(how)
     out : []
-    _diff("", a, b, how, out)
+    if not _surely(a, b, how):
+        _diff("", a, b, how, out)
     return out
 
 def _differ(out, p, why, a, b):
@@ -2126,18 +2125,31 @@ def _differ(out, p, why, a, b):
 def _num(t):
     return t = "int" or t = "float" or t = "bool" or t = "char"
 
-def _bykey(d, strict):
-    """The text of each key -> [the key, its value]. A loose comparison takes 1 and 1.0 for one key."""
-    r : {}
+def _index(d, strict):
+    """The entries of a dict by what makes their keys one, as a lookup never finds nan: [that -> key, that -> value]. An int or str is itself;
+    a loose comparison takes 1 and 1.0 for one key; any other key goes by its text, in a list, so that it is never a str that is a key."""
+    ks : {}
+    vs : {}
     for k, v in d:
-        t : _text(k) if strict else _keytext(k)
-        while t in r:                   # a dict can hold nan twice: they are compared in order
-            t : t + "'"
-        x : []                          # not written out: an int beside a float would be one, and an error be all of it
-        x.append(k)
-        x.append(v)
-        r[t] : x
-    return r
+        t : type(k)
+        i : k
+        if t != "int" and t != "str":
+            i : None if strict else _whole(k, t)
+            if _none(i):
+                i : [_text(k) if strict else _keytext(k)]
+            while i in ks:              # a dict can hold nan twice: they are compared in order
+                i : [i]
+        ks[i] : k
+        vs[i] : v
+    return [ks, vs]
+
+def _whole(x, t):
+    """The int that a number, of type t, is; or None."""
+    if t = "int":
+        return x
+    if t = "float":
+        return int(x) if x = floor(x) and abs(x) < 9.2e18 else None
+    return int(x) if t = "bool" or t = "char" else None
 
 def _fields(x):
     """What an instance holds, without its class and the methods it has from it."""
@@ -2180,13 +2192,19 @@ def _floats(x):
         return x * 1.0
     return None
 
-def _alike(a, b, how, strict):
-    """Is there surely no difference between two vectors of one length? Quick, by whole vectors; False when it cannot tell."""
+def _surely(a, b, how):
+    """True: there is no difference between a and b. False: it is not known, and _diff finds out. Every short cut of a comparison is
+    here, and _diff is the same without them. They go by whole vectors, whose items have the type that the vector has."""
     t : type(a)
-    if t = type(b) and (t = "list[int]" or t = "list[char]" or t = "list[bool]" or t = "matrix[int]"):
-        if a = b:
-            return True
-    if strict and t != "list[float]":
+    u : type(b)
+    if t = "int" or t = "str":
+        return t = u and a = b
+    if not t.endswith("]") or not u.endswith("]") or len(a) != len(b):
+        return False
+    if t = u and "float" not in t:
+        return a = b
+    strict : type(how) = "str" and how = "same"
+    if strict and t != u:
         return False
     a : _floats(a)
     b : _floats(b)
@@ -2208,53 +2226,8 @@ def _alike(a, b, how, strict):
 _MOST : 50                             # differences that are looked for
 _BLOCK : 256
 
-def _surely(x, y):
-    """Are they the same int or str? _diff comes to that too, and takes longer."""
-    t : type(x)
-    if t != "int" and t != "str" or type(y) != t:
-        return False
-    return x = y
-
-def _plainkeys(d):
-    """Are all its keys ints and strs? A lookup then finds the same key and no other."""
-    for k in d:
-        t : type(k)
-        if t != "int" and t != "str":
-            return False
-    return True
-
-def _dicts(p, a, b, how, out, strict):
-    """_diff for two dicts with such keys."""
-    ka : a.keys()
-    kb : b.keys()
-    same_keys : len(ka) = len(kb)
-    for k in ka:
-        if k not in b:
-            same_keys : False
-            _differ(out, p + "[" + show(k) + "]", "missing", _brief(a[k], 200), "")
-            if len(out) >= _MOST:
-                return None
-    for k in kb:
-        if k not in a:
-            same_keys : False
-            _differ(out, p + "[" + show(k) + "]", "missing", "", _brief(b[k], 200))
-            if len(out) >= _MOST:
-                return None
-    for k, x in a:
-        if k in b:
-            y : b[k]
-            if not _surely(x, y):
-                _diff(p + "[" + show(k) + "]", x, y, how, out)
-    if strict and same_keys:
-        for i in range(len(ka)):
-            x : ka[i]
-            y : kb[i]
-            if not _surely(x, y):
-                _differ(out, p, "order", _brief(ka, 200), _brief(kb, 200))
-                return None
-    return None
-
 def _diff(p, a, b, how, out):
+    """The differences between a and b, at the path p, into out."""
     if len(out) >= _MOST:
         return None
     ta : type(a)
@@ -2271,82 +2244,84 @@ def _diff(p, a, b, how, out):
         if strict and ta.startswith("matrix") and shape(a)[1] != shape(b)[1]:
             _differ(out, p, "columns", str(shape(a)[1]), str(shape(b)[1]))
             return None
-        n : min(len(a), len(b))
-        if len(a) != len(b):
-            _differ(out, p, "count", str(len(a)), str(len(b)))
-        elif _alike(a, b, how, strict):
+        return _diffitems(p, a, b, how, out)
+    if ta = "dict":
+        if _kindofdict(a) != _kindofdict(b):
+            _differ(out, p, "type", _which(a), _which(b))
             return None
-        for k in range(0, n, _BLOCK):   # the blocks with a difference are found first, and gone through
-            m : min(n, k + _BLOCK)
-            if n > _BLOCK and ta != "list" and tb != "list" and _alike(a[k:m], b[k:m], how, strict):    # a slice of a plain list may change types
-                continue
-            for i in range(k, m):
-                if len(out) >= _MOST:
-                    return None
-                x : a[i]
-                y : b[i]
-                if _surely(x, y):
-                    continue
-                _diff(p + "[" + str(i) + "]", x, y, how, out)
-        return None
-    if ta = "dict" and tb = "dict" and _kindofdict(a) != _kindofdict(b):
-        _differ(out, p, "type", _which(a), _which(b))
-        return None
-    if ta = "dict" and "__class__" not in a and _plainkeys(a) and _plainkeys(b):
-        return _dicts(p, a, b, how, out, strict)
-    if ta = "dict" and "__class__" not in a:
-        # by the text of each key: nan is a key that lookup never finds
-        ia : _bykey(a, strict)
-        ib : _bykey(b, strict)
-        same_keys : True
-        for t in ia:
-            if t not in ib:
-                same_keys : False
-                _differ(out, p + "[" + show(ia[t][0]) + "]", "missing", _brief(ia[t][1], 200), "")
-        for t in ib:
-            if t not in ia:
-                same_keys : False
-                _differ(out, p + "[" + show(ib[t][0]) + "]", "missing", "", _brief(ib[t][1], 200))
-        for t in ia:
-            if t in ib:
-                x : ia[t][1]
-                y : ib[t][1]
-                _diff(p + "[" + show(ia[t][0]) + "]", x, y, how, out)
-        if strict and same_keys and show(ia.keys()) != show(ib.keys()):
-            _differ(out, p, "order", _brief(a.keys(), 200), _brief(b.keys(), 200))
-        return None
-    if ta = "table":
-        if show(a.keys()) != show(b.keys()):
-            _differ(out, p, "columns", _brief(a.keys(), 200), _brief(b.keys(), 200))
-        for k in a.keys():
-            if k in b.keys():
-                _diff(p + "." + k, a[k], b[k], how, out)
-        return None
-    if ta = "dict":                     # an instance: of one class, and then field by field
+        if "__class__" not in a:
+            return _diffentries(p, a, b, how, out, False)
         e : a["__class__"] = b["__class__"]
         if type(e) = "error" or not e:
             _differ(out, p, "class", _classy(a), _classy(b))
             return None
-        fa : _fields(a)
-        fb : _fields(b)
-        for k in fa.keys():
-            if k in fb:
-                x : fa[k]
-                y : fb[k]
-                _diff(p + "." + k, x, y, how, out)
-            else:
-                _differ(out, p + "." + k, "missing", _brief(fa[k], 200), "")
-        for k in fb.keys():
-            if k not in fa:
-                _differ(out, p + "." + k, "missing", "", _brief(fb[k], 200))
+        return _diffentries(p, _fields(a), _fields(b), how, out, True)
+    if ta = "table":
+        ka : a.keys()
+        kb : b.keys()
+        if show(ka) != show(kb):
+            _differ(out, p, "columns", _brief(ka, 200), _brief(kb, 200))
+        for k in ka:
+            if k in kb:
+                x : a[k]
+                y : b[k]
+                if not _surely(x, y, how):
+                    _diff(p + "." + k, x, y, how, out)
         return None
     if ta = "function":
         e : a = b
-        if type(e) = "error" or not e:
-            _differ(out, p, "value", show(a), show(b))
-        return None
-    if show(a) != show(b):
+        same_ : type(e) != "error" and e
+    else:
+        same_ : show(a) = show(b)
+    if not same_:
         _differ(out, p, "value", show(a), show(b))
+    return None
+
+def _diffitems(p, a, b, how, out):
+    n : min(len(a), len(b))
+    if len(a) != len(b):
+        _differ(out, p, "count", str(len(a)), str(len(b)))
+    for k in range(0, n, _BLOCK):       # the blocks with a difference are found first, and gone through
+        m : min(n, k + _BLOCK)
+        x : a[k:m]
+        y : b[k:m]
+        # a slice of a plain list may have other types: then it says nothing of the list
+        if type(x) = type(a) and type(y) = type(b) and _surely(x, y, how):
+            continue
+        for i in range(k, m):
+            if len(out) >= _MOST:
+                return None
+            x : a[i]
+            y : b[i]
+            if not _surely(x, y, how):
+                _diff(p + "[" + str(i) + "]", x, y, how, out)
+    return None
+
+def _diffentries(p, a, b, how, out, fields):
+    """Two dicts, or the fields of two instances, whose order says nothing."""
+    ia : _index(a, type(how) = "str" and how = "same")
+    ib : _index(b, type(how) = "str" and how = "same")
+    all_ : len(ia[0]) = len(ib[0])
+    at : lambda k: p + "." + k if fields else p + "[" + show(k) + "]"
+    for t, k in ia[0]:
+        if t not in ib[0]:
+            all_ : False
+            _differ(out, at(k), "missing", _brief(ia[1][t], 200), "")
+            if len(out) >= _MOST:
+                return None
+    for t, k in ib[0]:
+        if t not in ia[0]:
+            all_ : False
+            _differ(out, at(k), "missing", "", _brief(ib[1][t], 200))
+            if len(out) >= _MOST:
+                return None
+    for t, x in ia[1]:
+        if t in ib[1]:
+            y : ib[1][t]
+            if not _surely(x, y, how):
+                _diff(at(ia[0][t]), x, y, how, out)
+    if all_ and not fields and type(how) = "str" and how = "same" and not (ia[0].keys() = ib[0].keys()):
+        _differ(out, p, "order", _brief(a.keys(), 200), _brief(b.keys(), 200))
     return None
 
 def same(a, b, how:"same"):

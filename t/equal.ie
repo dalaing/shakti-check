@@ -114,4 +114,84 @@ y[700] : 0.0
 T("0.0 is not -0.0, wherever it is", [qc.diff(z, y)[0]["path"] = "[700]", qc.same(z, y, "loose"), len(qc.diff(f, f + 1.0)) = 50, len(qc.diff([1.0, 2.0], [1.0])) = 1, not qc.same([1.0], [1]), qc.same([1.0][:0], [2.0][:0])])
 z[3] : NAN
 T("nan, with one more difference further on", [len(qc.diff(z, y)) = 2, not qc.same([NAN, 1.0], [1.0, NAN], "loose")])
+# the rule: a comparison is what it would be with no short cut, on any two values
+same_ : qc._surely
+def dull(a, b, how):
+    return False
+def bent():
+    """Any value, now and then a long list."""
+    a : qc.draw(qc.values(2))
+    if qc.draw(qc.bools(0.3)):
+        n : qc.draw(qc.elements([1, 256, 300]))
+        a : [a, "end"] if n = 1 else []
+        for i in range(n):
+            push(a, qc.draw(qc.elements([0.5, 1, 1.0, "a"])) if i % 40 = 0 else 0.5)
+    return a
+def twist(x):
+    """x, or something a little different."""
+    t : type(x)
+    k : qc.draw(qc.ints(0, 9))
+    if k = 0 and t in ["int", "list[int]", "matrix[int]"]:
+        return x * 1.0
+    if k = 1:
+        return qc.draw(pool)
+    if t = "list" and len(x) < 20 or t = "dict":
+        r : [] if t = "list" else {}
+        ks : range(len(x)) if t = "list" else (reverse(x.keys()) if k = 2 else x.keys())
+        for i in ks:
+            y : x[i] if t = "list" else x.get(i)
+            y : twist(y) if qc.draw(qc.bools(0.3)) else y
+            if t = "list":
+                push(r, y)
+            else:
+                r[i] : y
+        return r
+    if t = "list":
+        r : []
+        at : 40 * qc.draw(qc.ints(0, (len(x) - 1) // 40))
+        for i in range(len(x)):
+            push(r, x[i] if i != at else float(x[i]) if type(x[i]) = "int" else qc.draw(pool))
+        return r
+    return x
+def nocuts(x):
+    a : qc.draw(bent)                   # here, as a list of the two would be packed, and an int in it no int any more
+    b : twist(a)
+    for how in HOWS:
+        d : qc.diff(a, b, how)
+        qc["_surely"] : dull
+        e : qc.outcome(lambda: qc.diff(a, b, how))
+        qc["_surely"] : same_
+        qc.cover("different", 10, len(d) > 0)
+        qc.cover("the same", 10, len(d) = 0)
+        if not e["ok"] or qc.show(e["value"]) != qc.show(d):
+            return False
+    return True
+r : qc.check(1, nocuts, n:300, v:0, seed:3)
+T("the short cuts change no answer: " + r["err"], [r["ok"], r["n"] >= 300])
+def cut(v, n):
+    t : qc.show(v)
+    return qc._brief(v, n) = (t if len(t) <= n else t[:n - 3] + "...")
+r : qc.check([bent, qc.ints(3, 200)], cut, n:300, v:0, seed:3)
+T("what is cut is cut from the text of the whole, of any value", r["ok"])
+key : qc.one_of([qc.ints(0, 3), qc.floats(special:True), qc.bools(), qc.strs("01a", 0, 2), qc.elements(["1", "nan", "[1]", "float1.5", 1.5]), qc.vectors("int", 0, 2), qc.just(None)])
+def rekeyed(d):
+    """A dict is the same as itself in another order, loosely, and as nothing with an entry less."""
+    r : {}
+    for k in reverse(d.keys()):
+        if not (type(k) = "float" and k != k):
+            r[k] : d[k]
+    for k, v in d:
+        if type(k) = "float" and k != k:
+            r[k] : v
+    if not qc.same(d, r, "loose") or not qc.same(d, d) or len(d) = 0:
+        return qc.same(d, r, "loose") and qc.same(d, d)
+    k : d.keys()[0]
+    e : {}
+    for i, v in d:
+        if qc.show(i) != qc.show(k):
+            e[i] : v
+    x : qc.diff(d, e)
+    return x[0]["why"] = "missing" and x[0]["path"] = "[" + qc.show(k) + "]"
+r : qc.check(qc.dicts(key, qc.ints(0, 9), 0, 6), rekeyed, n:1000, v:0, seed:3)
+T("dicts go by their keys, of any kind", r["ok"])
 h.done()
