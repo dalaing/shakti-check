@@ -3728,7 +3728,8 @@ def _stopped(why, x):
     """What the report says when shrinking ended with more to try."""
     return {"round": f"shrinking went round in {x} and was stopped: a fault in qc",
             "shrinks": f"shrinking stopped at its limit of {x} attempts; a larger setting shrinks may find a simpler input",
-            "secs": f"shrinking stopped when it had taken as long as the setting secs, {x}; a larger one may find a simpler input"}[why]
+            "secs": f"shrinking stopped when it had taken {x}, the setting secs; a larger one may find a simpler input",
+            "time": f"shrinking stopped when it had taken {x}; the setting secs says how long it may"}[why]
 
 def _shrink(gen, call, c, bad, res):
     s : _shrinker(gen, call, c, c["secs"], 0)
@@ -3768,7 +3769,7 @@ def _shrink(gen, call, c, bad, res):
         elif s["na"] >= s["max"]:
             res["unfinished"] : _stopped("shrinks", s["max"])
         elif _late():
-            res["unfinished"] : _stopped("secs", s["secs"])
+            res["unfinished"] : _stopped("secs", _seconds(s["secs"]))
     res["shrinks"] : s["ns"]
     res["attempts"] : s["na"]
     res["hist"] : s["hist"]
@@ -5673,7 +5674,7 @@ def _whittle(p, i, sd, h, now, c, keep, best, res):
         left : None if _none(secs) else secs - (clock() - t0)
         end : ""
         if not _none(left) and left <= 0:
-            end : "shrinking stopped when it had taken " + _seconds(secs) + "; the setting secs says how long it may" if _none(c["secs"]) else _stopped("secs", secs)
+            end : _stopped("time" if _none(c["secs"]) else "secs", _seconds(secs))
         elif na >= c["shrinks"]:
             end : _stopped("shrinks", c["shrinks"])
         elif lost >= 50:
