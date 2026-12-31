@@ -50,4 +50,45 @@ g : qc.lists(qc.elements([{"a": 1}]), 1, 1, unique:True)
 x : qc.example(g)
 x[0]["a"] : 9
 T("nor the next time", [qc.example(g)[0]["a"] = 1])
+
+# the rule: of items, keys, a distinct column and the keys of rows no two are equal as numbers, whether there is a set to draw from or not
+def push(xs, x):
+    xs.append(x)
+def differ(xs):
+    for i in range(len(xs)):
+        for j in range(i):
+            if qc.same(xs[i], xs[j], "loose"):
+                return False
+    return True
+some : [qc.ints(0, 5), qc.ints(0, 5).map(lambda x: x), qc.elements([0, False, 1, 1.0, True, "1", 2.5]), qc.elements([0, False, 1, 1.0, True, "1", 2.5]).map(lambda x: x), qc.elements([[1, 2], [1.0, 2.0], [2], []]), qc.floats(special:True),
+        qc.elements([9007199254740992, 9007199254740993, 1.5]), qc.optional(qc.bools()), qc.strs("ab", 0, 2), qc.vectors("int", 0, 2, qc.ints(0, 1)), qc.elements([{"a": 1, "b": 2}, {"b": 2, "a": 1}, {"a": 1.0}])]
+def any_():
+    return some[qc.draw(qc.ints(0, len(some) - 1))]
+def row_keys(t, ks):
+    r : []
+    for i in range(len(t)):
+        k : ["key"]
+        for c in ks:
+            push(k, t[c][i])
+        push(r, k)
+    return r
+def distinct_all(x):
+    g : any_()
+    xs : qc.draw(qc.lists(g, 0, 5, unique:True))
+    ds : qc.draw(qc.dicts(g, qc.ints(0, 9), 0, 4)).keys()
+    k : any_()
+    cols : {"a": qc.distinct(g), "b": k, "c": qc.dependent(lambda r: qc.ints(0, 2)), "d": qc.ascending(qc.ints(0, 3), qc.ints(0, 1))}
+    key : qc.draw(qc.elements([["b"], ["b", "c"], ["c", "d"], ["d"], ["a", "c"]]))
+    t : qc.draw(qc.tables(cols, 0, 4, key:key))
+    return [differ(xs), differ(ds), differ(t.a), differ(row_keys(t, key)), sorted(t.d) = t.d]
+r : qc.check(1, distinct_all, v:0, n:400, seed:4)
+T("no two are equal, whatever they are drawn from: " + r["err"], [r["ok"], r["n"] >= 400])
+# (The first example, of the simplest choices only, has one key again and again, and is discarded, and so are a few more.)
+# a row whose key is refused has taken nothing: each of the three values of `a` is needed, and the key is drawn again and again
+g : qc.tables({"a": qc.distinct(qc.ints(0, 2)), "n": qc.ascending(5, qc.ints(1, 1)), "k": qc.dependent(lambda r: qc.ints(0, 3))}, 3, 3, key:"k")
+r : qc.check(g, lambda t: [sorted(t.a) = range(3), t.n = [5, 6, 7], differ(t.k)], v:0, n:300, seed:4)
+T("a row that is refused takes nothing", [r["ok"], r["n"] >= 300, r["disc"].get("discard", 0) < 30])
+g : qc.tables({"a": qc.distinct(qc.ints(0, 2).map(lambda x: x)), "k": qc.dependent(lambda r: qc.ints(0, 3))}, 3, 3, key:"k")
+r : qc.check(g, lambda t: sorted(t.a) = range(3), v:0, n:300, seed:4)
+T("nor when there is no set to draw from", [r["ok"], r["n"] >= 300, r["disc"].get("discard", 0) < 30])
 h.done()

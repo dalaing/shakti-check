@@ -981,55 +981,55 @@ def _still(*vs):
             seen[t] : True
     return None
 
-def _fewest(n, lo, hi):
-    """The most there can be when there are n values. One that is only the size's stays so."""
+def _atmost(u, lo, hi, what, of):
+    """The most distinct values there can be, for the state u. A most that is only the size's stays so."""
+    if _none(u["xs"]):
+        return hi
+    n : u["n"]
+    if n < lo:
+        raise "qc: " + what + ": " + str(lo) + " " + of.replace("#", str(n)) + " to draw"
     if _none(hi):
         return n if n <= lo + _E["sz"] else None
     return min(hi, n)
 
 def _ulist(g, lo, hi):
     u : _uniq(g)
-    if not _none(u["rem"]):
-        n : u["n"]
-        if n < lo:
-            raise "qc: lists: " + str(lo) + " distinct items, and only " + str(n) + " to draw"
-        hi : _fewest(n, lo, hi)
-    r : _norm(_many(lambda: _udraw(u), lo, hi, True))
+    r : _norm(_many(lambda: _next(u), lo, _atmost(u, lo, hi, "lists", "distinct items, and only #"), True))
     _still(r)
     return r
 
-# distinct values: from a finite set, by a place among those not used yet, so nothing is retried;
-# otherwise by drawing again. The set has every value that can be told from the others, 0 and False both, and
-# drawing one takes its equals away too. To list a set and to find what is equal in it takes far longer than to draw from it, so
-# that is done once for a generator. Of `xs`, the values, `rem` has the places not used up, and `same`, beside it, the first
-# place that has an equal value; it is None when all differ. `n` is how many there are that differ.
+# What is taken is known in one place, the state that _uniq makes. _udraw draws a value that is not taken, and changes nothing; _taken
+# marks the value drawn last. So a row that is refused has taken nothing.
+# From a finite set a value is drawn by its place among those `left`, so nothing is retried; otherwise by drawing again.
+# The set, `xs`, has every value that can be told from the others, 0 and False both; `at`, beside `left`, has for each the first
+# place that has an equal value, and taking one takes those too. `n` is how many there are that differ. To list a set and to find what is equal in it takes far
+# longer than to draw from it, so that is done once for a generator.
 
 def _kept_of(g):
-    """What is kept of the finite set of g; None if g has none."""
-    if not is_gen(g):
-        return None
-    if _none(g["_u"]) and not _none(g["_c"]):
+    """The finite set of g, listed once; {"xs": None} if g has none."""
+    if not is_gen(g) or _none(g["_c"]):
+        return {"xs": None}
+    if _none(g["_u"]):
         g["_u"] : _finite(g["_c"])
     return g["_u"]
 
 def _uniq(g):
+    """The state of values that are to be distinct: of the generator g, or with None of what _another is given to draw."""
     f : _kept_of(g)
-    u : {"g": g, "xs": None, "rem": None, "same": None, "n": 0, "used": {}, "undo": None}
-    if not _none(f):
-        for k in ["xs", "rem", "same", "n"]:
-            u[k] : f[k]
-    return u
+    if _none(f["xs"]):
+        return {"g": g, "xs": None, "used": {}, "new": None}
+    return {"xs": f["xs"], "at": f["at"], "n": f["n"], "left": range(len(f["xs"])), "new": None}
 
 def _finite(list_):
-    """What _uniq keeps of a generator's finite set, given the function that lists it."""
+    """What _uniq needs of a finite set, given the function that lists it."""
     c : list_()
     if _none(c):
-        return {"xs": None, "rem": None, "same": None, "n": 0}
+        return {"xs": None}
     if type(c) = "list[int]":
         o : sorted(c)
         d : o[1:] - o[:-1]
         if len(c) < 2 or len(d[d = 0]) = 0:
-            return {"xs": c, "rem": range(len(c)), "same": None, "n": len(c)}
+            return {"xs": c, "at": range(len(c)), "n": len(c)}
     xs : []                             # a plain list, so items keep their types
     at : range(0)
     seen : {}
@@ -1043,49 +1043,50 @@ def _finite(list_):
                 first[k] : len(xs)
             at.append(first[k])
             _push(xs, x)
-    n : len(first)
-    return {"xs": xs, "rem": range(len(xs)), "same": None if n = len(xs) else at, "n": n}
+    return {"xs": xs, "at": at, "n": len(first)}
 
 def _text(x):
     """What tells x from every other value, of whatever type."""
     return type(x) + show(x)
 
 def _udraw(u):
-    if not _none(u["rem"]):
-        r : u["rem"]
-        if len(r) = 0:
-            raise "qc.nomore"
-        k : _ch([0, len(r) - 1, 0], "u")
-        e : u["same"]
-        i : r[k]
-        u["undo"] : {"rem": r, "same": e}
-        if _none(e):
-            u["rem"] : r[r != i]
-        else:
-            w : e != e[k]
-            u["rem"] : r[w]
-            u["same"] : e[w]
-        return _nth(u["xs"], i) if type(u["xs"]) = "dict" else _copy(u["xs"][i])
+    """A value that is not taken."""
+    if _none(u["xs"]):
+        return _another(u, lambda: _draw(u["g"]), _keytext)
+    r : u["left"]
+    if len(r) = 0:
+        raise "qc.nomore"
+    k : _ch([0, len(r) - 1, 0], "u")
+    u["new"] : k
+    return _copy(u["xs"][r[k]])
+
+def _another(u, f, text):
+    """What f draws, once its text is a new one."""
     for k in range(_E["cf"]["tries"]):
         b : _beg()
-        x : _draw(u["g"])
-        t : _keytext(x)
-        if not u["used"].get(t, False):
-            u["used"][t] : True
-            u["undo"] : t
+        x : f()
+        t : text(x)
+        if t not in u["used"]:
+            u["new"] : t
             _end(b, "try")
             return x
         _end(b, "try", 1)
     raise "qc.nomore"
 
-def _undo(u):
-    """The last value drawn may come again."""
-    if _none(u["rem"]):
-        u["used"][u["undo"]] : False
+def _taken(u):
+    """The value drawn last does not come again, nor one that is equal."""
+    if _none(u["xs"]):
+        u["used"][u["new"]] : True
     else:
-        u["rem"] : u["undo"]["rem"]
-        u["same"] : u["undo"]["same"]
+        w : u["at"] != u["at"][u["new"]]
+        u["left"] : u["left"][w]
+        u["at"] : u["at"][w]
     return None
+
+def _next(u):
+    x : _udraw(u)
+    _taken(u)
+    return x
 
 _KIND : {}                              # filled in below
 _NIL : {"int": range(0), "float": [1.0][:0], "bool": [True][:0], "char": 0x4141[:0]}
@@ -1385,13 +1386,8 @@ def dicts(keys, vals, lo:0, hi:None):
 
 def _dict(keys, vals, lo, hi):
     u : _uniq(keys)
-    if not _none(u["rem"]):
-        n : u["n"]
-        if n < lo:
-            raise "qc: dicts: " + str(lo) + " distinct keys, and only " + str(n) + " to draw"
-        hi : _fewest(n, lo, hi)
     d : {}
-    for p in _many(lambda: _pair(u, vals), lo, hi, True):
+    for p in _many(lambda: _pair(u, vals), lo, _atmost(u, lo, hi, "dicts", "distinct keys, and only #"), True):
         d[p["k"]] : p["v"]
     return d
 
@@ -1426,8 +1422,7 @@ def _cols(t):
     return d
 
 def _pair(u, vals):
-    k : _udraw(u)
-    r : {"k": k}
+    r : {"k": _next(u)}
     r["v"] : _draw(vals)
     return r
 
@@ -1488,26 +1483,27 @@ def _table(cols, lo, hi, ks, kept):
         plain : plain and marks[c]["is"] = ""
         settled : settled or marks[c]["is"] = "uniq"
     redraw : not plain and not settled
-    if plain and not settled:
+    if redraw:
+        st["\nkey"] : _uniq(None)
+    elif not settled:
         for c in cols:
             if c in ks:
                 keyed.append(c)
-    if len(keyed) > 0:
         if _none(kept["key"]):
             kept["key"] : _keygen(cols, keyed)
         st["\nkey"] : _uniq(kept["key"])
     for c, u in st:
-        if not _none(u["rem"]):
-            n : u["n"]
-            if n < lo:
-                raise "qc: tables: " + str(lo) + " rows, and only " + str(n) + " distinct values to draw"
-            hi : _fewest(n, lo, hi)
-    last : {}
-    if redraw:
-        used : {}
-        rows : _many(lambda: _newrow(cols, marks, st, ks, last, used), lo, hi, True)
-    else:
-        rows : _many(lambda: _rowof(cols, marks, st, keyed, last), lo, hi, len(st.keys()) > 0)
+        hi : _atmost(u, lo, hi, "tables", "rows, and only # distinct values")
+    last : {}                           # the row before, for the columns in order
+    def row():
+        r : _rowof(cols, marks, st, keyed, last) if not redraw else _another(st["\nkey"], lambda: _rowof(cols, marks, st, keyed, last), lambda r: _keyof(r, ks))
+        for c, u in st:                 # the row is one of the table's: only now has it taken its values
+            _taken(u)
+        for c in cols:
+            if marks[c]["is"] = "asc":
+                last[c] : r[c]
+        return r
+    rows : _many(row, lo, hi, len(st.keys()) > 0)
     t : {}
     if len(rows) = 0:
         p : _probe(lambda: _rowof(cols, marks, st, keyed, {}))
@@ -1536,31 +1532,19 @@ def _nilof(p, c):
             return _copy(_NIL[k])
     return []
 
+def _keyof(r, ks):
+    """The text of a row's key."""
+    t : ""
+    for c in ks:
+        t : t + _keytext(r[c]) + "\n"
+    return t
+
 def _keygen(cols, keyed):
     """The key columns of a row as one value, with its finite set when each column has a small one."""
     gs : []
     for c in keyed:
         gs.append(cols[c])
-    g : Gen(lambda: _tuple(gs), "key", lambda: _product(gs))
-    fs : []
-    n : 1
-    for x in gs:
-        f : _kept_of(x)
-        if _none(f) or _none(f["rem"]) or not _none(f["same"]):
-            return g
-        fs.append(f)
-        n : n * f["n"]
-    if n > 0 and n <= 1024:             # the values of each differ, so all rows do: they need not be made to know that
-        g["_u"] : {"xs": {"of": fs}, "rem": range(n), "same": None, "n": n}
-    return g
-
-def _nth(d, i):
-    """Row i of a product, the last column the quickest to change, as in _product."""
-    r : []
-    for f in reverse(d["of"]):
-        r.append(_copy(f["xs"][i % f["n"]]))
-        i : i // f["n"]
-    return reverse(r)
+    return Gen(lambda: _tuple(gs), "key", lambda: _product(gs))
 
 def _plus(x, d):
     """The next value of a column in order: a step d after x. Past the last there is, it is the last."""
@@ -1644,36 +1628,12 @@ def _rowof(cols, marks, st, keyed, last):
                 r[c] : _draw(k["a"])
                 if _none(r[c]):         # None stands for no row yet
                     raise "qc: ascending: the first value is None, and nothing can be added to that"
-            last[c] : r[c]
         elif w = "uniq":
             r[c] : _udraw(st[c])
         else:
             f : k["a"]
             r[c] : _draw(_raised(f(_copy(r))))
     return r
-
-def _newrow(cols, marks, st, ks, last, used):
-    """A row whose key is new."""
-    for i in range(_E["cf"]["tries"]):
-        b : _beg()
-        was : {}
-        for c, v in last:
-            was[c] : v
-        r : _rowof(cols, marks, st, [], last)
-        t : ""
-        for c in ks:
-            t : t + _keytext(r[c]) + "\n"
-        if t not in used:
-            used[t] : True
-            _end(b, "try")
-            return r
-        _end(b, "try", 1)
-        for c in cols:
-            if marks[c]["is"] = "asc":
-                last[c] : was.get(c)
-            elif marks[c]["is"] = "uniq":
-                _undo(st[c])
-    raise "qc.nomore"
 
 def _probe(f):
     """The simplest value f draws, outside the example: nothing of it is recorded. None if there is none."""
