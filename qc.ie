@@ -3203,12 +3203,80 @@ def _run(gen, prop, app, c):
     _Q["need"] : {}
     e["cf"] : c
     e["run"] : True
+    size : c["size"]
+    t0 : clock()
+    f : _dbfile(c)
+    bad : _oldfailure(gen, call, c, f)
+    saved : not _none(bad)              # did the failure of an earlier run fail again?
+    if _C["do"] = "find":               # what is saved, the run has seen to
+        f : None
+    if saved:
+        c : bad["cf"]
+        w : {"tests": 0, "drawn": 0, "stop": "fail", "disc": {}, "hits": {}, "ms": {}}
+    else:
+        w : _examples(gen, call, c, t0)
+        bad : w["bad"]
+    _rest()
+    res : _result({"stop": w["stop"], "n": w["tests"], "seed": sd, "cover": _covered(w["drawn"]), "unran": _unran(w["ms"]) if _none(bad) else [],
+                   "choices": e["C"], "size": size, "disc": w["disc"], "known": w["hits"], "saved": saved})
+    if not _none(bad):
+        _shrink(gen, call, c, bad, res)
+        _rest()
+        _LF["gen"] : gen
+        _LF["prop"] : prop
+        _LF["choices"] : res["choices"]
+        _LF["settings"] : {"size": res["size"], "choices": c["choices"], "depth": c["depth"], "tries": c["tries"]}
+        res["settings"] : _kept(c, res["size"])
+        if not _none(f):
+            res["unsaved"] : _dbwrite(c, f, res)
+        _C["failed"] : True
+        _asking()
+        _inputs(gen, app, res)
+        _rest()
+    elif w["stop"] = "gaveup":
+        res["why"] : "gaveup"
+    elif _stuck(w["ms"]) != "":
+        res["why"] : "stuck"
+        res["err"] : _stuck(w["ms"])
+    elif not _allcovered(w["drawn"]):
+        res["why"] : "cover"
+    else:
+        res["ok"] : True
+    res["secs"] : clock() - t0
+    return res
+
+def _oldfailure(gen, call, c, f):
+    """What an earlier run saved in the file f, when it fails still: with the settings it was run with, "cf". One that is mended is forgotten."""
+    p : None if _none(f) else _keptfor(f, c["name"])
+    if _none(p):
+        return None
+    c1 : {}
+    for k, v in c:
+        c1[k] : v
+    for k in _KEEP:
+        c1[k] : p["settings"].get(k, _SHIPPED[k])
+    _E["cf"] : c1
+    _reset(p["choices"], c1["size"], 1)
+    r : _one(gen, call)
+    if r["st"] = "fail":
+        r["size"] : c1["size"]
+        r["cf"] : c1
+        return r
+    _E["cf"] : c
+    if _C["do"] != "find":
+        _dbwrite(c, f, None)
+    return None
+
+def _examples(gen, call, c, t0):
+    """Try examples until one fails or there are enough: {"bad": the failure or None, "stop": why it ended, "tests": how many passed, "drawn": those that
+    coverage is judged on, "disc": those discarded, by why, "hits": those that a mask excused, "ms": what the machines did}."""
+    e : _E
     n : c["n"]
     size : c["size"]
     nmax : 10 * n if _none(c["nmax"]) else c["nmax"]
-    t0 : clock()
     disc : {}
     hits : {}
+    ms : {}
     tests : 0
     nd : 0
     bad : None
@@ -3217,34 +3285,9 @@ def _run(gen, prop, app, c):
     pre : range(0)
     prev : []
     late : False
-    saved : False                       # did the failure of an earlier run fail again?
-    drawn : 0                           # the tests that coverage is judged on
+    drawn : 0
     rates : False                       # is a rate asked for? Then only full-size random examples count
     listed : False                      # was everything listed?
-    ms : {}                             # what the machines did
-    f : _dbfile(c)
-    if not _none(f):
-        p : _keptfor(f, c["name"])
-        if _C["do"] = "find":           # what is saved, the run has seen to
-            f : None
-        if not _none(p):
-            c1 : {}
-            for k, v in c:
-                c1[k] : v
-            for k in _KEEP:
-                c1[k] : p["settings"].get(k, _SHIPPED[k])
-            e["cf"] : c1
-            _reset(p["choices"], c1["size"], 1)
-            r : _one(gen, call)
-            if r["st"] = "fail":
-                r["size"] : c1["size"]
-                bad : r
-                saved : True
-                c : c1
-            else:
-                e["cf"] : c
-                if not _none(f):
-                    _dbwrite(c, f, None)
     while _none(bad) and nd <= max(n, tests) * c["disc"] and (tests > 0 or nd <= n + 10 * c["disc"]):
         asked : len(_Q["need"].keys()) > 0
         if type(pre) = "str":
@@ -3285,18 +3328,15 @@ def _run(gen, prop, app, c):
             tests : tests + 1
             drawn : drawn + 1
             _tally(ms)
-            for l in e["L"]:
-                _Q["count"][l] : _Q["count"].get(l, 0) + 1
-            for h in e["H"]:
-                hits[h] : hits.get(h, 0) + 1
-                _K["hits"][h] : _K["hits"].get(h, 0) + 1
+            _add(_Q["count"], e["L"])
+            _add(hits, e["H"])
+            _add(_K["hits"], e["H"])
         elif r["st"] = "disc":
             nd : nd + 1
-            disc[r["why"]] : disc.get(r["why"], 0) + 1
+            _add(disc, [r["why"]])
         else:
             r["size"] : sz
             bad : r
-    _rest()
     # with not one kept, by the time the size has grown and as many again have gone, more would not help
     gaveup : _none(bad) and (nd > max(n, tests) * c["disc"] or (tests = 0 and nd > 0))
     stop : "n"
@@ -3310,34 +3350,12 @@ def _run(gen, prop, app, c):
         stop : "secs"
     elif more:
         stop : "nmax" if _open(drawn) else "cover"
-    good : _allcovered(drawn)
-    res : _result({"stop": stop, "n": tests, "seed": sd, "cover": _covered(drawn), "unran": _unran(ms) if _none(bad) else [],
-                   "choices": e["C"], "size": size, "disc": disc, "known": hits, "saved": saved})
-    if not _none(bad):
-        _shrink(gen, call, c, bad, res)
-        _rest()
-        _LF["gen"] : gen
-        _LF["prop"] : prop
-        _LF["choices"] : res["choices"]
-        _LF["settings"] : {"size": res["size"], "choices": c["choices"], "depth": c["depth"], "tries": c["tries"]}
-        res["settings"] : _kept(c, res["size"])
-        if not _none(f):
-            res["unsaved"] : _dbwrite(c, f, res)
-        _C["failed"] : True
-        _asking()
-        _inputs(gen, app, res)
-        _rest()
-    elif gaveup:
-        res["why"] : "gaveup"
-    elif _stuck(ms) != "":
-        res["why"] : "stuck"
-        res["err"] : _stuck(ms)
-    elif not good:
-        res["why"] : "cover"
-    else:
-        res["ok"] : True
-    res["secs"] : clock() - t0
-    return res
+    return {"bad": bad, "stop": stop, "tests": tests, "drawn": drawn, "disc": disc, "hits": hits, "ms": ms}
+
+def _add(counts, names):
+    for x in names:
+        counts[x] : counts.get(x, 0) + 1
+    return None
 
 def _inputs(gen, app, res):
     """The counterexample, drawn afresh from its choices: the property may have changed the one it had."""
@@ -4717,41 +4735,7 @@ def _report(r, c):
     elif r["why"] = "cover":
         out.append("FAIL coverage not met" + after + gone + " (" + sd + ")")
     else:
-        x : "error in a generator" if r["why"] = "error" else "falsified"
-        if sd = "":
-            out.append("FAIL " + x)
-        else:
-            out.append("FAIL " + x + after + ", " + str(r["shrinks"]) + (" shrink (" if r["shrinks"] = 1 else " shrinks (") + str(r["attempts"]) + (" attempt, " if r["attempts"] = 1 else " attempts, ") + ("saved by an earlier run" if r["saved"] else sd) + ")")
-        if not _none(r["x"]):
-            for k, v in r["x"]:
-                for l in _lines(str(k), v, c["rows"]):
-                    out.append(l)
-        if r["err"] != "false":
-            out.append(r["err"])
-        if not _none(r["trace"]) and (len(r["trace"]) > 0 or _failure(r["err"])):
-            for l in _steprows(r["trace"], c["rows"]):
-                out.append(l)
-        if not _none(r["diff"]):
-            rows : []
-            for d in r["diff"]:
-                rows.append([d["path"], d["why"], _cut_to(d["a"], 60), _cut_to(d["b"], 60)])
-            for l in _columns(["where", "why", "a", "b"], rows, c["rows"]):
-                out.append("  " + l)
-        for x in r["notes"]:
-            for l in _lines("note", x, c["rows"]):
-                out.append(l)
-        if r["flaky"]:
-            out.append("flaky: the same choices do not fail every time they are run")
-        if r["hint"] != "":
-            out.append("a simpler input fails in another way (same:False would take it): " + _cut_to(r["hint"], 80))
-        if r["unfinished"] != "":
-            out.append(r["unfinished"])
-        if r["unsaved"] != "":
-            out.append("not saved for the next run: " + r["unsaved"])
-        if r["stale"]:
-            out.append(_STALE)
-        if c["rerun"]:
-            out.append("rerun: qc.again()  or  " + _rerunof(r))
+        out : _reportfailure(r, c, after, sd)
     if r["stale"] and _STALE not in out:
         out.append(_STALE)
     if len(r["cover"]) > 0:
@@ -4761,6 +4745,46 @@ def _report(r, c):
             rows.append([s["label"], str(s["n"]), _r2(s["pct"]), need, {"met": "", "low": "<- too few", "open": "undecided"}[s["state"]]])
         for l in _columns(["label", "n", "%", "needs", ""], rows, max(c["rows"], 20)):
             out.append("  " + l)
+    return out
+
+def _reportfailure(r, c, after, sd):
+    """The lines for an example that failed."""
+    out : []
+    x : "error in a generator" if r["why"] = "error" else "falsified"
+    if sd = "":
+        out.append("FAIL " + x)
+    else:
+        out.append("FAIL " + x + after + ", " + str(r["shrinks"]) + (" shrink (" if r["shrinks"] = 1 else " shrinks (") + str(r["attempts"]) + (" attempt, " if r["attempts"] = 1 else " attempts, ") + ("saved by an earlier run" if r["saved"] else sd) + ")")
+    if not _none(r["x"]):
+        for k, v in r["x"]:
+            for l in _lines(str(k), v, c["rows"]):
+                out.append(l)
+    if r["err"] != "false":
+        out.append(r["err"])
+    if not _none(r["trace"]) and (len(r["trace"]) > 0 or _failure(r["err"])):
+        for l in _steprows(r["trace"], c["rows"]):
+            out.append(l)
+    if not _none(r["diff"]):
+        rows : []
+        for d in r["diff"]:
+            rows.append([d["path"], d["why"], _cut_to(d["a"], 60), _cut_to(d["b"], 60)])
+        for l in _columns(["where", "why", "a", "b"], rows, c["rows"]):
+            out.append("  " + l)
+    for x in r["notes"]:
+        for l in _lines("note", x, c["rows"]):
+            out.append(l)
+    if r["flaky"]:
+        out.append("flaky: the same choices do not fail every time they are run")
+    if r["hint"] != "":
+        out.append("a simpler input fails in another way (same:False would take it): " + _cut_to(r["hint"], 80))
+    if r["unfinished"] != "":
+        out.append(r["unfinished"])
+    if r["unsaved"] != "":
+        out.append("not saved for the next run: " + r["unsaved"])
+    if r["stale"]:
+        out.append(_STALE)
+    if c["rerun"]:
+        out.append("rerun: qc.again()  or  " + _rerunof(r))
     return out
 
 def rerun(choices):
@@ -5866,6 +5890,40 @@ def _said(n, q, v):
 
 _OPT : {"seed": "seed", "tests": "n", "size": "size", "verbose": "v", "secs": "secs", "shrinks": "shrinks", "limit": "limit"}
 
+def _options(a, ts):
+    """What the command line says: {"over": settings for all, "only": the names of the properties ts to keep, none for all}."""
+    over : {}
+    only : {}
+    i : 0
+    while i < len(a):
+        o : a[i]
+        if o = "--crash":               # the one that has no value
+            over["crash"] : True
+            i : i + 1
+            continue
+        if i + 1 >= len(a) or not o.startswith("--"):
+            raise "qc: the option " + o + " needs a value"
+        if o = "--only":
+            none : True
+            for n in ts:
+                if n.find(a[i + 1]) >= 0:
+                    only[n] : True
+                    none : False
+            if none:
+                raise "qc: no property has " + repr(a[i + 1]) + " in its name"
+        elif o[2:] in _OPT:
+            t : a[i + 1]
+            if (o = "--secs" or o = "--limit") and re_match("^[0-9]*[.]?[0-9]+$", t):
+                over[o[2:]] : float(t)
+            elif re_match("^-?[0-9]+$" if o = "--seed" else "^[0-9]+$", t):
+                over[_OPT[o[2:]]] : int(t)
+            else:
+                raise "qc: " + o + " takes a number" + ("" if o in ["--secs", "--seed", "--limit"] else ", whole and from 0") + ", not " + t
+        else:
+            raise "qc: there is no option " + o
+        i : i + 2
+    return {"over": over, "only": only}
+
 def main(*a, **kw):
     """main(argv, tests, **settings): run a suite, or the properties that `given` has collected, and exit with the number that failed (at
     most 255). argv is the script's (a module cannot see it): it may set --seed, --tests, --size,
@@ -5900,36 +5958,9 @@ def main(*a, **kw):
     if not _none(args) and (not type(args).startswith("list") or len(args) = 0):
         raise "qc: main takes the script's argv, not " + show(args)
     a : [] if _none(args) else args[1:]
-    over : {}
-    only : {}
-    i : 0
-    while i < len(a):
-        o : a[i]
-        if o = "--crash":               # the one that has no value
-            over["crash"] : True
-            i : i + 1
-            continue
-        if i + 1 >= len(a) or not o.startswith("--"):
-            raise "qc: the option " + o + " needs a value"
-        if o = "--only":
-            none : True
-            for n in ts:
-                if n.find(a[i + 1]) >= 0:
-                    only[n] : True
-                    none : False
-            if none:
-                raise "qc: no property has " + repr(a[i + 1]) + " in its name"
-        elif o[2:] in _OPT:
-            t : a[i + 1]
-            if (o = "--secs" or o = "--limit") and re_match("^[0-9]*[.]?[0-9]+$", t):
-                over[o[2:]] : float(t)
-            elif re_match("^-?[0-9]+$" if o = "--seed" else "^[0-9]+$", t):
-                over[_OPT[o[2:]]] : int(t)
-            else:
-                raise "qc: " + o + " takes a number" + ("" if o in ["--secs", "--seed", "--limit"] else ", whole and from 0") + ", not " + t
-        else:
-            raise "qc: there is no option " + o
-        i : i + 2
+    x : _options(a, ts)
+    over : x["over"]
+    only : x["only"]
     if len(only.keys()) > 0:            # in the order they have
         t : {}
         for n, x in ts:
