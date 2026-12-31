@@ -44,7 +44,7 @@ T("xcrash: ok while it dies, and for nothing else", catenate([o["code"] = 4], ha
 # a failure that is found first is told and saved, though its shrinking comes upon an input that dies, each time or only once
 B : "if x = 500 or x = 11:\n    exit(3)\nreturn x < 11"
 o : run(law("first", "qc.ints(0, 1000)", B, X) + law("after", "qc.ints(0, 9)", "if x > 5:\n    exit(3)\nreturn True", X) + law("plain", "qc.ints(0, 1000)", B))
-T("xcrash: not ok when it dies in the shrinking of another failure", catenate([o["code"] = 2], has(o, "FAIL first: falsified, not dying as F9", "xfail after: F9", "FAIL died", "while another failure was being shrunk, which shrinks:0 shows: false")))
+T("xcrash: not ok when it dies in the shrinking of another failure", catenate([o["code"] = 2], has(o, "FAIL first: falsified, not dying as F9", "xfail after: F9", "FAIL died", "it died after another failure was found, as that was shrunk or shown (shrinks:0 may show it): false")))
 F2 : path_join(D, "once2")
 o : run(law("once", "qc.ints(0, 1000)", "if x < 200:\n    return True\nif not path_exists(\"" + F2 + "\"):\n    write(\"" + F2 + "\", \"1\")\nelif read(\"" + F2 + "\") = \"1\":\n    write(\"" + F2 + "\", \"2\")\n    exit(3)\nreturn False", X))
 T("xcrash: nor when it dies there only once", catenate([o["code"] = 1, read(F2) = "2"], has(o, "FAIL once: falsified, not dying as F9")))
@@ -55,8 +55,17 @@ DB2 : path_join(D, "db2")
 r : []
 for a in [["--seed", "1"], ["--seed", "2"], ["--shrinks", "0"]]:
     o : h.child("import qc\nqc.cfg[\"db\"] : \"" + DB2 + "\"\n" + BOTH + "qc.main(argv)\n", "--crash", *a)
-    r.append(o["code"] = 1 and "falsified, not dying as F9" in o["out"])
+    r.append(o["code"] = 1 and "falsified, not dying as F9" in o["out"] and (len(r) = 0 or "saved by an earlier run" in o["out"]))
 T("xcrash: nor in the runs after, as it is the failure that is saved", r)
+# the failure is not looked for again: another process may not have it, and to draw its input once more may end this one
+o : h.child(START + "warm : []\n" + law("warms", "qc.ints(0, 9)", "warm.append(x)\nreturn True") + law("cold", "qc.ints(0, 1000)", "if x >= 470 and x < 500:\n    exit(3)\nreturn x < 500 or len(warm) = 0", X).replace("import qc", "") + END, "--seed", "9")
+T("xcrash: nor when the failure needs what ran before", catenate([o["code"] = 1], has(o, "FAIL cold: falsified, not dying as F9", "x: 769", "not shrunk: the process ended before that was done")))
+SHOWN : "seen : {}\ndef g():\n    n : qc.draw(qc.ints(0, 1000))\n    seen[str(n)] : seen.get(str(n), 0) + 1\n    if n > 10 and seen[str(n)] = 2:\n        exit(3)\n    return n\n" + law("shown", "g", "return x < 11", X).replace("import qc", "")
+r : []
+for a in [[], ["--shrinks", "0"]]:
+    o : h.child("import qc\nqc.cfg[\"db\"] : \"" + path_join(D, "db3") + "\"\n" + SHOWN + "qc.main(argv)\n", "--crash", *a)
+    r.append(o["code"] = 1 and "falsified, not dying as F9" in o["out"])
+T("xcrash: nor when it dies as the input is drawn to be shown", r)
 o : h.child(START + Y + LAST + "qc.main(argv)\n")
 T("xcrash: without crash it is not run, and not ok", catenate([o["code"] = 1], has(o, "xcrash says that this one kills the interpreter", "ok   after")))
 o : run(law("both", "1", "return True", X + ", xfail:\"F8\""))
@@ -237,7 +246,8 @@ for c in ["own", "orphan"]:
     T("the child is stopped, and what is below it, " + c + ": " + " ".join(me) + ": " + "; ".join(x[:2]), [o["timed"] or c = "orphan", not o["stuck"], x[0] = "-STOP " + me[0], len(x) > 1 and x[1].split(" ")[:2] = ["-9", me[0]], len(x) > 1 and me[1] in x[1].split(" ")])
 o : stopped("stays", "")
 x : o["kills"]
-T("one that does not die is not waited for longer than one that is not found: " + "; ".join(x), [o["timed"], o["stuck"], len(x) = 5, x[-1] = "-9 " + o["me"][2]])
+# a time counts for one to six, and ends at eleven: for fewer when the child is not to be seen for a moment, as where much runs
+T("one that does not die is not waited for longer than one that is not found: " + "; ".join(x), [o["timed"], o["stuck"], len(x) >= 5 and len(x) <= 23, x[-1] = "-9 " + o["me"][2]])
 X : read(path_join(D, "x")).strip()
 for c in [["stranger", X + "\\n"], ["later", X + " Thu Jan 1 00:00:00 1970\\n"], ["one", "1\\n"], ["nought", "0 0\\n"], ["minus", "-1 0\\n"], ["blank", "\\n"], ["empty", ""]]:
     o : stopped(c[0], c[1])

@@ -111,6 +111,6 @@ T("an example of more choices than one file has", has(o, "FAIL long", "exit(2)",
 
 # while another failure is being shrunk
 W : law("two faults", "qc.ints(0, 1000000)", "if x > 900 and x < 1000:\n    exit(4)\nreturn x < 910")
-T("a death while a failure is shrunk is told as that", catenate(has(run(W), "exit(4)", "x: 901\n", "it died while another failure was being shrunk, which shrinks:0 shows: false"), has(run(W, "--shrinks", "0"), "falsified after")))
+T("a death while a failure is shrunk is told as that", catenate(has(run(W), "exit(4)", "x: 901\n", "it died after another failure was found, as that was shrunk or shown (shrinks:0 may show it): false"), has(run(W, "--shrinks", "0"), "falsified after")))
 
 h.done()
