@@ -162,28 +162,58 @@ x : read(path_join(D, "n"))
 T("a parent that is killed takes its child with it, and leaves nothing", [path_exists(path_join(D, "up")), int(x.split("\n")[0]) < 240, x.split("\n")[1] = ""])
 
 # What is stopped at the limit: the child and what is below it, and no other process, whatever the file `pid` says. Once a child has ended,
-# any process may have its number. Here STOP and KILL are only written down, and this interpreter is the stranger.
-SAID : "kill() { case $1 in -STOP|-9) echo \"$@\" >>'" + D + "/kills' ;; *) command kill \"$@\" ;; esac; }\n"
+# any process may have its number. Here STOP and KILL are only written down, each wait is short, and this interpreter is the stranger.
+SAID : "kill() { case $1 in -STOP|-9) echo \"$@\" >>'" + D + "/kills' ;; *) command kill \"$@\" ;; esac; }\nsleep() { command sleep 0.1; }\n"
 write(path_join(D, "run.sh"), SAID + qc["_RUN"])
-write(path_join(D, "c.sh"), "n=0\nif [ $1 = own ]; then sleep 3600 & else printf '%b' \"$2\" >\"$QC_CHILD/pid\"; fi\necho $$ $! >'" + D + "/me'\necho 'run 1 0:1 0' >\"$QC_CHILD/beat\"\n"
-    + "while [ ! -f \"$QC_CHILD/time\" ] && [ $n -lt 1200 ]; do sleep 0.1; n=$((n + 1)); done\n"
-    + "if [ $1 = own ]; then while ! grep -q '^-9' '" + D + "/kills' && [ $n -lt 1200 ]; do sleep 0.1; n=$((n + 1)); done; kill $!; else sleep 1; fi\n")
+# the child: it says who it is, runs for ever as the watcher sees it, and ends once that has done what is waited for: a KILL of its own (own), or giving up (else)
+write(path_join(D, "c.sh"), "n=0\ncase $1 in own|orphan) command sleep 3600 & b=$! ;; *) b=0; printf '%b' \"$2\" >\"$QC_CHILD/pid\" ;; esac\necho 'run 1 0:1 0' >\"$QC_CHILD/beat\"\necho $$ $b $PPID >'" + D + "/me'\n"
+    + "over() { if [ $b != 0 ]; then grep -q '^-9' '" + D + "/kills'; else [ -f \"$QC_CHILD/stuck\" ]; fi; }\n"
+    + "while ! over && [ $n -lt 1200 ]; do sleep 0.1; n=$((n + 1)); done\n[ $b = 0 ] || kill $b\necho $n >'" + D + "/over'\n")
 sh("echo $PPID >'" + D + "/x'")
 mkdir(path_join(D, "r"))
 def stopped(what, pid):
-    """What run.sh would have sent STOP and KILL to, and the numbers of the child and of the process below it."""
+    """What run.sh would have sent STOP and KILL to, and the numbers of the child, the process below it and the shell above it."""
     d : path_join(D, "r", what)
     mkdir(d)
     write(path_join(D, "kills"), "")
-    sh("sh '" + D + "/run.sh' '" + d + "' /bin/sh 0.1 M drop '" + D + "/c.sh' " + what + " '" + pid + "'")
-    return {"timed": path_exists(path_join(d, "time")), "kills": read(path_join(D, "kills")).strip(), "me": read(path_join(D, "me")).strip()}
-o : stopped("own", "")
-x : o["kills"].split("\n")
-me : o["me"].split(" ")
-T("at its limit the child is stopped, and what is below it: " + o["me"] + ": " + "; ".join(x[:2]), [o["timed"], x[0] = "-STOP " + me[0], x[1].split(" ")[:2] = ["-9", me[0]], me[1] in x[1].split(" ")])
-for c in [["stranger", read(path_join(D, "x")).strip() + "\\n"], ["one", "1\\n"], ["nought", "0\\n"], ["minus", "-1\\n"], ["blank", "\\n"], ["empty", ""]]:
+    c : "sh '" + D + "/run.sh' '" + d + "' /bin/sh 0.1 M drop '" + D + "/c.sh' " + what + " '" + pid + "'"
+    if what = "orphan":                 # the shell that waits for the child is killed, by the number that its own parent has
+        write(path_join(D, "me"), "")
+        write(path_join(D, "o.sh"), "rm -f '" + D + "/over'\n" + c + " & r=$!\nn=0; while [ ! -s '" + D + "/me' ] && [ $n -lt 1200 ]; do sleep 0.1; n=$((n + 1)); done\nkill -9 $r\nn=0; while [ ! -s '" + D + "/over' ] && [ $n -lt 1300 ]; do sleep 0.1; n=$((n + 1)); done\n")
+        c : "sh '" + D + "/o.sh' 2>/dev/null"
+    sh(c)
+    return {"timed": path_exists(path_join(d, "time")), "stuck": path_exists(path_join(d, "stuck")), "kills": read(path_join(D, "kills")).strip().split("\n"), "me": read(path_join(D, "me")).strip().split(" ")}
+for c in ["own", "orphan"]:
+    o : stopped(c, "")
+    x : o["kills"]
+    me : o["me"]
+    T("the child is stopped, and what is below it, " + c + ": " + " ".join(me) + ": " + "; ".join(x[:2]), [o["timed"] or c = "orphan", not o["stuck"], x[0] = "-STOP " + me[0], len(x) > 1 and x[1].split(" ")[:2] = ["-9", me[0]], len(x) > 1 and me[1] in x[1].split(" ")])
+X : read(path_join(D, "x")).strip()
+for c in [["stranger", X + "\\n"], ["later", X + " Thu Jan 1 00:00:00 1970\\n"], ["one", "1\\n"], ["nought", "0 0\\n"], ["minus", "-1 0\\n"], ["blank", "\\n"], ["empty", ""]]:
     o : stopped(c[0], c[1])
-    T("and no process that is not its own: " + c[0] + " " + o["kills"][:60], [o["timed"], o["kills"] = ""])
+    T("no process that is not its own, but its shell, and the parent does not wait for ever: " + c[0] + ": " + "; ".join(o["kills"]), [o["timed"], o["stuck"], qc.show(o["kills"]) = qc.show(["-9 " + o["me"][2]])])
+o : run(law("lost", "qc.ints(0, 9)", "sh(\"echo 1 >$QC_CHILD/pid; exec sleep 30\")\nreturn True", ", limit:0.5") + LAST)
+T("a child that cannot be found is told of, and the run ends", catenate([o["code"] != 0], has(o, "qc: crash: an example of \"lost\" took longer than its limit, and its process could not be stopped")))
+# where ps does not say, /proc does: here one of the test's own
+P : path_join(D, "proc")
+mkdir(P)
+for c in [["7", "sh", "1"], ["12", "a b) (c", "7"], ["30", "x", "12"], ["31", "y", "8"]]:
+    mkdir(path_join(P, c[0]))
+    write(path_join(P, c[0], "stat"), c[0] + " (" + c[1] + ") S " + c[2] + " 7 7 0 -1 4194560 100 0 0 0 1 2 3 4 20 0 1 0 55" + c[0] + " 1000 200\n")
+write(path_join(D, "p.sh"), "ps() { return 1; }\n" + "shift 5\n".join(qc["_RUN"].split("shift 5\n")[1:]).split("watch() {")[0].replace("/proc/", P + "/") + "echo $(below 7) at $(born 12) and $(born 13)\n")
+sh("sh '" + path_join(D, "p.sh") + "' >'" + D + "/out' 2>&1")
+h.t("processes from /proc: " + read(path_join(D, "out")), read(path_join(D, "out")) = "12 30 at 5512 and\n")
+# a ps that is not there, or knows no more than its name
+for c in ["exit 1", "echo 'PID USER COMMAND'; echo '1 root init'"]:
+    mkdir(path_join(D, "bin")) if not path_exists(path_join(D, "bin")) else None
+    write(path_join(D, "bin", "ps"), "#!/bin/sh\n" + c + "\n")
+    sh("chmod 755 '" + D + "/bin/ps'")
+    f : path_join(D, "nops.ie")
+    write(f, START + law("dies", "qc.ints(0, 9)", "if x > 5:\n    exit(3)\nreturn True") + "qc.main(argv, crash:True)\n")
+    o : h.script(f, path:path_join(D, "bin"))
+    T("without a ps that serves, a limit is refused, but where there is a /proc: " + c, [o["code"] != 0, ("exit(3)" if path_exists("/proc/self/stat") else "qc: crash: a limit needs a way to find processes") in o["out"]])
+    write(f, START + "qc.cfg[\"limit\"] : None\n" + law("dies", "qc.ints(0, 9)", "if x > 5:\n    exit(3)\nreturn True") + LAST + "qc.main(argv, crash:True)\n")
+    T("and with none it runs: " + c, has(h.script(f, path:path_join(D, "bin")), "exit(3)", "ok   after"))
 
 sh("rm -rf '" + D + "'")
 

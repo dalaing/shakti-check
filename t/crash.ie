@@ -53,8 +53,10 @@ x : h.child(START + "qc.recheck(" + LISTS + ", lambda x: exit(3) if len(x) > 1 a
 T("the rerun line dies as the property did", [x["code"] = 3, "back" not in x["out"]])
 
 # no end: here on the clock of the machine, and all that has a limit goes on for ever, so that a slow one only takes longer
-o : run(GOOD.replace(", qc.ints()", ", qc.ints(), limit:None") + law("loops", "qc.ints(0, 100)", "while True:\n    pass", ", limit:0.5") + law("waits", "qc.ints(0, 100)", "sh(\"sleep 61.7; true\")\nreturn True", ", limit:0.5"), "--shrinks", "0")
-T("an endless loop, and one that waits for a process, are stopped, and the process too", catenate([o["code"] = 2, len(o["out"].split("it was stopped: no end in 0.5 seconds")) = 3, sh("ps -A -o args= | grep '^sleep 61[.]7' >/dev/null") != 0], has(o, "ok   before", "FAIL loops", "FAIL waits")))
+# (it waits as long as nobody else here does, so that the look for it finds no other)
+WAIT : "61." + str(int(clock() * 1000000))
+o : run(GOOD.replace(", qc.ints()", ", qc.ints(), limit:None") + law("loops", "qc.ints(0, 100)", "while True:\n    pass", ", limit:0.5") + law("waits", "qc.ints(0, 100)", "sh(\"sleep " + WAIT + "; true\")\nreturn True", ", limit:0.5"), "--shrinks", "0")
+T("an endless loop, and one that waits for a process, are stopped, and the process too", catenate([o["code"] = 2, len(o["out"].split("it was stopped: no end in 0.5 seconds")) = 3, sh("ps -A -o args= | grep '^sleep " + WAIT + "' >/dev/null") != 0], has(o, "ok   before", "FAIL loops", "FAIL waits")))
 # and the rest by a clock of the script's own (h.ie)
 o : watched(GOOD + law("hangs", "qc.ints(0, 100)", "if x > 20:\n    spin()\nreturn True") + LAST, "--limit", "5")
 T("it is shrunk", catenate([o["code"] = 1], has(o, "ok   before", "\n     x: 21\n", "it was stopped: no end in 5 seconds", "ok   after")))

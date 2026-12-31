@@ -4979,44 +4979,68 @@ _OFTEN : 1000            # after so many examples the parent is told of one, how
 # `beat`, $4 a mark, $5 what is done with the output: "show" it, "keep" what the child writes down there, or "drop" it. In `beat`
 # the child says whether user code is running (run), or not (idle), or waits while something is written down (hold); at how many looks in a row
 # it may be found the same, 0 for any; and which it is. The child is stopped, with the processes below it, when that is
-# too many, and when the parent is gone.
+# too many, and when the parent is gone, or the shell that waits for it.
+# A process is known by its number and the time when it began, which the child writes down first of all: once it has ended, the number may be any other's.
+# With "try" for $5 nothing is started, and the status says whether processes can be found here; "stop" stops the child that is there.
 _RUN : """d=$1 exe=$2 step=$3 mark=$4 out=$5
 shift 5
 pp=$PPID
+born='born() { x=$(sed "s/.*) //" "/proc/$1/stat" 2>/dev/null | cut -d " " -f 20); echo ${x:-$(TZ=UTC0 LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null)}; }'
+eval "$born"
 below() {
-    ps -A -o pid= -o ppid= | awk -v r="$1" '{ k[$2] = k[$2] " " $1 }
+    { ps -A -o pid= -o ppid= 2>/dev/null | grep . || cat /proc/[0-9]*/stat 2>/dev/null | sed 's/^\\([0-9]*\\) .*) . \\([0-9]*\\) .*/\\1 \\2/'; } | awk -v r="$1" '{ k[$2] = k[$2] " " $1 }
         function go(x, a, n, i) { n = split(k[x], a, " "); for (i = 1; i <= n; i++) { print a[i]; go(a[i]) } }
         END { go(r) }'
 }
 fell() {
-    # (once the child has ended, its number may be that of any other process: only one that this shell started is stopped)
-    read -r p < "$d/pid" && below $$ | grep -Fqx -e "$p" || return
+    p= at=
+    read -r p at < "$d/pid"
+    [ -n "$at" ] && [ "$(born "$p")" = "$at" ] || return
     kill -STOP "$p"
     kill -9 "$p" $(below "$p")
 }
+stuck() {
+    # The child does not end, or is not to be found, and the parent is not to wait for ever. $$ is the shell that this one was started by, and no other's: what is started here is below it
+    sleep 5 & s=$!
+    below $$ | grep -Fqx $s || return
+    kill $s
+    echo > "$d/stuck"
+    kill -9 $$
+    exit
+}
 watch() {
     trap 'kill $s; exit 0' TERM
-    n=0 was=
+    n=0 was= late=0
     while :; do
         sleep "$step" & s=$!
         wait $s || { sleep 1 & s=$!; wait $s; }
         s=
         kill -0 "$pp" || { fell; rm -rf "${d%/*}"; exit; }
+        kill -0 $$ || { fell; exit; }
         what= most= k=
         read -r what most k rest < "$d/beat"
         case $what in
         hold) ;;
         run)
             if [ "$k" = "$was" ]; then n=$((n + 1)); else n=0 was=$k; fi
-            if [ "$most" -gt 0 ] && [ "$n" -ge "$most" ]; then echo > "$d/time"; fell; fi ;;
+            if [ "$most" -gt 0 ] && [ "$n" -ge "$most" ]; then
+                [ $late = 0 ] && echo > "$d/time"
+                fell
+                late=$((late + 1)) step=1
+                [ $late -le 10 ] || [ -f "$d/rc" ] || stuck
+            fi ;;
         *) n=0 was= ;;
         esac
     done
 }
 child() {
     # (the exec, so that a shell that says how its process died, as dash does, says it to nobody)
-    { (exec 2>&3 3>&-; exec sh -c 'echo $$ > "$0/pid"; exec "$@"' "$d" "$exe" "$@"); echo $? > "$d/rc"; } 3>&2 2>/dev/null </dev/null
+    { (exec 2>&3 3>&-; exec sh -c "$born"'; echo $$ $(born $$) > "$0/pid"; exec "$@"' "$d" "$exe" "$@"); echo $? > "$d/rc"; } 3>&2 2>/dev/null </dev/null
 }
+case $out in
+try) [ -n "$(born $$)" ] && below "$PPID" | grep -Fqx $$; exit ;;
+stop) fell; exit ;;
+esac
 export QC_CHILD="$d"
 watch >/dev/null 2>&1 </dev/null & w=$!
 [ $out = show ] || ulimit -c 0
@@ -5515,9 +5539,14 @@ def _start(p, do, i, job, lim):
         a : a + " " + _shq(x)
     _sh("set -- " + _shq(_C["dir"]) + " " + _shq(p["exe"]) + " " + f"{p['base']['step']:.3f}" + " " + p["base"]["mark"] + " " + {"run": "show", "pin": "keep", "shrink": "keep"}.get(do, "drop") + a + "; . " + _shq(p["dir"] + "/run.sh"))
     f : _C["dir"] + "/"
+    if path_exists(f + "stuck"):
+        raise "qc: crash: an example of " + repr(job["name"]) + " took longer than its limit, and its process could not be stopped; it may still be running"
     t : read(f + "rc") if path_exists(f + "rc") else "none"
     if not path_exists(f + "go"):
         raise "qc: crash: the script did not come to its suite when it was run again (" + ("exit status " + t.strip() if t != "none" else "it could not be started") + ")"
+    if t = "none":                      # its watcher may come too late, as the directory goes
+        _sh("set -- " + _shq(_C["dir"]) + " - - - stop; . " + _shq(p["dir"] + "/run.sh") + " 2>/dev/null")
+        raise "qc: crash: how the script ended is not known, as the shell that waited for it was stopped"
     rc : int(t.strip())
     if path_exists(f + "time"):
         return ["time", lim]
@@ -5595,10 +5624,14 @@ def _nothing(t):
 
 def _parent(p, v):
     n : len(p["names"])
+    timed : False
     for i in range(n):                  # five looks at least in the shortest limit
         x : _plan(p, i)["c"]["limit"]
         if not _none(x):
+            timed : True
             p["base"]["step"] : max(0.02, min(p["base"]["step"], x / 5))
+    if timed and _sh("set -- - - - - try; . " + _shq(p["dir"] + "/run.sh")) != 0:
+        raise "qc: crash: a limit needs a way to find processes: a ps that knows -A, -o and -p, or /proc. Without one, set limit to None"
     rows : []
     i : 0
     while i < n:
