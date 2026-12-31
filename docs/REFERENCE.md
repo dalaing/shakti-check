@@ -179,7 +179,7 @@ When the two differ in more than values of the same kind, down to the signs, the
 The strs of an input are those anywhere in it (a key, a field), in what `draw` gave the property, and in the inputs, answers and models of a machine. What the report cannot tell, and does not say:
 
 - messages that differ only in numbers are one: `error 404` and `error 500`, `rule 1 broken` and `rule 2 broken`;
-- so are two whose only different word is a str of the input: `add failed` and `mul failed`, when the input is a list with `"add"` and `"mul"` in it.
+- so are two whose only different word is a str of the input: `add failed` and `mul failed`, when the input is a list with `"add"` and `"mul"` in it. The same goes for a word that touches a number, when a str of the input has it with some of the digits: `code 40x` and `code 40y`, with `"0x"` and `"0y"`.
 
 Give such faults messages that differ in another word.
 
