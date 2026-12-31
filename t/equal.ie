@@ -175,7 +175,7 @@ r : qc.check([bent, qc.ints(3, 200)], cut, n:300, v:0, seed:3)
 T("what is cut is cut from the text of the whole, of any value", r["ok"])
 key : qc.one_of([qc.ints(0, 3), qc.floats(special:True), qc.bools(), qc.strs("01a", 0, 2), qc.elements(["1", "nan", "[1]", "float1.5", 1.5]), qc.vectors("int", 0, 2), qc.just(None)])
 def rekeyed(d):
-    """A dict is the same as itself in another order, loosely, and as nothing with an entry less."""
+    """A dict differs from itself in another order by that alone, and from one with an entry less by the entry."""
     r : {}
     for k in reverse(d.keys()):
         if not (type(k) = "float" and k != k):
@@ -183,8 +183,10 @@ def rekeyed(d):
     for k, v in d:
         if type(k) = "float" and k != k:
             r[k] : v
-    if not qc.same(d, r, "loose") or not qc.same(d, d) or len(d) = 0:
-        return qc.same(d, r, "loose") and qc.same(d, d)
+    x : qc.diff(d, r)
+    ok : len(x) = 0 if qc.show(d.keys()) = qc.show(r.keys()) else len(x) = 1 and x[0]["why"] = "order"
+    if not ok or not qc.same(d, r, "loose") or not qc.same(d, d) or len(d) = 0:
+        return ok and qc.same(d, r, "loose") and qc.same(d, d)
     k : d.keys()[0]
     e : {}
     for i, v in d:

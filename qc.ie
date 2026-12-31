@@ -2275,9 +2275,18 @@ def _diffentries(p, a, b, how, out, fields):
             y : ib[1][t]
             if not _surely(x, y, how):
                 _diff(at(ia[0][t]), x, y, how, out)
-    if all_ and not fields and type(how) = "str" and how = "same" and not (ia[0].keys() = ib[0].keys()):
+    if all_ and not fields and type(how) = "str" and how = "same" and not _inorder(ia[0].keys(), ib[0].keys()):
         _differ(out, p, "order", _brief(a.keys(), 200), _brief(b.keys(), 200))
     return None
+
+def _inorder(xs, ys):
+    """Are two lists of what _index goes by the same? (Comparing them whole, or a str with an int, is an error.)"""
+    for i in range(len(xs)):
+        x : xs[i]
+        y : ys[i]
+        if not _surely(x, y, "same") and show(x) != show(y):
+            return False
+    return True
 
 def same(a, b, how:"same"):
     """Whether a and b are the same value, by what diff says."""
