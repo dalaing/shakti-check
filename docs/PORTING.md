@@ -61,8 +61,8 @@ that a listing said to be whole is (`t/whole.ie`).
 - **Verdicts.** `None` passes, so a property may be a run of `assert`s. A property that gives a number or a str is taken for a
   mistake and fails with a message that says so.
 - **Lists of generators are positional, always.** `check([1, 2], prop)` calls `prop(1, 2)`; a constant list needs `just`.
-- **What counts as the same failure**: the phase and the message, with every number and list of numbers set aside, since messages often
-  quote the input, and the strs of the input that stand in it as words of their own. A message that quotes the input in some
+- **What counts as the same failure**: the phase and the words of the message. Messages often quote the input, so the numbers in one are set
+  aside, the strs of the input that stand in it as words of their own, and the brackets, quotes, commas and colons that lists and dicts are written with. A message that quotes the input in some
   other way (part of a str, a length in words) still stops the shrinking early; the report then names the simpler
   failure it saw. `same:False` accepts any failure.
 - **The shrinker always ends.** A pass that asks many thousands of questions in a row and gains nothing is stopped, and the report says so: that is a

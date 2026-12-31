@@ -267,8 +267,30 @@ def own(s):
     met[r["err"]] : True
     return r["args"] = [101 if r["err"] = "too long" else 4]
 T("other words are another failure", [h.every(12, own), len(met.keys()) = 2])
-n : qc._numless
-T("numbers in a message", [n("at -5") = n("at 1e+17"), n("at 5") = n("at nan"), n("at -inf") = n("at .5"), n("[1, 2] at") = n("[-1.5] at"), n("info 1") != n("nanny 1"), n("a 1 b") != n("a b")])
+n : lambda t: qc._gist(t, {}, {})
+T("numbers in a message", [n("at -5") = n("at 1e+17"), n("at 5") = n("at nan"), n("at -inf") = n("at .5"), n("[1, 2] at") = n("[-1.5] at"), n("info 1") != n("nanny 1"), n("a 1 b") != n("a 1 c")])
+
+# the rule: messages made alike of two inputs are one failure, and one with another word in it is another
+piece : qc.one_of([qc.ints(), qc.floats(), qc.strs("ab1.", 0, 4), qc.elements(["no", "field", "at 5", "x-1", "it's"]), qc.lists(qc.strs("ab1.", 0, 3), 0, 4), qc.lists(qc.ints(), 0, 4), qc.dicts(qc.strs("ab1.", 0, 3), qc.ints(), 0, 3)])
+def words(xs, last):
+    t : "no such"
+    for x in xs:
+        t : t + " " + (x if type(x) = "str" else qc.show(x)) + " field"
+    return t + ", " + last
+def failure(xs, last):
+    return {"ph": "prop", "err": words(xs, last), "x": xs, "drawn": [], "T": None}
+def kind_of(x):
+    return qc.floats() if type(x) = "float" else qc.ints() if type(x) = "int" else qc.strs("ab1.", 0, 4) if type(x) = "str" else qc.dicts(qc.strs("ab1.", 0, 3), qc.ints(), 0, 3) if type(x) = "dict" else qc.lists(qc.strs("ab1.", 0, 3), 0, 4) if type(x) = "list" else qc.lists(qc.ints(), 0, 4)
+def one_rule(xs):
+    ys : []
+    for x in xs:
+        ys.append(qc.draw(kind_of(x)))
+    a : failure(xs, "please")
+    b : failure(ys, "please")
+    c : failure(ys, "thanks")
+    return [qc._alikefault(a, qc._fault(b)), qc._alikefault(b, qc._fault(a)), not qc._alikefault(a, qc._fault(c)), not qc._alikefault(c, qc._fault(a))]
+r : qc.check(qc.lists(piece, 1, 3), one_rule, n:1000, v:0, seed:3)
+T("a message is what it says, not what it quotes: " + qc.show(r["args"]), r["ok"])
 
 # what fails may lie at every so many values
 T("steps under a filter", h.every(10, lambda s: h.smallest(qc.ints(0, 1000).filter(lambda x: x % 7 = 3), lambda x: x < 500, seed:s) = [500]))
