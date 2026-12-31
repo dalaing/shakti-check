@@ -60,8 +60,10 @@ o : watched(GOOD + law("hangs", "qc.ints(0, 100)", "if x > 20:\n    spin()\nretu
 T("it is shrunk", catenate([o["code"] = 1], has(o, "ok   before", "\n     x: 21\n", "it was stopped: no end in 5 seconds", "ok   after")))
 o : watched(law("slow", "qc.ints(0, 100)", "return look(5)", ", n:12") + law("hangs", "1", "return look(99)", ", shrinks:0"), "--limit", "5")
 T("many that take the limit are not one that hangs, and one that has more than it is stopped", catenate([o["code"] = 1, o["looks"][0] = 60 + 8, o["looks"][1] = 8, min(o["looks"]) = 7], has(o, "ok   slow: 12 tests", "FAIL hangs")))
-o : watched(law("slow", "qc.ints(0, 100)", "return look(40)", ", limit:None") + law("ends", "qc.ints(0, 100)", "return look(7)", ", limit:5") + law("hangs", "qc.ints(0, 100)", "return look(99)", ", limit:10, shrinks:0"), "--tests", "2")
-T("each property has a limit of its own, or none", catenate([o["looks"][0] = 80 + 14 + 13], has(o, "ok   slow: 2 tests", "ok   ends", "FAIL hangs", "no end in 10 seconds")))
+o : watched(law("slow", "qc.ints(0, 100)", "return look(40)", ", limit:None") + law("ends", "1", "return look(7)", ", limit:5") + law("hangs", "1", "return look(99)", ", limit:10, shrinks:0"), "--tests", "1")
+T("each property has a limit of its own, or none", catenate([o["looks"][0] = 40 + 7 + 13], has(o, "ok   slow: 1 test", "ok   ends", "FAIL hangs", "no end in 10 seconds")))
+o : watched(law("slow", "1", "return look(40)", ", limit:None") + law("next", "1", "return look(7)", ", limit:5") + law("last", "1", "return look(7)", ", limit:5"))
+T("the time of one property's only example is not of the next one's", catenate([o["code"] = 0, o["looks"] = [54]], has(o, "ok   next: 1 test", "ok   last: 1 test")))
 o : watched(law("both", "qc.ints(0, 100)", "if x > 50:\n    exit(3)\nif x > 20:\n    spin()\nreturn True"), "--limit", "5")
 T("one kind of end does not shrink to another", catenate([len(o["out"].split("FAIL both\n")) = 2], [("x: 51\n" in o["out"] and "exit(3)" in o["out"]) or ("x: 21\n" in o["out"] and "no end" in o["out"])]))
 
