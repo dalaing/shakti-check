@@ -221,7 +221,7 @@ Each shrinks towards the value given last.
 | `ints(lo, hi, origin)` | an int; any at all without a range. Towards the origin: 0, or the end nearest it. `lo` may be a function of the size that gives `[lo, hi]` |
 | `widening(lo, hi)` | such a function: from `[lo, lo]` to `[lo, hi]` as the size grows |
 | `bools(p)` | `True` with probability `p`; towards `False`. `p` is from 0 to 1 here, in `optional` and in `recursive`; anything else is refused, as a percentage would be |
-| `floats(lo, hi, special:False)` | a finite float; with `special`, also nan, the infinities and `-0.0`. The ends of a range, and 0 if it is inside, come up often. In a range whose ends are both under 4e18 the values are multiples of powers of two, so that one with 0 in it gives nothing nearer 0 than a 2^62nd of its greater end, but 0. Towards whole numbers near 0. An end that is an int past 2^53 is rounded to a float |
+| `floats(lo, hi, special:False)` | a finite float; with `special`, also nan, the infinities and `-0.0`. The ends of a range, and 0 if it is inside, come up often, but not the ends of one that goes past 4e18. In a range whose ends are both under 4e18 the values are multiples of powers of two, so that one with 0 in it gives nothing nearer 0 than a 2^62nd of its greater end, but 0. Towards whole numbers near 0. An end that is an int past 2^53 is rounded to a float |
 | `strs(alphabet, lo, hi)` | a str of `lo` to `hi` characters; `qc.AZ` (letters, digits, space) if no alphabet is given, `qc.BYTES` for any byte but 0. Towards `""` and the first characters |
 | `chars(alphabet)` | a char |
 | `dates(lo:"1970-01-01", hi:"2069-12-31")` | a date from one to the other, given as dates or `"2024-02-29"`, and `datetimes` likewise, with the same two days if they are left out. The days go from 1900-01-01 to 9999-12-31. One outside, or that there is not, such as `"2024-02-30"`, is refused |
@@ -308,6 +308,7 @@ A list that you write is packed before the library sees it. `elements([1, 0.5])`
 `unique`, `distinct`, `key` and the keys of `dicts` go by value: numbers that are equal are one, so `1`, `1.0`, `True` and
 `char(1)` are, and `0.0` and `-0.0`, in a list as well as alone. Any one of such equals may come, and the others then do not. A str and a char are not. Dicts with the same items are one in any order. A generator that has fewer distinct
 values than are asked for is refused if its values can be counted, and otherwise the example is discarded.
+To count the values of a set of functions, or of what shows as another does, each is compared with each: `n * n / 2` comparisons for `n` of them, some 6 seconds for 300.
 
 ### Tables
 

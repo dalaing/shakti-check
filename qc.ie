@@ -2109,8 +2109,8 @@ def _isone(a, b, how):
     return len(out) = 0
 
 def _named(x, text, names, how):
-    """The name of x among names: name -> value. It has one already if this is in names. Values that differ in their text are not one, but those with one
-    text may be two, as all functions have one: so the name is the text, and newlines after it while it is that of a value that is not one with x."""
+    """The name of x among names: name -> value. It has one already if this is in names. Values with one text may be two, as all functions have one: so the name is the text, and newlines
+    after it while it is that of a value that is not one with x. Values with two texts are taken for two, also instances whose fields came in another order, which same says are one."""
     while text in names and not _isone(names[text], x, how):
         text : text + "\n"
     return text
