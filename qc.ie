@@ -41,6 +41,7 @@ cfg : {
 _SETTINGS : cfg.keys()
 
 _MAX : 9223372036854775807
+_TOP : 9223372036854775808.0             # as a float, one more
 _MIN : -9223372036854775807 - 1
 _BIT : [0, 1, 0]
 _ON : [1, 1, 1]
@@ -2142,7 +2143,7 @@ def _whole(x, t):
     if t = "int":
         return x
     if t = "float":
-        return int(x) if x = floor(x) and abs(x) < 9223372036854775808.0 else None
+        return int(x) if x = floor(x) and x >= 0.0 - _TOP and x < _TOP else None
     return int(x) if t = "bool" or t = "char" else None
 
 def _fields(x):
@@ -2181,6 +2182,10 @@ def _near2(a, b, how):
         j : _whole(b, type(b))
         if not _none(i) and not _none(j):
             return abs(i - j) <= m
+        if max(a, b) >= _TOP:           # a float past the ints: how far, and how far the int is from there
+            return max(a, b) - _TOP + 1.0 + (_MAX - min(a, b)) <= m
+        if min(a, b) < 0.0 - _TOP:
+            return 0.0 - _TOP - min(a, b) + (max(a, b) - _MIN) <= m
     return abs(a - b) <= m
 
 def _floats(x):
@@ -3290,7 +3295,7 @@ def _run(gen, prop, app, c):
                    "choices": e["C"], "size": size, "disc": w["disc"], "known": w["hits"], "saved": saved})
     if not _none(bad):
         if _C["do"] = "run":
-            _asfound(gen, app, c, bad, res, f)
+            _asfound(c, bad, res, f)
         _shrink(gen, call, c, bad, res)
         _rest()
         _LF["gen"] : gen
@@ -3316,8 +3321,8 @@ def _run(gen, prop, app, c):
     res["secs"] : clock() - t0
     return res
 
-def _asfound(gen, app, c, bad, res, f):
-    """Save a failure as it was found, and write its report down: to shrink it, or to show it, may end the process."""
+def _asfound(c, bad, res, f):
+    """Save a failure as it was found, and tell the parent of it: to shrink it, or to show anything of it, may end the process. So no value of the user's is looked at here."""
     r : _result(res)
     _outcome_of(bad, r)
     r["size"] : bad["size"]
@@ -3325,15 +3330,12 @@ def _asfound(gen, app, c, bad, res, f):
     r["unfinished"] : "not shrunk: the process ended before that was done"
     if not _none(f):
         r["unsaved"] : _dbwrite(c, f, r)
-    d : {}
-    for k in ["why", "stop", "n", "seed", "size", "choices", "err"]:
-        d[k] : r[k]
-    for shown in [False, True]:         # to draw the input once more may end it too
-        if shown:
-            _asking()
-            _inputs(gen, app, r)
-            _rest()
-        _put_("bad" + str(_C["i"]), json_dumps({"r": d, "lines": _report(r, c)}))
+    r["notes"] : []
+    r["trace"] : None
+    keep : {}
+    for k in _KEEP:
+        keep[k] : c[k]
+    _put_("bad" + str(_C["i"]), json_dumps({"r": r, "keep": keep}))
     return None
 
 def _oldfailure(gen, call, c, f):
@@ -3558,7 +3560,7 @@ def _outcome_of(o, res):
 def _result(x):
     """A result, all there is to say of a run, with the fields of x."""
     r : {"ok": False, "why": "ok", "stop": "n", "n": 0, "shrinks": 0, "attempts": 0, "seed": None,
-         "x": None, "args": None, "err": "", "notes": [], "trace": None, "diff": None, "cover": [], "unran": [],
+         "x": None, "args": None, "err": "", "notes": [], "trace": None, "told": [], "diff": None, "cover": [], "unran": [],
          "choices": None, "size": 0, "settings": {}, "hist": [], "disc": {}, "known": {},
          "stale": False, "flaky": False, "saved": False, "hint": "", "first": "", "unfinished": "", "unsaved": "", "secs": 0.0}
     for k, v in x:
@@ -4929,6 +4931,8 @@ def _reportfailure(r, c, after, sd):
         for k, v in r["x"]:
             for l in _lines(str(k), v, c["rows"]):
                 out.append(l)
+    for l in r["told"]:                 # by another process, of an example that is not to be drawn in this one
+        out.append(l)
     if r["err"] != "false":
         out.append(r["err"])
     if not _none(r["trace"]) and (len(r["trace"]) > 0 or _failure(r["err"])):
@@ -5711,11 +5715,16 @@ def _parent(p, v):
             h[1] : x["c"]["limit"]
         if not _none(bad) and not _none(x["q"]["y"]):   # known to die, but it failed before that: this is what there is to tell
             r : _result(bad["r"])
-            x["q"]["lines"] : bad["lines"]
+            r["choices"] : _prefix(r["choices"])
+            for a, b in bad["keep"]:
+                x["c"][a] : b
+            for a, b in r["known"]:
+                _K["hits"][a] : _K["hits"].get(a, 0) + b
+            _showing(p, i, r, bad["keep"], x["c"]["limit"])
         else:
             r : _autopsy(p, i, at["seed"], h, x["c"])
             r["hint"] : "" if _none(bad) else bad["r"]["err"]
-            x["q"]["lines"] : _report(r, x["c"])
+        x["q"]["lines"] : _report(r, x["c"])
         if not _none(r["choices"]):
             c : x["c"]
             p["last"] : _lastly(p["names"][i], r["choices"], {"size": r["size"], "choices": c["choices"], "depth": c["depth"], "tries": c["tries"]})
@@ -5729,7 +5738,7 @@ def _autopsy(p, i, sd, h, c):
     t0 : clock()
     lim : c["limit"]
     # died: how; told: the lines for its inputs, steps and notes; odd: what is strange about it; least: are there more tests than n?
-    res : _result({"why": "died", "stop": "fail", "seed": sd, "size": c["size"], "died": _how(h), "told": [], "odd": "", "least": False})
+    res : _result({"why": "died", "stop": "fail", "seed": sd, "size": c["size"], "died": _how(h), "odd": "", "least": False})
     # the run told of an example at every _OFTEN of them, so it died at that one or among the next so many
     b : _beaten()
     k : 0
@@ -5783,24 +5792,28 @@ def _autopsy(p, i, sd, h, c):
         else:
             res["size"] : size
             res["died"] : _how(_whittle(p, i, sd, h, h1, c, keep, _traced(), res))
-    j : {"seed": sd, "keep": keep, "p": res["choices"], "size": res["size"], "mode": 1}
-    h1 : _start(p, "last", i, j, lim)
+    h1 : _showing(p, i, res, keep, lim)
     if _alikedeath(h, h1, c["same"]):
         res["died"] : _how(h1)          # with same:False it may not be how the first one ended
     elif not res["flaky"]:
         res["flaky"] : True
         res["odd"] : "flaky: the same choices do not do it every time"
-    for f in ["args", "steps", "notes"]:
-        x : _got(f)
-        if not _none(x):
-            for l in x["t"].split("\n"):
-                res["told"].append(l)
     res["settings"] : _kept(c, res["size"])
     f : _dbfile(c)
     if not _none(f):
         res["unsaved"] : _dbwrite(c, f, res)
     res["secs"] : clock() - t0
     return res
+
+def _showing(p, i, res, keep, lim):
+    """Run the example of res once more in a process of its own, which writes down what there is to show of it, as far as it gets; gives how that ended."""
+    h : _start(p, "last", i, {"seed": res["seed"], "keep": keep, "p": res["choices"], "size": res["size"], "mode": 1}, lim)
+    for f in ["args", "steps", "notes"]:
+        x : _got(f)
+        if not _none(x):
+            for l in x["t"].split("\n"):
+                res["told"].append(l)
+    return h
 
 def _whittle(p, i, sd, h, now, c, keep, best, res):
     """Shrink a death, that is to be like h; gives how the smallest ended, now for the first. That a candidate also dies alone is seen at the end, and only if it does not is it asked of each: what an

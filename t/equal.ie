@@ -388,5 +388,22 @@ for a in [9007199254740993, -9007199254740993, 1152921504606847000, MAX - 5000, 
                     bad.append([a, k, how])
         if qc.same({a: 1}, {f: 1}, "loose") != (t = 0):
             bad.append([a, k, "a key"])
+# the floats at 2^63 are past the last int, and at -2^63 the first one
+TOP : 9223372036854775808.0
+def ends(a, f, t):
+    for x in [[t - 1.0, False], [t * 1.0, True]]:
+        if x[0] >= 0.0:
+            for got in [qc.same(a, f, [0.0, x[0]]), qc.same(f, a, [0.0, x[0]]), qc.same({"k": a}, {"k": f}, [0.0, x[0]])]:
+                if got != x[1]:
+                    bad.append([a, f, x])
+    if qc.same(a, f, "loose") != (t = 0) or qc.same({a: 1}, {f: 1}, "loose") != (t = 0):
+        bad.append([a, f, "loose"])
+ends(MAX, TOP, 1)
+ends(MAX - 499, TOP, 500)
+ends(MAX, TOP + 2048.0, 2049)
+ends(-MAX, -TOP, 1)
+ends(-MAX + 499, -TOP, 500)
+ends(-MAX - 1, -TOP - 2048.0, 2048)
+ends(-MAX - 1, -TOP, 0)
 T("large ints and floats within a tolerance: " + qc.show(bad[:3]), len(bad) = 0)
 h.done()
