@@ -141,6 +141,8 @@ o : h.child(START + LAST + "qc.main([\"x\"], crash:True)\n")
 T("an argv that is not the script's", catenate([o["code"] != 0], has(o, "argv[0] is not its path")))
 o : h.child(START + LAST + "qc.main([argv[0], \"--seed\", str(int(clock() * 1000000))], crash:True)\n")
 T("one that is another each time starts no processes without end", catenate([o["code"] != 0], has(o, "the script gives its suite another argv when it is run again")))
+o : h.child(START + LAST + "if \"/./././\" in argv[0]:\n    exit(9)\nqc.main([\"/.\" + argv[0]], crash:True)\n")
+T("nor does one whose script is another each time", catenate([o["code"] != 0], has(o, "the script gives its suite another argv when it is run again")))
 o : h.child(START + "import os\n" * 0 + law("n" , "1", "return True").replace("\"n\"", "str(clock())") + "qc.main(argv, crash:True)\n")
 T("nor do properties of other names", catenate([o["code"] != 0], has(o, "the script has other properties when it is run again")))
 o : h.child(START + LAST + "if type(getenv(\"QC_CHILD\")) = \"str\":\n    exit(3)\nqc.main(argv, crash:True)\n")
@@ -153,35 +155,50 @@ write(f, START + LAST + "qc.main(argv, crash:True)\n")
 sh("SHAKTI_ALLOW_EXEC=0 SHAKTI_LIB=\"$PWD\" '" + exe + "' '" + f + "' >'" + D + "/out' 2>&1; echo $? >>'" + D + "/out'")
 T("an interpreter that starts no processes", has({"out": read(path_join(D, "out"))}, "qc: crash needs processes, and this interpreter starts none", "\n1\n"))
 
+sh("mkdir '" + D + "/gone'")
+for c in ["none", "gone"]:              # a child that comes to its suite when its directory is not there, or empty
+    sh("QC_CHILD='" + D + "/" + c + "' SHAKTI_LIB=\"$PWD\" '" + exe + "' '" + f + "' >'" + D + "/out' 2>&1; echo \"exit $?\" >>'" + D + "/out'")
+    x : read(path_join(D, "out"))
+    T("one whose run is over does not begin another, " + c, ["the run that this process belongs to has ended" in x, "exit 1" in x, "after" not in x])
+
 # the parent is killed in the middle of an endless example, or the shell between it and its child, or both: neither the child stays, nor a shell, nor the directory
 f : path_join(D, "stay.ie")
 write(f, START + law("loops", "1", "sh(\"echo $PPID >" + D + "/up_; mv " + D + "/up_ " + D + "/up\")\nwhile True:\n    pass", ", limit:None") + "qc.main(argv, crash:True)\n")
+# (the same, before its suite is reached: without end, or for a while)
+for c in [["pre", "while True:\n        pass"], ["slow", "sh(\"sleep 4\")"]]:
+    write(path_join(D, c[0] + "_stay.ie"), START + "if type(getenv(\"QC_CHILD\")) = \"str\":\n    sh(\"echo $PPID >" + D + "/up_; mv " + D + "/up_ " + D + "/up\")\n    " + c[1] + "\n"
+        + law("runs", "1", "sh(\"echo 1 >>" + D + "/ran\")\nreturn True", ", limit:None") + "qc.main(argv, crash:True)\n")
 write(path_join(D, "k.sh"), """D=$1
-mkdir "$D/t"; rm -f "$D/up"
-TMPDIR="$D/t" SHAKTI_LIB="$PWD" "$2" "$D/stay.ie" >/dev/null 2>&1 </dev/null & p=$!
+mkdir "$D/t"; rm -f "$D/up" "$D/ran"
+TMPDIR="$D/t" SHAKTI_LIB="$PWD" "$2" "$D/$4stay.ie" >"$D/said" 2>&1 </dev/null & p=$!
 n=0; while [ ! -f "$D/up" ] && [ $n -lt 240 ]; do sleep 0.5; n=$((n + 1)); done
 # (only what this shell started, and what that started)
 r=$(ps -A -o pid= -o ppid= | awk -v p=$p '$2 == p { print $1; exit }')
 case $3 in parent) kill -9 $p ;; shell) kill -9 $r ;; both) kill -9 $p $r ;; esac
-left() { ps -A -o pid= -o args= | grep -F -e "$D/stay.ie" -e "$D/t/" | grep -v -e grep -e awk; }
+left() { ps -A -o pid= -o args= | grep -F -e "$D/$4stay.ie" -e "$D/t/" | grep -v -e grep -e awk; }
 n=0; while [ -n "$(left)" ] && [ $n -lt 60 ]; do sleep 0.5; n=$((n + 1)); done
 { echo "$r"; left; ls "$D/t"; } >"$D/n"
 c=$(cat "$D/up")
-ps -o args= -p "$c" | grep -Fq "$D/stay.ie" && kill -9 "$c"
+ps -o args= -p "$c" | grep -Fq "$D/$4stay.ie" && kill -9 "$c"
 rm -rf "$D/t"
 """)
 for c in ["parent", "shell", "both"]:
     sh("sh '" + D + "/k.sh' '" + D + "' '" + exe + "' " + c + " 2>/dev/null")
     x : read(path_join(D, "n")).strip()
     T("killed: " + c + ", and nothing stays: " + x, [path_exists(path_join(D, "up")), re_match("^[0-9]+$", x)])
+for c in [["shell", "pre_"], ["shell", "slow_"], ["both", "slow_"]]:
+    sh("sh '" + D + "/k.sh' '" + D + "' '" + exe + "' " + " ".join(c) + " 2>/dev/null")
+    x : read(path_join(D, "n")).strip()
+    o : read(path_join(D, "said"))
+    T("before its suite, " + " ".join(c) + ": nothing stays, and nothing is run twice: " + x, [path_exists(path_join(D, "up")), re_match("^[0-9]+$", x), not path_exists(path_join(D, "ran")), c[0] = "both" or "qc: crash: how the script ended is not known" in o and "may still" not in o])
 
 # What is stopped at the limit: the child and what is below it, and no other process, whatever the file `pid` says. Once a child has ended,
 # any process may have its number. Here STOP and KILL are only written down, each wait is short, and this interpreter is the stranger.
 SAID : "kill() { case $1 in -STOP|-9) echo \"$@\" >>'" + D + "/kills' ;; *) command kill \"$@\" ;; esac; }\nsleep() { command sleep 0.1; }\n"
 write(path_join(D, "run.sh"), SAID + qc["_RUN"])
-# the child: it says who it is, runs for ever as the watcher sees it, and ends once that has done what is waited for: a KILL of its own (own), or giving up (else)
-write(path_join(D, "c.sh"), "n=0\ncase $1 in own|orphan) command sleep 3600 & b=$! ;; *) b=0; printf '%b' \"$2\" >\"$QC_CHILD/pid\" ;; esac\necho 'run 1 0:1 0' >\"$QC_CHILD/beat\"\necho $$ $b $PPID >'" + D + "/me'\n"
-    + "over() { if [ $b != 0 ]; then grep -q '^-9' '" + D + "/kills'; else [ -f \"$QC_CHILD/stuck\" ]; fi; }\n"
+# the child: it says who it is, runs for ever as the watcher sees it, and ends once that has done what is waited for: a KILL of its own (own, orphan), or giving up (else)
+write(path_join(D, "c.sh"), "n=0 w=$1\ncase $w in own|orphan|stays) command sleep 3600 & b=$! ;; *) b=0; printf '%b' \"$2\" >\"$QC_CHILD/pid\" ;; esac\necho 'run 1 0:1 0' >\"$QC_CHILD/beat\"\necho $$ $b $PPID >'" + D + "/me'\n"
+    + "over() { if [ $b != 0 ] && [ $w != stays ]; then grep -q '^-9' '" + D + "/kills'; else [ -f \"$QC_CHILD/stuck\" ]; fi; }\n"
     + "while ! over && [ $n -lt 1200 ]; do sleep 0.1; n=$((n + 1)); done\n[ $b = 0 ] || kill $b\necho $n >'" + D + "/over'\n")
 sh("echo $PPID >'" + D + "/x'")
 mkdir(path_join(D, "r"))
@@ -202,17 +219,20 @@ for c in ["own", "orphan"]:
     x : o["kills"]
     me : o["me"]
     T("the child is stopped, and what is below it, " + c + ": " + " ".join(me) + ": " + "; ".join(x[:2]), [o["timed"] or c = "orphan", not o["stuck"], x[0] = "-STOP " + me[0], len(x) > 1 and x[1].split(" ")[:2] = ["-9", me[0]], len(x) > 1 and me[1] in x[1].split(" ")])
+o : stopped("stays", "")
+x : o["kills"]
+T("one that does not die is not waited for longer than one that is not found: " + "; ".join(x), [o["timed"], o["stuck"], len(x) = 5, x[-1] = "-9 " + o["me"][2]])
 X : read(path_join(D, "x")).strip()
 for c in [["stranger", X + "\\n"], ["later", X + " Thu Jan 1 00:00:00 1970\\n"], ["one", "1\\n"], ["nought", "0 0\\n"], ["minus", "-1 0\\n"], ["blank", "\\n"], ["empty", ""]]:
     o : stopped(c[0], c[1])
     T("no process that is not its own, but its shell, and the parent does not wait for ever: " + c[0] + ": " + "; ".join(o["kills"]), [o["timed"], o["stuck"], qc.show(o["kills"]) = qc.show(["-9 " + o["me"][2]])])
-o : run(law("lost", "qc.ints(0, 9)", "sh(\"echo $PPID >" + D + "/lost; echo 1 >$QC_CHILD/pid; exec sleep 30\")\nexit(0)", ", limit:0.5") + LAST)
-sh("c=$(cat '" + D + "/lost'); ps -o args= -p $c | grep -q qc_died && kill -9 $c")
+o : run(law("lost", "qc.ints(0, 9)", "sh(\"echo $PPID $$ >" + D + "/lost; echo 1 >$QC_CHILD/pid; exec sleep 300\")\nexit(0)", ", limit:0.5") + LAST)
+sh("for c in $(cat '" + D + "/lost'); do ps -o args= -p $c | grep -q -e qc_died -e '^sleep 300$' && kill -9 $c; done")
 T("a child that cannot be found is told of, and the run ends", catenate([o["code"] != 0], has(o, "qc: crash: an example of \"lost\" took longer than its limit, and its process could not be stopped")))
 # where ps does not say, /proc does: here one of the test's own
 P : path_join(D, "proc")
 mkdir(P)
-for c in [["7", "sh", "1"], ["12", "a b) (c", "7"], ["30", "x", "12"], ["31", "y", "8"], ["self", "x", "7"]]:
+for c in [["7", "sh", "1"], ["12", "a b) (c", "7"], ["30", "x\ny", "12"], ["31", "y", "8"], ["self", "x", "7"]]:
     mkdir(path_join(P, c[0]))
     write(path_join(P, c[0], "stat"), c[0] + " (" + c[1] + ") S " + c[2] + " 7 7 0 -1 4194560 100 0 0 0 1 2 3 4 20 0 1 0 55" + c[0] + " 1000 200\n")
 write(path_join(D, "p.sh"), "ps() { return 1; }\n" + "shift 5\n".join(qc["_RUN"].split("shift 5\n")[1:]).split("watch() {")[0].replace("/proc/", P + "/") + "echo $(below 7) at $(born 12) and $(born 13)\n")

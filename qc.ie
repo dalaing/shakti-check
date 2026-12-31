@@ -4986,15 +4986,15 @@ _OFTEN : 1000            # after so many examples the parent is told of one, how
 # it may be found the same, 0 for any; and which it is. The child is stopped, with the processes below it, when that is
 # too many, and when the parent is gone, or the shell that waits for it.
 # A process is known by its number and the time when it began, which the child writes down first of all: once it has ended, the number may be any other's.
-# With "try" for $5 nothing is started, and the status says whether processes can be found here; "stop" stops the child that is there.
+# With "try" for $5 nothing is started, and the status says whether processes can be found here; "stop" stops the child that is there, and says whether it has ended.
 _RUN : """d=$1 exe=$2 step=$3 mark=$4 out=$5
 shift 5
 pp=$PPID
-born='born() { x=; { read -r x < "/proc/$1/stat"; } 2>/dev/null; if [ -n "$x" ]; then set -- ${x##*) }; echo ${20}; else echo $(TZ=UTC0 LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null); fi; }'
+born='born() { x=; { read -r x < "/proc/$1/stat"; } 2>/dev/null; if [ -n "$x" ]; then set -- ${x##*) }; [ "$1" = Z ] || echo ${20}; else echo $(TZ=UTC0 LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null); fi; }'
 eval "$born"
 all() {
     [ -r /proc/self/stat ] || { ps -A -o pid= -o ppid=; return; }
-    for f in /proc/[0-9]*/stat; do { read -r x < "$f"; } 2>/dev/null && { set -- ${x##*) }; echo "${x%% *} $2"; }; done
+    for f in /proc/[0-9]*/stat; do { x=; while read -r l; do x="$x$l"; done < "$f"; } 2>/dev/null && { set -- ${x##*) }; echo "${x%% *} $2"; }; done
 }
 below() {
     all | awk -v r="$1" '{ k[$2] = k[$2] " " $1 }
@@ -5004,11 +5004,12 @@ below() {
 under() { case " $(echo $(below "$1")) " in *" $2 "*) ;; *) return 1 ;; esac; }
 lives() { p= at=; read -r p at < "$d/pid"; [ -n "$at" ] && [ "$(born "$p")" = "$at" ]; }
 fell() {
+    i=0
     lives || return
     kill -STOP "$p"
     kill -9 "$p" $(below "$p")
-    i=0                                 # it is over when the child has ended: the directory, which says who it is, stays until then
-    while lives && [ $i -lt 5 ]; do sleep 1 & s=$!; wait $s; i=$((i + 1)); done
+    # it is over when the child has ended: the directory, which says who it is, stays until then
+    while lives && [ $i -lt 5 ]; do sleep 1 & s=$!; wait $s; s=; i=$((i + 1)); done
 }
 stuck() {
     # The child does not end, or is not to be found, and the parent is not to wait for ever. $$ is the shell that this one was started by, and no other's: what is started here is below it
@@ -5037,7 +5038,7 @@ watch() {
             if [ "$most" -gt 0 ] && [ "$n" -ge "$most" ]; then
                 [ $late = 0 ] && echo > "$d/time"
                 fell
-                late=$((late + 1)) step=1
+                late=$((late + 1 + i)) step=1
                 [ $late -le 10 ] || [ -f "$d/rc" ] || stuck
             fi ;;
         *) n=0 was= ;;
@@ -5046,11 +5047,11 @@ watch() {
 }
 child() {
     # (the exec, so that a shell that says how its process died, as dash does, says it to nobody)
-    { (exec 2>&3 3>&-; exec sh -c "$born"'; echo $$ $(born $$) > "$0/pid"; exec "$@"' "$d" "$exe" "$@"); echo $? > "$d/rc"; } 3>&2 2>/dev/null </dev/null
+    { (exec 2>&3 3>&-; exec sh -c "$born"'; echo $$ $(born $$) > "$0/pid" && exec "$@"' "$d" "$exe" "$@"); echo $? > "$d/rc"; } 3>&2 2>/dev/null </dev/null
 }
 case $out in
 try) [ -n "$(born $$)" ] && under "$PPID" $$; exit ;;
-stop) fell; exit ;;
+stop) [ -s "$d/pid" ] || sleep 1; fell; ! lives; exit ;;
 esac
 export QC_CHILD="$d"
 watch >/dev/null 2>&1 </dev/null & w=$!
@@ -5291,12 +5292,16 @@ def _claimed(args):
     d : getenv("QC_CHILD")
     if type(d) != "str" or d = "":
         return None
+    if not path_exists(d + "/job"):     # the run that it was started for is over: to go on would be to run it all again, as a parent
+        print("qc: crash: the run that this process belongs to has ended")
+        exit(1)
     _C["dir"] : d
     j : _got("job")
-    # an empty one was taken: this process was started by the code under test. And another script has nothing to do with it.
-    if _none(j) or j["argv"][0] != args[0]:
-        return None
-    if show(j["argv"]) != show(args):   # to go on as a parent would start processes without end
+    if _none(j) or show(j["argv"]) != show(args):
+        # Without a job for it, only a process that the code under test started may be a parent: it is not the one that the parent did, and
+        # the job was taken, or is another script's. The child itself would start processes without end.
+        if (_none(j) or j["argv"][0] != args[0]) and _sh("read -r p x <" + _shq(d + "/pid") + " && [ \"$p\" != $PPID ]") = 0:
+            return None
         raise "qc: crash: the script gives its suite another argv when it is run again; give it the argv that the script has"
     _put_("job", "")
     _C["job"] : j
@@ -5550,14 +5555,14 @@ def _start(p, do, i, job, lim):
         a : a + " " + _shq(x)
     _sh("set -- " + _shq(_C["dir"]) + " " + _shq(p["exe"]) + " " + f"{p['base']['step']:.3f}" + " " + p["base"]["mark"] + " " + {"run": "show", "pin": "keep", "shrink": "keep"}.get(do, "drop") + a + "; . " + _shq(p["dir"] + "/run.sh"))
     f : _C["dir"] + "/"
-    if path_exists(f + "stuck"):
-        raise "qc: crash: an example of " + repr(job["name"]) + " took longer than its limit, and its process could not be stopped; it may still be running"
-    t : read(f + "rc") if path_exists(f + "rc") else "none"
+    if not path_exists(f + "rc"):       # the shell that waited for the child was stopped, and the directory must not go before the child does
+        ended : _sh("set -- " + _shq(_C["dir"]) + " - - - stop; . " + _shq(p["dir"] + "/run.sh") + " 2>/dev/null") = 0
+        if path_exists(f + "stuck"):
+            raise "qc: crash: an example of " + repr(job["name"]) + " took longer than its limit, and its process could not be stopped; it may still be running"
+        raise "qc: crash: how the script ended is not known, as the shell that waited for it was stopped" + ("" if ended else "; the script could not be, and may still be running")
+    t : read(f + "rc")
     if not path_exists(f + "go"):
-        raise "qc: crash: the script did not come to its suite when it was run again (" + ("exit status " + t.strip() if t != "none" else "it could not be started") + ")"
-    if t = "none":                      # its watcher may come too late, as the directory goes
-        _sh("set -- " + _shq(_C["dir"]) + " - - - stop; . " + _shq(p["dir"] + "/run.sh") + " 2>/dev/null")
-        raise "qc: crash: how the script ended is not known, as the shell that waited for it was stopped"
+        raise "qc: crash: the script did not come to its suite when it was run again (exit status " + t.strip() + ")"
     rc : int(t.strip())
     if path_exists(f + "time"):
         return ["time", lim]
