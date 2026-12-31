@@ -59,7 +59,7 @@ for a in [["--seed", "1"], ["--seed", "2"], ["--shrinks", "0"]]:
 T("xcrash: nor in the runs after, as it is the failure that is saved", r)
 # the failure is not looked for again: another process may not have it, and to draw its input once more may end this one
 o : h.child(START + "warm : []\n" + law("warms", "qc.ints(0, 9)", "warm.append(x)\nreturn True") + law("cold", "qc.ints(0, 1000)", "if x >= 470 and x < 500:\n    exit(3)\nreturn x < 500 or len(warm) = 0", X).replace("import qc", "") + END, "--seed", "9")
-T("xcrash: nor when the failure needs what ran before", catenate([o["code"] = 1], has(o, "FAIL cold: falsified, not dying as F9", "x: 769", "not shrunk: the process ended before that was done")))
+T("xcrash: nor when the failure needs what ran before", catenate([o["code"] = 1], has(o, "FAIL cold: falsified, not dying as F9", "x: 576", "shrinking stopped: the process ended before it was done")))
 SHOWN : "seen : {}\ndef g():\n    n : qc.draw(qc.ints(0, 1000))\n    seen[str(n)] : seen.get(str(n), 0) + 1\n    if n > 10 and seen[str(n)] = 2:\n        exit(3)\n    return n\n" + law("shown", "g", "return x < 11", X).replace("import qc", "")
 r : []
 for a in [[], ["--shrinks", "0"]]:
@@ -73,6 +73,19 @@ for a in [[], ["--shrinks", "0"]]:
     o : h.child("import qc\nqc.cfg[\"db\"] : \"" + path_join(D, "db4") + "\"\n" + SHOW + law("noted", "qc.ints(0, 1000)", "qc.note(\"boom\")\nreturn x < 11", X).replace("import qc", "") + "qc.main(argv)\n", "--crash", *a)
     r.append(o["code"] = 1 and min(has(o, "FAIL noted: falsified, not dying as F9", "     x: ", "rerun: ")))
 T("xcrash: nor when it dies as a note is shown", r)
+# what the shrinker had found by then is told and saved; when the process ended as that was written, the first input is
+FAR : "if len(xs) = 2:\n    END\nreturn len(xs) < 2"
+def far(end, *args):
+    return h.child("import qc\nqc.cfg[\"db\"] : \"" + path_join(D, "db6") + "\"\n" + law("far", "qc.lists(qc.ints(0, 1000), 0, 60)", FAR.replace("END", end), X).replace("import qc", "").replace("(x)", "(xs)") + "qc.main(argv)\n", "--crash", *args)
+o : far("exit(3)", "--seed", "1")
+T("xcrash: the simplest input that was found by then", catenate([o["code"] = 1], has(o, "FAIL far: falsified, not dying as F9", "1 shrink (1 attempt, seed 1)", "xs: [0, 0, 0]", "shrinking stopped: the process ended before it was done", "[1, 0, 1, 0, 1, 0, 0])")))
+o : far("exit(3)", "--seed", "2")
+T("xcrash: and it is what is saved", has(o, "saved by an earlier run", "xs: [0, 0, 0]"))
+sh("rm -r '" + path_join(D, "db6") + "'")
+for t in ["", "{\"choices\": [1, 0,"]:
+    o : far("write(getenv(\"QC_CHILD\") + \"/less0\", " + repr(t) + ")\n    exit(3)", "--seed", "1")
+    T("xcrash: the first input, when what came after is not whole: " + t, catenate([o["code"] = 1], has(o, "FAIL far: falsified, not dying as F9", "0 shrinks (0 attempts", "not shrunk: the process ended before that was done")))
+    sh("rm -r '" + path_join(D, "db6") + "'")
 DEEP : "def g():\n    n : qc.draw(qc.ints(10, 1000, 10))\n    d : [1]\n    for i in range(1500 if n > 11 else n):\n        d : {\"k\": d}\n    return d\ndef deep(d):\n    n : 0\n    while type(d) = \"dict\":\n        d : d[\"k\"]\n        n : n + 1\n    return n\n"
 o : run(DEEP + law("deep", "g", "return deep(x) < 11").replace("import qc", ""))
 T("an input that is too deep to show is shrunk to one that is not", has(o, "FAIL falsified after", "x: {\"k\": {", "[11])"))

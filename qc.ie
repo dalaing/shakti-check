@@ -3560,7 +3560,7 @@ def _outcome_of(o, res):
 def _result(x):
     """A result, all there is to say of a run, with the fields of x."""
     r : {"ok": False, "why": "ok", "stop": "n", "n": 0, "shrinks": 0, "attempts": 0, "seed": None,
-         "x": None, "args": None, "err": "", "notes": [], "trace": None, "told": [], "diff": None, "cover": [], "unran": [],
+         "x": None, "args": None, "err": "", "notes": [], "trace": None, "diff": None, "cover": [], "unran": [],
          "choices": None, "size": 0, "settings": {}, "hist": [], "disc": {}, "known": {},
          "stale": False, "flaky": False, "saved": False, "hint": "", "first": "", "unfinished": "", "unsaved": "", "secs": 0.0}
     for k, v in x:
@@ -3953,6 +3953,8 @@ def _test(c):
             s["ns"] : s["ns"] + 1
             s["idle"] : 0
             s["hist"].append({"attempt": s["na"], "pass": s["pass"], "choices": len(e["C"])})
+            if _C["do"] = "run":        # in a file of its own: the process may end as it is written
+                _put_("less" + str(_C["i"]), json_dumps({"choices": s["c"], "size": s["size"], "err": o["err"], "diff": o["D"], "shrinks": s["ns"], "attempts": s["na"]}))
     return ok
 
 def _try(c):
@@ -4931,7 +4933,7 @@ def _reportfailure(r, c, after, sd):
         for k, v in r["x"]:
             for l in _lines(str(k), v, c["rows"]):
                 out.append(l)
-    for l in r["told"]:                 # by another process, of an example that is not to be drawn in this one
+    for l in r.get("told", []):         # by another process, of an example that is not to be drawn in this one
         out.append(l)
     if r["err"] != "false":
         out.append(r["err"])
@@ -5720,6 +5722,7 @@ def _parent(p, v):
                 x["c"][a] : b
             for a, b in r["known"]:
                 _K["hits"][a] : _K["hits"].get(a, 0) + b
+            _asfar(i, r, x["c"])
             _showing(p, i, r, bad["keep"], x["c"]["limit"])
         else:
             r : _autopsy(p, i, at["seed"], h, x["c"])
@@ -5738,7 +5741,7 @@ def _autopsy(p, i, sd, h, c):
     t0 : clock()
     lim : c["limit"]
     # died: how; told: the lines for its inputs, steps and notes; odd: what is strange about it; least: are there more tests than n?
-    res : _result({"why": "died", "stop": "fail", "seed": sd, "size": c["size"], "died": _how(h), "odd": "", "least": False})
+    res : _result({"why": "died", "stop": "fail", "seed": sd, "size": c["size"], "died": _how(h), "told": [], "odd": "", "least": False})
     # the run told of an example at every _OFTEN of them, so it died at that one or among the next so many
     b : _beaten()
     k : 0
@@ -5805,9 +5808,29 @@ def _autopsy(p, i, sd, h, c):
     res["secs"] : clock() - t0
     return res
 
+def _asfar(i, r, c):
+    """Put the simplest input that the shrinker had found, before the process ended, in the place of the first one, and save it."""
+    less : None
+    try:
+        less : _got("less" + str(i))
+    except as e:
+        less : None                     # it ended as this was written
+    if _none(less):
+        return None
+    for k, x in less:
+        r[k] : x
+    r["choices"] : _prefix(r["choices"])
+    r["settings"] : _kept(c, r["size"])
+    r["unfinished"] : "shrinking stopped: the process ended before it was done"
+    f : _dbfile(c)
+    if not _none(f):
+        r["unsaved"] : _dbwrite(c, f, r)
+    return None
+
 def _showing(p, i, res, keep, lim):
     """Run the example of res once more in a process of its own, which writes down what there is to show of it, as far as it gets; gives how that ended."""
     h : _start(p, "last", i, {"seed": res["seed"], "keep": keep, "p": res["choices"], "size": res["size"], "mode": 1}, lim)
+    res["told"] : []
     for f in ["args", "steps", "notes"]:
         x : _got(f)
         if not _none(x):
