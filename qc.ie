@@ -42,7 +42,6 @@ _SETTINGS : cfg.keys()
 
 _MAX : 9223372036854775807
 _MIN : -9223372036854775807 - 1
-_FULL : [_MIN, _MAX, 0]
 _BIT : [0, 1, 0]
 _ON : [1, 1, 1]
 _OFF : [0, 0, 0]
@@ -3605,36 +3604,54 @@ def _attempt(p, mode):
 
 def _take(o):
     """The example just run becomes the current one."""
-    s : _S
     e : _E
-    s["c"] : e["C"]
-    s["r"] : e["R"]
-    s["spans"] : e["S"]
-    s["dead"] : e["V"]
-    s["key"] : show(e["C"])
-    s["o"] : o
-    s["wide"] : None
-    s["chains"] : None
-    s["who"] : None
-    s["gos"] : None
+    _S["o"] : o
+    return _current(e["C"], e["R"], e["S"], e["V"])
+
+def _current(c, r, spans, dead):
+    """The example that is being shrunk: its choices, their ranges, and what _wide, _chains, _who and _gos find out when they are asked."""
+    s : _S
+    s["c"] : c
+    s["r"] : r
+    s["spans"] : spans
+    s["dead"] : dead
+    s["key"] : show(c)
+    for k in ["wide", "chains", "who", "gos"]:
+        s[k] : None
     return None
 
-def _shrink(gen, call, c, bad, res):
+def _shrinker(gen, call, c, secs, na):
+    """Ready to shrink, with the settings c, for so many seconds, after na attempts."""
     s : _S
     s["gen"] : gen
     s["call"] : call
     s["max"] : c["shrinks"]
-    s["secs"] : c["secs"]
+    s["secs"] : secs
     s["t0"] : clock()
     s["same"] : c["same"]
-    s["kind"] : _fault(bad)
-    s["na"] : 0
+    s["na"] : na
     s["ns"] : 0
     s["idle"] : 0
     s["seen"] : {}
     s["hist"] : []
     s["pass"] : ""
     s["alt"] : None
+    return s
+
+def _round():
+    """Do the passes ask the same questions again and again? One that did would never end, and would spend no attempts, since the answers are
+    known. None should, and this is for the one that does: so many questions with nothing gained are the end of it."""
+    return _S["idle"] > _IDLE + 10 * _S["max"]
+
+def _stopped(why, x):
+    """What the report says when shrinking ended with more to try."""
+    return {"round": f"shrinking went round in {x} and was stopped: a fault in qc",
+            "shrinks": f"shrinking stopped at its limit of {x} attempts; a larger setting shrinks may find a simpler input",
+            "secs": f"shrinking stopped when it had taken as long as the setting secs, {x}; a larger one may find a simpler input"}[why]
+
+def _shrink(gen, call, c, bad, res):
+    s : _shrinker(gen, call, c, c["secs"], 0)
+    s["kind"] : _fault(bad)
     _E["sp"] : True
     # The same choices must fail again, or the property is not a function of them. They are run at the full
     # size, where `recheck` will run them; a generator that reads the size may need the one it was drawn at.
@@ -3665,12 +3682,12 @@ def _shrink(gen, call, c, bad, res):
     o : _attempt(s["c"], 1)
     res["flaky"] : o["st"] != "fail" or not _alikefault(o, _fault(s["o"]))
     if s["max"] > 0:
-        if s["idle"] > _IDLE + 10 * s["max"]:
-            res["unfinished"] : "shrinking went round in the pass " + s["pass"] + " and was stopped: a fault in qc"
+        if _round():
+            res["unfinished"] : _stopped("round", "the pass " + s["pass"])
         elif s["na"] >= s["max"]:
-            res["unfinished"] : "shrinking stopped at its limit of " + str(s["max"]) + " attempts; a larger setting shrinks may find a simpler input"
+            res["unfinished"] : _stopped("shrinks", s["max"])
         elif _late():
-            res["unfinished"] : "shrinking stopped when it had taken as long as the setting secs, " + str(s["secs"]) + "; a larger one may find a simpler input"
+            res["unfinished"] : _stopped("secs", s["secs"])
     res["shrinks"] : s["ns"]
     res["attempts"] : s["na"]
     res["hist"] : s["hist"]
@@ -3719,7 +3736,7 @@ def _test(c):
     """Does the candidate fail as the original did? If it is simpler too it becomes the current one."""
     s : _S
     s["idle"] : s["idle"] + 1
-    if s["idle"] > _IDLE + 10 * s["max"]:
+    if _round():
         return False
     c : _canon(c)
     k : show(c)
@@ -3759,13 +3776,11 @@ def _try(c):
     _test(c)
     return _S["ns"] > n
 
-# A pass that asks the same questions again and again would never end, and would spend no attempts, since the answers are
-# known. None should, and this is for the one that does: so many questions with nothing gained are the end of it.
-_IDLE : 20000
+_IDLE : 20000                           # see _round
 
 def _spent():
     s : _S
-    return s["na"] >= s["max"] or s["idle"] > _IDLE + 10 * s["max"] or _late()
+    return s["na"] >= s["max"] or _round() or _late()
 
 def _late():
     """Has shrinking had as long as the setting `secs` gives the run?"""
@@ -3899,30 +3914,37 @@ def _p_blocks():
         i : i + 1
     return None
 
-def _block_drop(i, most):
-    """Drop chunks of a block, by halves, down to one part in `most`. It is never made shorter than its range allows."""
-    s : _S
-    g : 2
+def _halves(g, most, few, things, try_):
+    """Drop or simplify things in runs, by halves: try_ does it to a run of them, and says whether that was taken. things() lists those there
+    are now, none for no more. It begins with one part in g, and ends at one part in `most`, or when runs of `few` get nowhere."""
+    g0 : g
     while not _spent():
-        b : s["c"][i]["b"]
-        n : len(b)
-        free : n - s["r"][i][3]
-        if free < 1 or g > 2 * n or g > most:
+        xs : things()
+        n : len(xs)
+        if n = 0 or g > 2 * n or g > most:
             return None
-        at : max(1, n // g)
-        w : min(at, free)
+        w : max(1, n // g)
         hit : False
         a : 0
         while a < n and not hit and not _spent():
-            hit : _try(_set1(s["c"], i, {"b": catenate(b[:a], b[a + w:])}))
-            a : a + at
+            hit : try_(xs[a:a + w])
+            a : a + w
         if hit:
-            g : max(2, g - 1)
-        elif at = 1:
+            g : max(g0, g - 1)
+        elif w <= few:
             return None
         else:
             g : g * 2
     return None
+
+def _block_drop(i, most):
+    """Drop chunks of a block, by halves, down to one part in `most`. It is never made shorter than its range allows."""
+    s : _S
+    free : lambda: len(s["c"][i]["b"]) - s["r"][i][3]
+    def drop(ks):
+        b : s["c"][i]["b"]
+        return _try(_set1(s["c"], i, {"b": catenate(b[:ks[0]], b[ks[0] + min(len(ks), free()):])}))
+    return _halves(2, most, 1, lambda: range(len(s["c"][i]["b"]) if free() > 0 else 0), drop)
 
 def _p_items():
     """Small chunks of a block dropped, and the items that are not at the origin, each by itself. It comes last:
@@ -3965,29 +3987,17 @@ def _block_near(i, o):
 
 def _block_chunks(i, o):
     """Runs of items to the origin, by halves: of the places that are not there yet, so that it is few attempts
-    when few items matter, however long the block."""
+    when few items matter, however long the block. One at a time is for _p_items."""
     s : _S
-    g : 2
-    while not _spent():
+    def simplify(ks):
+        b : s["c"][i]["b"][:]
+        for k in ks:
+            b[k] : o
+        return _try(_set1(s["c"], i, {"b": b}))
+    def far():
         ks : _off(i, o)
-        n : len(ks)
-        if n < 2 or g > 2 * n:
-            return None
-        w : max(1, n // g)
-        hit : False
-        a : 0
-        while a < n and not hit and not _spent():
-            b : s["c"][i]["b"][:]
-            for k in ks[a:a + w]:
-                b[k] : o
-            hit : _try(_set1(s["c"], i, {"b": b}))
-            a : a + w
-        if hit:
-            g : max(2, g - 1)
-        elif w <= 8:                    # one at a time is for _p_items
-            return None
-        else:
-            g : g * 2
+        return ks if len(ks) > 1 else range(0)
+    return _halves(2, _MAX, 8, far, simplify)
 
 def _block_item(i, k, o):
     s : _S
@@ -4033,34 +4043,28 @@ def _p_plain():
     while j < len(_chains()) and not _spent():
         ch : _chains()[j]
         if ch[0][2] = l and len(ch) > 3:
-            g : 1
-            n : len(s["c"])
-            while not _spent() and len(s["c"]) = n:
-                ks : []
-                for x in ch:
-                    if _fancy(x):
-                        ks.append(x)
-                if len(ks) = 0 or g > 2 * len(ks):
-                    break
-                w : max(1, len(ks) // g)
-                a : 0
-                hit : False
-                while a < len(ks) and not hit and not _spent():
-                    c : s["c"][:]
-                    for x in ks[a:a + w]:
-                        for i in range(x[0] + 1, x[1]):
-                            if type(c[i]) = "int":
-                                c[i] : s["r"][i][2]
-                    hit : _try(c)
-                    a : a + w
-                if hit:
-                    g : max(1, g - 1)
-                elif w <= 8:
-                    break
-                else:
-                    g : g * 2
+            _plain(ch, len(s["c"]))
         j : j + 1
     return None
+
+def _plain(ch, n0):
+    """The items ch of one list, while there are n0 choices: with another number they are no longer where they were."""
+    s : _S
+    def fancy():
+        ks : []
+        if len(s["c"]) = n0:
+            for x in ch:
+                if _fancy(x):
+                    ks.append(x)
+        return ks
+    def simplify(ks):
+        c : s["c"][:]
+        for x in ks:
+            for i in range(x[0] + 1, x[1]):
+                if type(c[i]) = "int":
+                    c[i] : s["r"][i][2]
+        return _try(c)
+    return _halves(1, _MAX, 8, fancy, simplify)
 
 def _fancy(x):
     """Is a choice of this item not at its origin, the one that says there is an item aside?"""
@@ -4730,12 +4734,8 @@ def _report(r, c):
         if r["err"] != "false":
             out.append(r["err"])
         if not _none(r["trace"]) and (len(r["trace"]) > 0 or _failure(r["err"])):
-            rows : []
-            for s in r["trace"]:
-                rows.append([str(s["step"]), str(s["cmd"]), _brief(s["arg"], 40), _brief(s["res"], 40),
-                             _brief(s["model"], 40), "ok" if s["ok"] else "<-"])
-            for l in _columns(["step", "cmd", "arg", "res", "model", ""], rows, max(c["rows"], len(rows) if len(rows) < 100 else 100)):
-                out.append("  " + l)
+            for l in _steprows(r["trace"], c["rows"]):
+                out.append(l)
         if not _none(r["diff"]):
             rows : []
             for d in r["diff"]:
@@ -4756,10 +4756,7 @@ def _report(r, c):
         if r["stale"]:
             out.append(_STALE)
         if c["rerun"]:
-            x : ""
-            for k, v in r["settings"]:
-                x : x + ", " + k + ":" + str(v)
-            out.append("rerun: qc.again()  or  qc.recheck(gen, prop, " + rerun(r["choices"]) + x + ")")
+            out.append("rerun: qc.again()  or  " + _rerunof(r))
     if r["stale"] and _STALE not in out:
         out.append(_STALE)
     if len(r["cover"]) > 0:
@@ -4774,6 +4771,13 @@ def _report(r, c):
 def rerun(choices):
     """Choices as the rerun line writes them."""
     return "[]" if len(choices) = 0 else source(choices)
+
+def _rerunof(r):
+    """The call that runs the failure r once more."""
+    x : ""
+    for k, v in r["settings"]:
+        x : x + ", " + k + ":" + str(v)
+    return "qc.recheck(gen, prop, " + rerun(r["choices"]) + x + ")"
 
 # ---- crashes ---------------------------------------------------------------------------------------------------
 # With `crash`, the process that the user started (the parent) runs no property. It starts the same script again,
@@ -4889,16 +4893,23 @@ def _got(name):
 
 # in the child, before and after an example
 
-def _ofwhich():
-    """The example, for the parent: each property counts from 1, so its number is in it too."""
-    return str(_C["i"]) + ":" + str(_C["k"])
-
-def _beat(what):
+def _beat(what, more:0, mark:""):
+    """Tell the parent what goes on, as _RUN has it: what, at how many looks (`more` than the limit makes), the property and the example, and the number of tests. A mark
+    makes the same example another, for the limit. Unless it is a run that is told of, the next example is told of at once."""
     c : _C
-    _put_("beat", what + " " + str(c["most"]) + " " + _ofwhich() + " " + str(c["n"]) + "\n")
-    c["t"] : clock()
+    _put_("beat", what + " " + str(c["most"] + more) + " " + str(c["i"]) + ":" + str(c["k"]) + mark + " " + str(c["n"]) + "\n")
+    c["t"] : clock() if what = "run" and mark = "" else -1.0e9
     c["told"] : c["k"]
     return None
+
+def _beaten():
+    """What the last child told, once it is dead: {"i": its property, "k": the example, "n": the tests}."""
+    f : _C["dir"] + "/beat"
+    t : _raised(read(f)).strip().split(" ") if path_exists(f) else []
+    if len(t) < 4:
+        return {"i": -1, "k": 0, "n": 0}
+    b : re_sub("[+]$", "", t[2]).split(":")
+    return {"i": int(b[0]), "k": int(b[1]), "n": int(t[3])}
 
 def _began():
     c : _C
@@ -4937,21 +4948,18 @@ def _ended(r):
         c["n"] : c["n"] + 1
     if not c["lazy"]:
         _beat("idle")
-        c["t"] : -1.0e9
     return None
 
 def _asking():
     """User code is about to run outside an example: a property asked for its parameters, or an input drawn once more."""
     if _C["do"] != "":
-        _put_("beat", "run " + str(_C["most"]) + " " + _ofwhich() + "+ " + str(_C["n"]) + "\n")
-        _C["t"] : -1.0e9
+        _beat("run", 0, "+")
     return None
 
 def _rest():
     """The examples are over for now: what follows may take as long as it likes."""
     if _C["do"] != "":
         _beat("idle")
-        _C["t"] : -1.0e9
     return None
 
 def _keptfor(f, name):
@@ -4989,7 +4997,7 @@ def _slowed(t):
     c["slow"] : c["slow"] + t
     n : int(c["slow"] / c["step"]) - was
     if n > 0 and c["most"] > 0:
-        _put_("beat", "run " + str(c["most"] + was + n) + " " + _ofwhich() + "\n")
+        _beat("run", was + n)
     return None
 
 def _trace():
@@ -5023,9 +5031,9 @@ def _traced():
 
 def _tells(name, f):
     """Write down what f gives, a list of lines. The example waits, and that is not of its time."""
-    _put_("beat", "hold 0 " + _ofwhich() + "\n")
+    _beat("hold")
     _put_(name, json_dumps({"t": "\n".join(f())}))
-    _put_("beat", "run " + str(_C["most"]) + " " + _ofwhich() + "\n")
+    _beat("run")
     return None
 
 def _tellargs(x):
@@ -5264,40 +5272,23 @@ def _onward(prev, gear):
 
 def _shrinkon(gen, call, c, j):
     """Shrink from where the parent has got to: once round the passes with nothing dead is the end of it."""
-    s : _S
-    s["gen"] : gen
-    s["call"] : call
-    s["max"] : c["shrinks"]
-    s["secs"] : j["secs"]
-    s["t0"] : clock()
-    s["same"] : c["same"]
-    s["na"] : j["na"]
-    s["ns"] : 0
-    s["idle"] : 0
-    s["hist"] : []
-    s["alt"] : None
+    s : _shrinker(gen, call, c, j["secs"], j["na"])
     s["size"] : j["size"]
-    s["seen"] : {}
     s["fatal"] : {}
     for x in j["seen"]:
         s["seen"][x[0]] : x[1]
         s["fatal"][x[0]] : True
     b : j["best"]
-    s["c"] : _prefix(b["C"])
-    s["r"] : []
+    rs : []
     for x in b["R"]:
-        s["r"].append(x)
-    s["spans"] : []
+        rs.append(x)
+    ss : []
     for x in b["S"]:
-        s["spans"].append([x[0], x[1], _lbl(x[2]), x[3], x[4]])
-    s["dead"] : {}
+        ss.append([x[0], x[1], _lbl(x[2]), x[3], x[4]])
+    dead : {}
     for k, x in b["V"]:
-        s["dead"][int(k)] : x
-    s["key"] : show(s["c"])
-    s["wide"] : None
-    s["chains"] : None
-    s["who"] : None
-    s["gos"] : None
+        dead[int(k)] : x
+    _current(_prefix(b["C"]), rs, ss, dead)
     s["from"] : j["from"]
     s["gear"] : 0
     _onward(None if _none(j["prev"]) else _prefix(j["prev"]), j["gear"])
@@ -5305,7 +5296,7 @@ def _shrinkon(gen, call, c, j):
         s["from"] : (j["from"] + i) % len(_PASSES)
         if not _spent():
             _PASSES[s["from"]]()
-    _put_("left", json_dumps({"na": s["na"], "stuck": s["idle"] > _IDLE + 10 * s["max"]}))
+    _put_("left", json_dumps({"na": s["na"], "stuck": _round()}))
     return None
 
 # the parent
@@ -5499,12 +5490,11 @@ def _autopsy(p, i, sd, h, c):
            "choices": None, "size": c["size"], "settings": {}, "hist": [], "disc": {}, "known": {},
            "stale": False, "flaky": False, "saved": False, "hint": "", "unfinished": "", "unsaved": "", "died": _how(h), "secs": 0.0, "told": [], "odd": "", "least": False}
     # the run told of an example at every _OFTEN of them, so it died at that one or among the next so many
-    t : path_exists(_C["dir"] + "/beat")
-    t : _raised(read(_C["dir"] + "/beat")).strip().split(" ") if t else []
-    b : re_sub("[+]$", "", t[2]).split(":") if len(t) > 3 else ["", ""]
-    here : b[0] = str(i)                # and not one of the property before
-    k : int(b[1]) if here else 0
-    res["n"] : int(t[3]) if here else 0
+    b : _beaten()
+    k : 0
+    if b["i"] = i:                      # and not one of the property before
+        k : b["k"]
+        res["n"] : b["n"]
     p0 : _got("saved" + str(i))
     h1 : _start(p, "find", i, {"seed": sd, "from": k, "saved": p0}, lim)
     if not _alikedeath(h, h1, c["same"]):
@@ -5594,9 +5584,9 @@ def _whittle(p, i, sd, h, now, c, keep, best, res):
         left : None if _none(secs) else secs - (clock() - t0)
         end : ""
         if not _none(left) and left <= 0:
-            end : "shrinking stopped when it had taken " + _seconds(secs) + ("; the setting secs says how long it may" if _none(c["secs"]) else ", the setting secs; a larger one may find a simpler input")
+            end : "shrinking stopped when it had taken " + _seconds(secs) + "; the setting secs says how long it may" if _none(c["secs"]) else _stopped("secs", secs)
         elif na >= c["shrinks"]:
-            end : "shrinking stopped at its limit of " + str(na) + " attempts; a larger setting shrinks may find a simpler input"
+            end : _stopped("shrinks", c["shrinks"])
         elif lost >= 50:
             end : "shrinking stopped: 50 attempts in a row ended the process, and none was simpler or did so alone"
         else:
@@ -5635,7 +5625,7 @@ def _whittle(p, i, sd, h, now, c, keep, best, res):
             continue
         if end = "":                    # once round and nothing dead, or out of time or attempts
             if x["stuck"]:
-                end : "shrinking went round in circles and was stopped: a fault in qc"
+                end : _stopped("round", "circles")
             elif na >= c["shrinks"] or not _none(secs) and clock() - t0 > secs:
                 continue
         if each or res["shrinks"] = 0:
@@ -5691,10 +5681,7 @@ def _obituary(r, c, after, sd):
         if _none(r["choices"]) or r["flaky"]:
             out.append("rerun: this property with " + sd.replace(" ", ":"))
         if not _none(r["choices"]):
-            x : ""
-            for k, v in r["settings"]:
-                x : x + ", " + k + ":" + str(v)
-            out.append("rerun: qc.recheck(gen, prop, " + rerun(r["choices"]) + x + ")")
+            out.append("rerun: " + _rerunof(r))
     return out
 
 # ---- suites -----------------------------------------------------------------------------------------------------

@@ -159,4 +159,21 @@ x : read(path_join(D, "n"))
 T("a parent that is killed takes its child with it, and leaves nothing", [path_exists(path_join(D, "up")), int(x.split("\n")[0]) < 30, x.split("\n")[1] = ""])
 
 sh("rm -rf '" + D + "'")
+
+# what a child tells of itself is what the parent reads
+def told(p, k, n):
+    c : qc._C
+    c["i"] : p
+    c["k"] : k
+    c["n"] : n
+    for x in [["run", 0, ""], ["idle", 0, ""], ["run", 0, "+"], ["run", 3, ""], ["hold", 0, ""]]:
+        qc._beat(x[0], x[1], x[2])
+        if qc._beaten() != {"i": p, "k": k, "n": n}:
+            return False
+    return True
+d : h._tmp("")
+mkdir(d)
+qc._C["dir"] : d
+T("the last sign of life, as it was given", [qc._beaten() = {"i": -1, "k": 0, "n": 0}, qc.check([qc.ints(0, None), qc.ints(0, None), qc.ints(0, None)], told, v:0, n:50)["ok"]])
+sh("rm -r '" + d + "'")
 h.done()
