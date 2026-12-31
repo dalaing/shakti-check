@@ -353,4 +353,29 @@ T("a pass that goes round is stopped, and the report says so", ["a fault in qc" 
 r : qc.check(qc.lists(qc.ints()), lambda x: len(x) < 5, shrinks:10)
 s : qc.check(qc.lists(qc.ints()), lambda x: len(x) < 5)
 T("and when the attempts run out", ["its limit of 10 attempts" in r["unfinished"], r["unfinished"] in qc.report(r), s["unfinished"] = "", qc.check(qc.ints(), lambda x: x < 5, shrinks:0)["unfinished"] = ""])
+
+# things dropped by halves: what is left is what is needed, and nothing else, whatever it is and wherever it stands
+def halved(need, first):
+    b : {"xs": range(len(need)), "asked": 0}
+    def drop(run):
+        b["asked"] : b["asked"] + 1
+        left : []
+        for i in b["xs"]:
+            if i not in run:
+                left.append(i)
+            elif need[i]:
+                return False
+        b["xs"] : left
+        return True
+    qc._shrinker(None, None, {"shrinks": 100, "same": False}, None, 0)
+    qc._halves(first, 1000000, 1, lambda: b["xs"], drop)
+    want : []
+    for i in range(len(need)):
+        if need[i]:
+            want.append(i)
+    return qc.show(b["xs"]) = qc.show(want) or len(want) = 0 and len(b["xs"]) = 0
+ok : True
+for x in qc.sample([qc.lists(qc.frequency([[4, qc.just(False)], [1, qc.just(True)]]), 0, 60), qc.ints(1, 2)], 200):
+    ok : ok and halved(x[0], x[1])
+T("things that are dropped by halves, down to those that are needed", ok)
 h.done()
