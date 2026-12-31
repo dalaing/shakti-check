@@ -268,7 +268,50 @@ def own(s):
     return r["args"] = [101 if r["err"] = "too long" else 4]
 T("other words are another failure", [h.every(12, own), len(met.keys()) = 2])
 n : lambda t: qc._gist(t, {}, {})
-T("numbers in a message", [n("at -5") = n("at 1e+17"), n("at 5") = n("at nan"), n("at -inf") = n("at .5"), n("[1, 2] at") = n("[-1.5] at"), n("info 1") != n("nanny 1"), n("a 1 b") != n("a 1 c")])
+T("numbers in a message", [n("at -5") = n("at 1e+17"), n("at 5") = n("at nan"), n("at -inf") = n("at .5"), n("[1, 2] at") = n("[-1.5] at"), n("info 1") != n("nanny 1"), n("a 1 b") != n("a b")])
+
+# messages that were one or two before, and which they are now. Those of each group are one, and no two of different groups are.
+# One since the restructuring: got [], got {}, got '' and got 1. A list may shrink to [], a dict to {}, and [1, 2], {"a": 1} and 1 were one: the report has the first message then
+groups : [["expected ')'"], ["expected ','"], ["expected ':'"], ["expected ']'"], ["expected '}'"], ["expected ']', got name"], ["expected ':', got name"], ["unbalanced ("], ["unbalanced )"], ["unbalanced ["], ["unbalanced ]"],
+    ["unexpected \""], ["unexpected '"], ["unexpected '('"], ["unexpected end"], ["bad index 7", "bad index -1"], ["bad index"], ["index 7 out of range", "index 1e9 out of range"], ["index out of range"], ["got [] want {}", "got [1] want {2: 3}"], ["got want"],
+    ["got 1", "got nan", "got inf", "got -1", "got 0", "got [1, 2]", "got []", "got {}", "got {\"a\": 1}", "got ''", "got \"\"", "got list[int]()", "got [[], [1.5]]"], ["got None"], ["table: columns"], ["table columns"], ["a: b"], ["a, b"], ["error 404", "error 500"], ["x = y"], ["x != y"], ["a < b"], ["a > b"],
+    ["v1.x", "v2.x"], ["()"], ["false"], ["5", "1 1", "1, 2"], ["sum(x) differs"], ["sum x differs"], ["1 + 1"], ["lo 1 hi 2"], ["lo hi"], ["Too big"], ["too big"], ["it's"], ["its"], ["ab7"], ["7ab"], ["a 1 b"], ["a b"]]
+wrong : []
+def says_of(t):
+    return {"ph": "prop", "err": t, "x": [["a"]] if t = "got {\"a\": 1}" else [], "drawn": [], "T": None}
+for i in range(len(groups)):
+    for x in groups[i]:
+        for j in range(len(groups)):
+            for y in groups[j]:
+                if qc._alikefault(says_of(x), qc._fault(says_of(y))) != (i = j):
+                    wrong.append(x + " | " + y)
+T("which messages are one: " + "; ".join(wrong), len(wrong) = 0)
+# a value may shrink to an empty one
+def quoting(x):
+    if len(qc.show(x)) >= 0:
+        raise "bad value " + qc.show(x) + " here"
+for g in [qc.lists(qc.ints()), qc.lists(qc.strs("ab")), qc.dicts(qc.strs("ab"), qc.ints()), qc.strs("a1b"), qc.lists(qc.lists(qc.ints())), qc.one_of([qc.ints(5, 9), qc.lists(qc.ints())])]:
+    r : qc.check(g, quoting, n:30, seed:4)
+    T("a message that quotes shrinks to the least there is: " + r["err"], [r["hint"] = "", len(r["choices"]) <= 2])
+def bare(x):
+    raise "bad value " + x + " here"
+T("a str without quotes too", h.smallest(qc.strs("a1b"), bare) = [""])
+# the first message is kept when it tells of a value of another kind
+def kinds_(x):
+    if qc.show(x) not in ["5", "6", "7"] and qc.show(x) != "list[int]()":
+        raise "got " + qc.show(x)
+either : qc.one_of([qc.ints(5, 500), qc.lists(qc.ints(1, 9), 2, 4)])
+seen_ : [0, 0]
+wrong : []
+for sd in range(1, 21):
+    was : qc.check(either, kinds_, seed:sd, shrinks:0)["err"]
+    r : qc.check(either, kinds_, seed:sd)
+    list_ : was[:5] = "got ["
+    seen_[int(list_)] : seen_[int(list_)] + 1
+    if r["err"] != "got 8" or r["first"] != (was if list_ else "") or list_ != ("the first failure said another thing" in "\n".join(qc.report(r))):
+        wrong.append(was + " " + r["err"] + " " + r["first"])
+r2 : qc.check(qc.lists(qc.ints(1, 9), 0, 4), kinds_, seed:3)
+T("the first message, when it was of another kind of value: " + "; ".join(wrong) + str(seen_), [len(wrong) = 0, r2["first"] = "", min(seen_) > 0])
 
 # the rule: messages made alike of two inputs are one failure, and one with another word in it is another
 piece : qc.one_of([qc.ints(), qc.floats(), qc.strs("ab1.", 0, 4), qc.elements(["no", "field", "at 5", "x-1", "it's"]), qc.lists(qc.strs("ab1.", 0, 3), 0, 4), qc.lists(qc.ints(), 0, 4), qc.dicts(qc.strs("ab1.", 0, 3), qc.ints(), 0, 3)])

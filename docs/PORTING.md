@@ -61,10 +61,11 @@ that a listing said to be whole is (`t/whole.ie`).
 - **Verdicts.** `None` passes, so a property may be a run of `assert`s. A property that gives a number or a str is taken for a
   mistake and fails with a message that says so.
 - **Lists of generators are positional, always.** `check([1, 2], prop)` calls `prop(1, 2)`; a constant list needs `just`.
-- **What counts as the same failure**: the phase and the words of the message. Messages often quote the input, so the numbers in one are set
-  aside, the strs of the input that stand in it as words of their own, and the brackets, quotes, commas and colons that lists and dicts are written with. A message that quotes the input in some
-  other way (part of a str, a length in words) still stops the shrinking early; the report then names the simpler
-  failure it saw. `same:False` accepts any failure.
+- **What counts as the same failure**: the phase and the message, but for the values that it tells of. A number, a str of the input that stands
+  there as words of its own, and a list or dict of these, or an empty one, each count as a value, whichever it is; so do several in a row. Every other
+  word and sign counts, and so does where a value stands: `expected ')'` is not `expected ','`, and `bad index 7` is not `bad index`. A message that quotes
+  the input in some other way (part of a str, a length in words) stops the shrinking early; the report then names the simpler failure it saw. Two faults whose messages differ
+  only in a number are taken for one. When the value is of another kind than in the first message, the report has that message too. `same:False` accepts any failure.
 - **The shrinker always ends.** A pass that asks many thousands of questions in a row and gains nothing is stopped, and the report says so: that is a
   fault in the library. That the budget of attempts ran out is said too.
 - **The counterexample is drawn again** from its choices before it is reported, because a property may change its input.

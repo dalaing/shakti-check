@@ -3524,7 +3524,7 @@ def _result(x):
     r : {"ok": False, "why": "ok", "stop": "n", "n": 0, "shrinks": 0, "attempts": 0, "seed": None,
          "x": None, "args": None, "err": "", "notes": [], "trace": None, "diff": None, "cover": [], "unran": [],
          "choices": None, "size": 0, "settings": {}, "hist": [], "disc": {}, "known": {},
-         "stale": False, "flaky": False, "saved": False, "hint": "", "unfinished": "", "unsaved": "", "secs": 0.0}
+         "stale": False, "flaky": False, "saved": False, "hint": "", "first": "", "unfinished": "", "unsaved": "", "secs": 0.0}
     for k, v in x:
         r[k] : v
     return r
@@ -3594,21 +3594,26 @@ def _fault(o):
             _strsin(r[k], ss, [])
     return {"ph": o["ph"], "err": o["err"], "ss": ss}
 
-def _alikefault(o, k):
+def _alikefault(o, k, kinds:False):
     """Is the failure o the one that k, a _fault, is of, for the setting `same`? It is when it came in the same phase with the same message, but
-    for what the messages say of the input."""
+    for what the messages say of the input; with `kinds`, only for values of the same kind there."""
     if o["ph"] != k["ph"]:
         return False
     if o["err"] = k["err"]:
         return True
     ss : _fault(o)["ss"]
-    return _gist(o["err"], ss, k["ss"]) = _gist(k["err"], k["ss"], ss)
+    return _gist(o["err"], ss, k["ss"], kinds) = _gist(k["err"], k["ss"], ss, kinds)
 
-def _gist(t, own, other):
-    """What the message t says, without what it says it of: its numbers, the strs of its input (and those of another, to compare the two: a
-    word of the message can be a str of one of them), and the signs that lists, dicts and quotes are written with are set aside, and the rest is its words.
-    Every number is gone before the strs are looked for, from them too: a str "1" is not to be found in -1."""
+def _gist(t, own, other, kinds:False):
+    """The message t with a mark for each value that it tells of, and everything else as it is. A value is a number, a str of its input (`own`; also of another's, to
+    compare the two), in quotes or not, a list or dict of nothing but values or of nothing, and several with only spaces and commas between. No value is
+    dropped, for where it stands is part of the message. With `kinds` a list and a dict have marks of their own.
+    Every number is found before the strs are looked for, in them too: a str "1" is not to be found in -1."""
     t : _nonum(t)
+    if "" in own or "" in other:        # one without quotes leaves a gap
+        t : " " + t + " "
+        while "  " in t:
+            t : t.replace("  ", " \t ")
     for ss in [own, other]:
         ws : []
         for s in ss:
@@ -3617,10 +3622,18 @@ def _gist(t, own, other):
                     _push(ws, w)
         for w in sorted(ws, key: lambda w: 0 - len(w)):
             t : _without(t, w, "\t")
-    return re_sub("[][(){},:\"' \t\n]+", " ", t).strip()
+    t : re_sub("\"\t*\"|'\t*'", "\t", t)
+    was : ""
+    while t != was:                     # from the inside out
+        was : t
+        t : re_sub("list\\[[a-z0-9]+\\]\\(\\)|\\[[\t\r, \n]*\\]", "\r" if kinds else "\t", t)
+        t : re_sub("\\{[\t\r:, \n]*\\}", "\r\r" if kinds else "\t", t)
+    t : re_sub("\t([, \n]*\t)+", "\t", t)
+    return re_sub("^ | $", "", re_sub(" +", " ", t))
 
 def _nonum(t):
-    """Text with a tab for every number, whatever its sign, its places and its exponent."""
+    """Text with a tab for every number, whatever its sign, its places and its exponent, and no other."""
+    t : re_sub("[\t\r]", " ", t)
     for w in ["nan", "inf"]:
         t : _without(t, w, "0")
     return re_sub("[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][-+]?[0-9]+)?", "\t", t)
@@ -3631,8 +3644,7 @@ def _strsin(x, out, up):
     if len(out) >= 5000:
         return None
     if t = "str":
-        if len(x) > 0:
-            out[x] : True
+        out[x] : True
     elif t = "list":
         for y in x:
             _strsin(y, out, up)
@@ -3760,6 +3772,8 @@ def _shrink(gen, call, c, bad, res):
     res["shrinks"] : s["ns"]
     res["attempts"] : s["na"]
     res["hist"] : s["hist"]
+    if not _alikefault(s["o"], s["kind"], True):
+        res["first"] : bad["err"]
     a : s["alt"]
     if not _none(a):
         if _less(a["C"], a["R"], s["c"], s["r"]):
@@ -4831,6 +4845,8 @@ def _reportfailure(r, c, after, sd):
             out.append(l)
     if r["flaky"]:
         out.append("flaky: the same choices do not fail every time they are run")
+    if r["first"] != "":
+        out.append("the first failure said another thing, before it was shrunk: " + _cut_to(r["first"], 80))
     if r["hint"] != "":
         out.append("a simpler input fails in another way (same:False would take it): " + _cut_to(r["hint"], 80))
     if r["unfinished"] != "":

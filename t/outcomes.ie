@@ -88,7 +88,7 @@ def agree(a, b):
     return qc.eq(qc.outcome(lambda: a // b), qc.outcome(lambda: (a - a % b) // b))
 r : qc.check([qc.ints(0, 9), qc.ints(0, 3)], agree)
 T("outcome: errors compared as answers are", [r["args"] = [0, 0], r["diff"][0]["a"] = "\"division by zero\"", r["diff"][0]["b"] = "\"modulo by zero\""])
-T("each result says all there is to say", sorted(r.keys()) = sorted(["ok", "why", "stop", "n", "shrinks", "attempts", "seed", "x", "args", "err", "notes", "trace", "diff", "cover", "unran", "choices", "size", "settings", "hint", "unfinished", "unsaved", "hist", "disc", "known", "stale", "flaky", "saved", "secs"]))
+T("each result says all there is to say", sorted(r.keys()) = sorted(["ok", "why", "stop", "n", "shrinks", "attempts", "seed", "x", "args", "err", "notes", "trace", "diff", "cover", "unran", "choices", "size", "settings", "hint", "first", "unfinished", "unsaved", "hist", "disc", "known", "stale", "flaky", "saved", "secs"]))
 
 # an error that is caught leaves the size and the depth as they were
 def caught(deep):
