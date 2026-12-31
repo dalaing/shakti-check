@@ -3343,49 +3343,35 @@ def _examples(gen, call, c, t0):
     nd : 0
     bad : None
     more : False
-    listing : True
-    pre : range(0)
-    prev : []
     late : False
+    ls : {"on": True, "all": False, "pre": range(0), "prev": []}    # listing every input, see _listnext
     drawn : 0
     rates : False                       # is a rate asked for? Then only full-size random examples count
-    listed : False                      # was everything listed?
     while _none(bad) and nd <= max(n, tests) * c["disc"] and (tests > 0 or nd <= n + 10 * c["disc"]):
         asked : len(_Q["need"].keys()) > 0
-        if type(pre) = "str":
-            listed : True
-            listing : False
-        if asked and not rates and not listing:
+        if asked and not rates and not ls["on"]:
             _recount()
             rates : True
             drawn : 0
-        if listed and not asked:
+        if ls["all"] and not asked:
             break
-        k : drawn if listed else tests
-        if not listing and k >= n:
+        k : drawn if ls["all"] else tests
+        if not ls["on"] and k >= n:
             if not _open(drawn) or k >= nmax:
                 break
             more : True
         if not _none(c["secs"]) and tests + nd > 0 and clock() - t0 > c["secs"]:
             late : True
             break
-        sz : size if listing or rates else _ramp(size, k + nd, n)
-        if listing:
-            _reset(pre, size, 1)
+        sz : size if ls["on"] or rates else _ramp(size, k + nd, n)
+        if ls["on"]:
+            _reset(ls["pre"], size, 1)
             e["ls"] : True
         else:
             _reset(range(0), sz, 0)
         r : _one(gen, call)
-        if listing:
-            nxt : _advance(prev, pre, n)
-            # an input that is dropped for being too large or too deep is still an input, and was not tried
-            if r["st"] = "disc" and r["why"] != "discard":
-                nxt : None
-            prev : e["R"]
-            if _none(nxt):
-                listing : False
-            else:
-                pre : nxt
+        if ls["on"]:
+            _listnext(ls, r, n)
         if r["st"] = "pass":
             tests : tests + 1
             drawn : drawn + 1
@@ -3401,18 +3387,33 @@ def _examples(gen, call, c, t0):
             bad : r
     # with not one kept, by the time the size has grown and as many again have gone, more would not help
     gaveup : _none(bad) and (nd > max(n, tests) * c["disc"] or (tests = 0 and nd > 0))
-    stop : "n"
+    return {"bad": bad, "stop": _whyended(bad, gaveup, ls["all"], late, more, drawn), "tests": tests, "drawn": drawn, "disc": disc, "hits": hits, "ms": ms}
+
+def _whyended(bad, gaveup, listed, late, more, drawn):
     if not _none(bad):
-        stop : "fail"
-    elif gaveup:
-        stop : "gaveup"
-    elif listed:
-        stop : "exhausted"
-    elif late:
-        stop : "secs"
-    elif more:
-        stop : "nmax" if _open(drawn) else "cover"
-    return {"bad": bad, "stop": stop, "tests": tests, "drawn": drawn, "disc": disc, "hits": hits, "ms": ms}
+        return "fail"
+    if gaveup:
+        return "gaveup"
+    if listed:
+        return "exhausted"
+    if late:
+        return "secs"
+    if more:
+        return "nmax" if _open(drawn) else "cover"
+    return "n"
+
+def _listnext(ls, r, n):
+    """The example r was the one with the choices ls["pre"]: what comes after it. "on" until every input was tried, which is "all", or there are too many."""
+    nxt : _advance(ls["prev"], ls["pre"], n)
+    # an input that is dropped for being too large or too deep is still an input, and was not tried
+    if r["st"] = "disc" and r["why"] != "discard":
+        nxt : None
+    ls["prev"] : _E["R"]
+    ls["all"] : type(nxt) = "str"
+    ls["on"] : not _none(nxt) and not ls["all"]
+    if ls["on"]:
+        ls["pre"] : nxt
+    return None
 
 def _add(counts, names):
     for x in names:
