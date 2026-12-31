@@ -273,17 +273,17 @@ def judged(a, xa, b, xb):
     """What two messages are, of two inputs, whichever comes first: two failures, one, or one whose first message is said."""
     r : []
     for w in [[told(a, xa), told(b, xb)], [told(b, xb), told(a, xa)]]:
-        r.append("two" if not qc._alikefault(w[0], qc._fault(w[1])) else "one" if qc._onlyvalues(w[0], qc._fault(w[1])) else "said")
+        r.append("two" if not qc._alikefault(w[0], qc._fault(w[1])) else "one" if qc._alikefault(w[0], qc._fault(w[1]), True) else "said")
     return r[0] if r[0] = r[1] else "one way " + r[0] + ", the other " + r[1]
 for x in [["at -5", "at 1e+17", "one"], ["at 5", "at nan", "one"], ["at -inf", "at .5", "one"], ["[1, 2] at", "[-1.5] at", "one"], ["info 1", "nanny 1", "two"], ["a 1 b", "a b", "two"]]:
     T("numbers in a message: " + x[0] + " and " + x[1], judged(x[0], [], x[1], []) = x[2])
 
 # messages that were one or two before, and which they are now. Those of each group are one, and no two of different groups are.
-# One since the restructuring: got [], got {}, got '' and got 1. A list may shrink to [], a dict to {}, and [1, 2], {"a": 1} and 1 were one: the report has the first message then.
+# One since the restructuring: got [], got {}, got "" and got 1. A list may shrink to [], a dict to {}, and [1, 2], {"a": 1} and 1 were one: the report has the first message then.
 # So too 5 and 1 + 1, as signs between two values go with them, which may be a list joined by that sign
 groups : [["expected ')'"], ["expected ','"], ["expected ':'"], ["expected ']'"], ["expected '}'"], ["expected ']', got name"], ["expected ':', got name"], ["unbalanced ("], ["unbalanced )"], ["unbalanced ["], ["unbalanced ]"],
     ["unexpected \""], ["unexpected '"], ["unexpected '('"], ["unexpected end"], ["bad index 7", "bad index -1"], ["bad index"], ["index 7 out of range", "index 1e9 out of range"], ["index out of range"], ["got [] want {}", "got [1] want {2: 3}"], ["got want"],
-    ["got 1", "got nan", "got inf", "got -1", "got 0", "got [1, 2]", "got []", "got {}", "got {\"a\": 1}", "got ''", "got \"\"", "got list[int]()", "got [[], [1.5]]"], ["got None"], ["table: columns"], ["table columns"], ["a: b"], ["a, b"], ["error 404", "error 500"], ["x = y"], ["x != y"], ["a < b"], ["a > b"],
+    ["got 1", "got nan", "got inf", "got -1", "got 0", "got [1, 2]", "got []", "got {}", "got {\"a\": 1}", "got \"\"", "got list[int]()", "got [[], [1.5]]"], ["got ''"], ["got None"], ["table: columns"], ["table columns"], ["a: b"], ["a, b"], ["error 404", "error 500"], ["x = y"], ["x != y"], ["a < b"], ["a > b"],
     ["v1.x", "v2.x"], ["()"], ["false"], ["5", "1 1", "1, 2", "1 + 1"], ["sum(x) differs"], ["sum x differs"], ["lo 1 hi 2"], ["lo hi"], ["Too big"], ["too big"], ["it's"], ["its"], ["ab7"], ["7ab"], ["a 1 b"], ["a b"]]
 wrong : []
 def says_of(t):
@@ -295,13 +295,13 @@ for i in range(len(groups)):
                 if qc._alikefault(says_of(x), qc._fault(says_of(y))) != (i = j):
                     wrong.append(x + " | " + y)
 T("which messages are one: " + "; ".join(wrong), len(wrong) = 0)
-for c in [["got 1", "got -1.5", "one"], ["got [1, 2]", "got list[int]()", "one"], ["got {}", "got {1: 2}", "one"], ["got ''", "got \"\"", "one"], ["got 1", "got ''", "said"], ["got []", "got {}", "said"], ["got [1]", "got 1", "said"], ["5", "1 + 1", "said"], ["1", "1, 2", "said"]]:
+for c in [["got 1", "got -1.5", "one"], ["got [1, 2]", "got list[int]()", "one"], ["got {}", "got {1: 2}", "one"], ["got 1", "got \"\"", "said"], ["got []", "got {}", "said"], ["got [1]", "got 1", "said"], ["5", "1 + 1", "said"], ["1", "1, 2", "said"]]:
     T("whether the first message is said: " + c[0] + " and " + c[1], judged(c[0], [], c[1], []) = c[2])
-# what the input has decides what can be read: a str, one that looks like the message's own signs, a list that is joined
-for c in [["bad abc", ["abc"], "bad 5", [5], "said"], ["bad abc", ["abc"], "bad 5", ["5"], "one"], ["x=ab y=c", ["ab", "c"], "x= y=c", ["", "c"], "one"], ["bad ab(", ["ab("], "bad (", ["("], "one"], ["bad '('", ["("], "bad 'a('", ["a("], "one"],
-          ["bad 7 size", [" ", 7], "bad size", [" "], "two"], ["bad ab size", ["ab"], "bad size", [" "], "said"], ["bad ab size", ["ab"], "bad  size", [""], "one"], ["bad ab size", ["ab"], "bad size", [""], "said"],
+# what the input has decides what can be read: a str, one that looks like the message's own signs, a list that is joined. Said for no need now and then, but never not said
+for c in [["bad abc", ["abc"], "bad 5", [5], "said"], ["bad abc", ["abc"], "bad 5", ["5"], "one"], ["x=ab y=c", ["ab", "c"], "x= y=c", ["", "c"], "said"], ["bad ab(", ["ab("], "bad (", ["("], "said"], ["bad ((", ["(("], "bad (", ["("], "said"], ["bad 'ab'", ["ab"], "bad ''", [""], "said"], ["bad '('", ["("], "bad 'a('", ["a("], "said"], ["bad \"(\"", ["("], "bad \"a(\"", ["a("], "one"],
+          ["bad 7 size", [" ", 7], "bad size", [" "], "two"], ["bad ab size", ["ab"], "bad size", [" "], "said"], ["bad ab size", ["ab"], "bad  size", [""], "said"], ["bad ab size", ["ab"], "bad size", [""], "said"],
           ["expected ')'", ["a"], "expected ','", ["b"], "two"], ["expected ')'", [""], "expected ','", [""], "two"], ["expected ')' 5", [""], "expected ',' 7", [""], "said"],
-          ["bad a:b:c", [["a", "b", "c"]], "bad c", [["c"]], "one"], ["bad a, b", [["a", "b"]], "bad ", [[]], "one"], ["bad 5, 0", [[1, 2]], "bad 0", [[1]], "said"], ["bad 5:0", {"xs": [5, 0]}, "bad 7", {"xs": [7]}, "one"], ["bad \"a\\nb\"", ["a\nb"], "bad \"a\"", ["a"], "one"],
+          ["bad a:b:c", [["a", "b", "c"]], "bad c", [["c"]], "said"], ["bad a, b", [["a", "b"]], "bad ", [[]], "said"], ["bad 5, 0", [[1, 2]], "bad 0", [[1]], "said"], ["bad 5:0", {"xs": [5, 0]}, "bad 7", {"xs": [7]}, "said"], ["bad \"a\\nb\"", ["a\nb"], "bad \"a\"", ["a"], "one"],
           ["it's ab", ["ab"], "it's c", ["c"], "one"], ["", [], "", [], "one"], ["", [], "a", [], "two"]]:
     T("what an input has: " + c[0] + " and " + c[2] + ", " + judged(c[0], c[1], c[2], c[3]), judged(c[0], c[1], c[2], c[3]) = c[4])
 big : ", ;" * 30000
@@ -318,6 +318,10 @@ for g in [qc.lists(qc.ints()), qc.lists(qc.strs("ab")), qc.dicts(qc.strs("ab"), 
 def bare(x):
     raise "bad value " + x + " here"
 T("a str without quotes too", h.smallest(qc.strs("a1b"), bare) = [""])
+def paired(x):
+    if ")" in x:
+        raise "unbalanced: " + x
+T("and one of signs alone", h.every(10, lambda s: h.smallest(qc.strs("()"), paired, seed:s) = [")"]))
 # the first message is kept when it tells of a value of another kind
 def kinds_(x):
     if qc.show(x) not in ["5", "6", "7"] and qc.show(x) != "list[int]()":
@@ -330,13 +334,13 @@ for sd in range(1, 21):
     r : qc.check(either, kinds_, seed:sd)
     list_ : was[:5] = "got ["
     seen_[int(list_)] : seen_[int(list_)] + 1
-    if r["err"] != "got 8" or r["first"] != (was if list_ else "") or list_ != ("the first failure said another thing" in "\n".join(qc.report(r))):
+    if r["err"] != "got 8" or r["first"] != (was if list_ else "") or list_ != ("before shrinking the message was: " in "\n".join(qc.report(r))):
         wrong.append(was + " " + r["err"] + " " + r["first"])
 r2 : qc.check(qc.lists(qc.ints(1, 9), 0, 4), kinds_, seed:3)
 T("the first message, when it was of another kind of value: " + "; ".join(wrong) + str(seen_), [len(wrong) = 0, r2["first"] = "", min(seen_) > 0])
 
-# The promise, over messages that are drawn: a form is words, signs and places for values, a message is a form with values of an input in them. Two of one form are one failure, and
-# it is seldom said that they are not. Two of forms that differ in a word are two; in a sign, or in the kind of a value, or by one more, they are two or it is said.
+# The promise, over messages that are drawn: a form is words, signs and places for values, a message is a form with values of an input in them. Two of one form are one failure.
+# Two of forms that differ in a word are two; in a sign, or in the kind of a value, or by one more, they are two or the report has the first.
 ANY : qc.strs("abc1 ,.(:-", 0, 5).filter(lambda s: not re_match("^-?[0-9.]+$", s))      # (a str of digits alone reads as a number, and nothing can tell)
 MADE : {"int": qc.ints(-9, 999), "float": qc.floats(-9, 9), "bare": ANY, "quoted": ANY, "strs": qc.lists(ANY, 0, 3), "ints": qc.lists(qc.ints(0, 9), 0, 3), "dict": qc.dicts(ANY, qc.ints(0, 9), 0, 2), "joined": qc.lists(qc.strs("abc", 1, 3), 1, 4)}
 KIND : {"int": "number", "float": "number", "bare": "bare", "joined": "bare", "quoted": "quoted", "strs": "list", "ints": "list", "dict": "dict"}
@@ -375,15 +379,12 @@ def other(f, i, how, k):
     if how = "more":
         r.append(["", " ", "int", " "])
     return r
-needless : [0, 0]
 def one_form(f):
     a : message(f)
     b : message(f)
-    x : judged(a[0], a[1], b[0], b[1])
-    needless[int(x != "one")] : needless[int(x != "one")] + 1
-    return True
+    return judged(a[0], a[1], b[0], b[1]) != "two"
 r : qc.check(form, one_form, n:1500, v:0, seed:3)
-T("messages of one form are one failure, and hardly ever is another thing said: " + str(needless) + r["err"], [r["ok"], needless[0] > 1000, 20 * needless[1] < needless[0]])
+T("messages of one form are one failure: " + qc.show(r["args"]), r["ok"])
 def two_forms(f, i, how, k):
     a : message(f)
     b : message(other(f, i % len(f), how, k))
@@ -391,7 +392,7 @@ def two_forms(f, i, how, k):
     if x != "two" and (x != "said" or how = "word"):
         raise x + ": " + a[0] + " | " + b[0]
 r : qc.check([form, qc.ints(0, 2), qc.elements(["word", "sign", "kind", "more"]), qc.ints(0, 99)], two_forms, n:3000, v:0, seed:4)
-T("those of two forms are two, or it is said: " + qc.show(r["args"]) + r["err"], r["ok"])
+T("those of two forms are two, or the report has the first: " + qc.show(r["args"]) + r["err"], r["ok"])
 
 # what fails may lie at every so many values
 T("steps under a filter", h.every(10, lambda s: h.smallest(qc.ints(0, 1000).filter(lambda x: x % 7 = 3), lambda x: x < 500, seed:s) = [500]))

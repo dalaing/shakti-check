@@ -62,8 +62,8 @@ that a listing said to be whole is (`t/whole.ie`).
   mistake and fails with a message that says so.
 - **Lists of generators are positional, always.** `check([1, 2], prop)` calls `prop(1, 2)`; a constant list needs `just`.
 - **What counts as the same failure**: the phase, and the message but for the values that it tells of. A message is read once, into words, signs and values (a number, a str of the input, a list, a dict), and two questions are
-  asked. Whether shrinking may take the one for the other is generous: the same words, values in the same places, and of the signs only those that surely are not of a value. Whether they differ in nothing but values of the same kind is strict,
-  and when they do not, the report has the first message too. So a slip to another fault is not taken, or it is said, but for messages that differ in a number or in a str of the input alone. A message that quotes
+  asked. Whether shrinking may take the one for the other is generous: the same words, with values in the same places. Whether they are the same but for values of one kind is strict, and when they are not, the report has the
+  first message too, which is no harm when it was one fault. So a slip to another fault is not taken, or it can be seen, but for messages that differ in a number or in a str of the input alone. A message that quotes
   the input in some other way (part of a str, a length in words) stops the shrinking early; the report then names the simpler failure it saw. `same:False` accepts any failure.
 - **The shrinker always ends.** A pass that asks many thousands of questions in a row and gains nothing is stopped, and the report says so: that is a
   fault in the library. That the budget of attempts ran out is said too.

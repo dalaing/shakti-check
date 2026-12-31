@@ -154,7 +154,7 @@ Set them for every check in `qc.cfg`, or by name in a call.
 | `choices`, `size`, `seed` | what reproduces it |
 | `settings` | those of `size`, `choices`, `depth` and `tries` that it needs and that are not what `qc.cfg` has, or not what the library comes with; the rerun line has them |
 | `hint` | the message of a simpler input that failed in another way, or `""` |
-| `first` | the message of the failure as it was found, when the one that is reported differs from it in more than values of the same kind (it has `[]` for `{}` or for a number, say, or another sign), or, with `same:False`, says another thing; or `""` |
+| `first` | the message of the failure as it was found, when the one that is reported differs from it in more than values of the same kind (`[]` for `{}` or for a number, a sign more), or, with `same:False`, in anything else; or `""` |
 | `unfinished` | why shrinking stopped before it had no more to try, or `""`: the setting `shrinks` was reached, or `secs` |
 | `unsaved` | why the failure could not be saved in `db`, or `""` |
 | `shrinks`, `attempts`, `hist` | simplifications made, examples tried, and each step that got somewhere |
@@ -172,17 +172,16 @@ of a `cover` is still in doubt.
 
 ### One failure or two
 
-Shrinking must not end at another fault than the one that was found, and has only the messages to go by. What a message says of the input is a value: a number, a str of the input, bare or in quotes, and a list or dict
-of these, or an empty one. The strs are those anywhere in the input (a key, a field), in what `draw` gave the property, and in the inputs, answers and models of a machine. Two failures are taken for one when their
-messages have the same words in the same order, with values in the same places and the same signs around them. Signs between two values may go, as they do when a joined list gets shorter. When an input has
-an empty str or list, or a str of signs or blanks alone, that cannot be seen in a message, so there less is asked of the signs beside a value.
+Shrinking must not end at another fault than the one that was found, and has only the messages to go by. A number, a str of the input, and a list or dict of these count as values, and may change.
+Two failures are taken for one when their messages have the same words in the same order, and between two words either both have a value, or neither has and the signs are the same; a str may be missing, since it may be empty.
+When the two differ in more than values of the same kind, down to the signs, the report has the line `before shrinking the message was: ...`, and `first` that message: most often it is the same fault, and the message only got shorter.
 
-When the message that is reported differs from the first one in more than values of the same kind, the report says so, and `first` has the first message. What it cannot tell, and does not say:
+The strs of an input are those anywhere in it (a key, a field), in what `draw` gave the property, and in the inputs, answers and models of a machine. What the report cannot tell, and does not say:
 
 - messages that differ only in numbers are one: `error 404` and `error 500`, `rule 1 broken` and `rule 2 broken`;
 - so are two whose only different word is a str of the input: `add failed` and `mul failed`, when the input is a list with `"add"` and `"mul"` in it.
 
-Give such faults messages that differ in another word. Now and then the report has the first message although it was one fault, when a message holds something made of the input that is not in it, such as a part of a str.
+Give such faults messages that differ in another word.
 
 ### What `cover` promises
 
