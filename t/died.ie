@@ -212,7 +212,7 @@ T("a child that cannot be found is told of, and the run ends", catenate([o["code
 # where ps does not say, /proc does: here one of the test's own
 P : path_join(D, "proc")
 mkdir(P)
-for c in [["7", "sh", "1"], ["12", "a b) (c", "7"], ["30", "x", "12"], ["31", "y", "8"]]:
+for c in [["7", "sh", "1"], ["12", "a b) (c", "7"], ["30", "x", "12"], ["31", "y", "8"], ["self", "x", "7"]]:
     mkdir(path_join(P, c[0]))
     write(path_join(P, c[0], "stat"), c[0] + " (" + c[1] + ") S " + c[2] + " 7 7 0 -1 4194560 100 0 0 0 1 2 3 4 20 0 1 0 55" + c[0] + " 1000 200\n")
 write(path_join(D, "p.sh"), "ps() { return 1; }\n" + "shift 5\n".join(qc["_RUN"].split("shift 5\n")[1:]).split("watch() {")[0].replace("/proc/", P + "/") + "echo $(below 7) at $(born 12) and $(born 13)\n")

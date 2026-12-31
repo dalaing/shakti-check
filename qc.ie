@@ -4985,13 +4985,18 @@ _OFTEN : 1000            # after so many examples the parent is told of one, how
 _RUN : """d=$1 exe=$2 step=$3 mark=$4 out=$5
 shift 5
 pp=$PPID
-born='born() { x=$(sed "s/.*) //" "/proc/$1/stat" 2>/dev/null | cut -d " " -f 20); echo ${x:-$(TZ=UTC0 LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null)}; }'
+born='born() { x=; { read -r x < "/proc/$1/stat"; } 2>/dev/null; if [ -n "$x" ]; then set -- ${x##*) }; echo ${20}; else echo $(TZ=UTC0 LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null); fi; }'
 eval "$born"
+all() {
+    [ -r /proc/self/stat ] || { ps -A -o pid= -o ppid=; return; }
+    for f in /proc/[0-9]*/stat; do { read -r x < "$f"; } 2>/dev/null && { set -- ${x##*) }; echo "${x%% *} $2"; }; done
+}
 below() {
-    { ps -A -o pid= -o ppid= 2>/dev/null | grep . || cat /proc/[0-9]*/stat 2>/dev/null | sed 's/^\\([0-9]*\\) .*) . \\([0-9]*\\) .*/\\1 \\2/'; } | awk -v r="$1" '{ k[$2] = k[$2] " " $1 }
+    all | awk -v r="$1" '{ k[$2] = k[$2] " " $1 }
         function go(x, a, n, i) { n = split(k[x], a, " "); for (i = 1; i <= n; i++) { print a[i]; go(a[i]) } }
         END { go(r) }'
 }
+under() { case " $(echo $(below "$1")) " in *" $2 "*) ;; *) return 1 ;; esac; }
 lives() { p= at=; read -r p at < "$d/pid"; [ -n "$at" ] && [ "$(born "$p")" = "$at" ]; }
 fell() {
     lives || return
@@ -5003,7 +5008,7 @@ fell() {
 stuck() {
     # The child does not end, or is not to be found, and the parent is not to wait for ever. $$ is the shell that this one was started by, and no other's: what is started here is below it
     sleep 5 & s=$!
-    below $$ | grep -Fqx $s || return
+    under $$ $s || return
     kill $s
     echo > "$d/stuck"
     kill -9 $$
@@ -5039,7 +5044,7 @@ child() {
     { (exec 2>&3 3>&-; exec sh -c "$born"'; echo $$ $(born $$) > "$0/pid"; exec "$@"' "$d" "$exe" "$@"); echo $? > "$d/rc"; } 3>&2 2>/dev/null </dev/null
 }
 case $out in
-try) [ -n "$(born $$)" ] && below "$PPID" | grep -Fqx $$; exit ;;
+try) [ -n "$(born $$)" ] && under "$PPID" $$; exit ;;
 stop) fell; exit ;;
 esac
 export QC_CHILD="$d"
