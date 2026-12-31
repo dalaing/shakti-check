@@ -978,7 +978,7 @@ def _still(*vs):
 
 def _atmost(u, lo, hi, what, of):
     """The most distinct values there can be, for the state u. A most that is only the size's stays so."""
-    if _none(u["xs"]):
+    if _none(u["at"]):
         return hi
     n : u["n"]
     if n < lo:
@@ -996,35 +996,35 @@ def _ulist(g, lo, hi):
 # What is taken is known in one place, the state that _uniq makes. _udraw draws a value that is not taken, and changes nothing; _taken
 # marks the value drawn last. So a row that is refused has taken nothing.
 # From a finite set a value is drawn by its place among those `left`, so nothing is retried; otherwise by drawing again.
-# The set, `xs`, has every value that can be told from the others, 0 and False both; `at`, beside `left`, has for each the first
-# place that has an equal value, and taking one takes those too. `n` is how many there are that differ. To list a set and to find what is equal in it takes far
-# longer than to draw from it, so that is done once for a generator.
+# The set has every value that can be told from the others, 0 and False both: `nth` gives the one at a place. `at`, beside `left`, has for each the
+# first place that has an equal value, and taking one takes those too. `n` is how many there are that differ. To list a set and to find what is equal
+# in it takes far longer than to draw from it, so that is done once for a generator.
 
 def _kept_of(g):
-    """The finite set of g, listed once; {"xs": None} if g has none."""
-    if not is_gen(g) or _none(g["_c"]):
-        return {"xs": None}
+    """The finite set of g, listed once; {"at": None} if g has none."""
+    if not is_gen(g):
+        return {"at": None}
     if _none(g["_u"]):
-        g["_u"] : _finite(g["_c"])
+        g["_u"] : {"at": None} if _none(g["_c"]) else _finite(g["_c"])
     return g["_u"]
 
 def _uniq(g):
     """The state of values that are to be distinct: of the generator g, or with None of what _another is given to draw."""
     f : _kept_of(g)
-    if _none(f["xs"]):
-        return {"g": g, "xs": None, "used": {}, "new": None}
-    return {"xs": f["xs"], "at": f["at"], "n": f["n"], "left": range(len(f["xs"])), "new": None}
+    if _none(f["at"]):
+        return {"g": g, "at": None, "used": {}, "new": None}
+    return {"nth": f["nth"], "at": f["at"], "n": f["n"], "left": range(len(f["at"])), "new": None}
 
 def _finite(list_):
     """What _uniq needs of a finite set, given the function that lists it."""
     c : list_()
     if _none(c):
-        return {"xs": None}
+        return {"at": None}
     if type(c) = "list[int]":
         o : sorted(c)
         d : o[1:] - o[:-1]
         if len(c) < 2 or len(d[d = 0]) = 0:
-            return {"xs": c, "at": range(len(c)), "n": len(c)}
+            return {"nth": lambda i: c[i], "at": range(len(c)), "n": len(c)}
     xs : []                             # a plain list, so items keep their types
     at : range(0)
     seen : {}
@@ -1038,7 +1038,7 @@ def _finite(list_):
                 first[k] : len(xs)
             at.append(first[k])
             _push(xs, x)
-    return {"xs": xs, "at": at, "n": len(first)}
+    return {"nth": lambda i: _copy(xs[i]), "at": at, "n": len(first)}
 
 def _text(x):
     """What tells x from every other value, of whatever type."""
@@ -1046,14 +1046,15 @@ def _text(x):
 
 def _udraw(u):
     """A value that is not taken."""
-    if _none(u["xs"]):
+    if _none(u["at"]):
         return _another(u, lambda: _draw(u["g"]), _keytext)
     r : u["left"]
     if len(r) = 0:
         raise "qc.nomore"
     k : _ch([0, len(r) - 1, 0], "u")
     u["new"] : k
-    return _copy(u["xs"][r[k]])
+    f : u["nth"]
+    return f(r[k])
 
 def _another(u, f, text):
     """What f draws, once its text is a new one."""
@@ -1070,7 +1071,7 @@ def _another(u, f, text):
 
 def _taken(u):
     """The value drawn last does not come again, nor one that is equal."""
-    if _none(u["xs"]):
+    if _none(u["at"]):
         u["used"][u["new"]] : True
     else:
         w : u["at"] != u["at"][u["new"]]
@@ -1540,7 +1541,9 @@ def _keygen(cols, keyed):
     gs : []
     for c in keyed:
         gs.append(cols[c])
-    return Gen(lambda: _tuple(gs), "key", lambda: _product(gs))
+    g : Gen(lambda: _tuple(gs), "key")
+    g["_u"] : _product(gs)
+    return g
 
 def _plus(x, d):
     """The next value of a column in order: a step d after x. Past the last there is, it is the last."""
@@ -1585,22 +1588,33 @@ def _tuple(gs):
     return r
 
 def _product(gs):
-    r : [[]]
+    """The finite set of rows with a value of each generator, the last the quickest to change; {"at": None} if there is none, or it is large.
+    The rows are not made to know which of them are equal: they are where their values are."""
+    fs : []
+    all_ : 1
+    n : 1
     for g in gs:
-        if not is_gen(g) or _none(g["_c"]):
-            return None
-        f : g["_c"]
-        xs : f()
-        if _none(xs) or len(xs) * len(r) > 1024:
-            return None
-        n : []
-        for p in r:
-            for x in xs:
-                q : _copy(p)
-                q.append(x)
-                n.append(q)
-        r : n
-    return r
+        f : _kept_of(g)
+        if _none(f["at"]) or all_ * len(f["at"]) > 1024:
+            return {"at": None}
+        fs.append(f)
+        all_ : all_ * len(f["at"])
+        n : n * f["n"]
+    at : range(all_) if n = all_ else [0]
+    if n < all_:                        # some are equal
+        for f in fs:
+            a : range(0)
+            for k in at:
+                a : catenate(a, f["at"] + k * len(f["at"]))
+            at : a
+    def nth(i):
+        r : []
+        for f in reverse(fs):
+            h : f["nth"]
+            r.append(h(i % len(f["at"])))
+            i : i // len(f["at"])
+        return reverse(r)
+    return {"nth": nth, "at": at, "n": n}
 
 def _rowof(cols, marks, st, keyed, last):
     r : {}

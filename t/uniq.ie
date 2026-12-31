@@ -91,4 +91,49 @@ T("a row that is refused takes nothing", [r["ok"], r["n"] >= 300, r["disc"].get(
 g : qc.tables({"a": qc.distinct(qc.ints(0, 2).map(lambda x: x)), "k": qc.dependent(lambda r: qc.ints(0, 3))}, 3, 3, key:"k")
 r : qc.check(g, lambda t: sorted(t.a) = range(3), v:0, n:300, seed:4)
 T("nor when there is no set to draw from", [r["ok"], r["n"] >= 300, r["disc"].get("discard", 0) < 30])
+
+# the set of rows that is known by place is the one that listing the rows gives
+def grown(r, x):
+    y : []
+    for i in r:
+        qc._push(y, i)
+    qc._push(y, x)
+    return y
+def byplace(cs):
+    gs : []
+    rows : [[]]
+    for c in cs:
+        gs.append(qc.elements(c))
+        more : []
+        for r in rows:
+            for x in c:
+                qc._push(more, grown(r, x))
+        rows : more
+    return [qc._product(gs), rows]
+def same_set(cs):
+    x : byplace(cs)
+    f : x[0]
+    rows : x[1]
+    firsts : {}
+    for r in rows:
+        firsts[qc._keytext(r)] : True
+    if f["n"] != len(firsts.keys()):
+        return False
+    nth : f["nth"]
+    seen : {}
+    for i in range(len(f["at"])):
+        r : nth(i)
+        k : qc._keytext(r)
+        if k not in firsts or (k in seen) != (f["at"][i] < i) or qc._keytext(nth(f["at"][i])) != k:
+            return False
+        seen[k] : True
+    return len(seen.keys()) = f["n"]
+r : qc.check(qc.lists(qc.lists(qc.elements([0, False, 1, 1.0, True, "a", 2, 0.5]), 1, 5), 1, 3), same_set, v:0, n:150)
+T("the rows of a key by place: as many, and as equal, as when they are listed", r["ok"])
+# a key made in a draw is as quick as one that is made once
+def keys(g):
+    t : clock()
+    qc.check(g, lambda x: True, v:0, seed:5, n:30)
+    return clock() - t
+T("a key of two that is made in every draw takes no listing of its rows", keys(lambda: qc.draw(qc.tables({"a": qc.ints(0, 30), "b": qc.ints(0, 30)}, key:["a", "b"]))) < 2.0)
 h.done()
