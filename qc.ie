@@ -1375,6 +1375,8 @@ def datetimes(lo:"1970-01-01", hi:"2069-12-31"):
     return Gen(lambda: _dt(_ch(r, None), _ch([0, 86399999, 0], None)), "datetime")
 
 def _dt(d, ms):
+    if d = -1 and ms > 86398999:                     # the language refuses the last second of 1969: the last that it has before it
+        ms : 86398999
     s : ms // 1000
     return datetime(_ymd(d, ".") + "T" + _p0(s // 3600, 2) + ":" + _p0(s // 60 % 60, 2) + ":" + _p0(s % 60, 2) + "." + _p3(ms % 1000))
 
@@ -1570,6 +1572,8 @@ def _plus(x, d):
         z : day * 86400000 + _millis(s[-12:]) + d
         top : ((1 if t = "time" else _LASTDAY + 1) * 86400000) - 1
         z : z if type(z) = "int" and z < top else top
+        if z < 0 and z >= -1000:                     # (see _dt) and here the first after it, or small steps would stay before it
+            z : 0
         return time_ms(z) if t = "time" else _dt(z // 86400000, z % 86400000)
     try:
         r : x + d

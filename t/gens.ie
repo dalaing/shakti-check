@@ -253,4 +253,17 @@ for f in [lambda: qc.ints().filter(Pair), lambda: qc.ints().bind(Pair), lambda: 
           lambda: qc.machine({"a": {"pre": Pair}}), lambda: qc.machine({"a": {}}, inv:Pair), lambda: qc.given("a", 1)(Pair)]:
     bad.append("not a class" in h.err(f))
 T("not where the answer is a verdict or a generator", qc._norm(bad))
+
+# the language refuses the last second of 1969, and no generator gives that error as a value
+new_year : qc.datetimes("1969-12-31", "1969-12-31")
+T("datetimes before 1970 are datetimes", [qc.check(new_year, lambda x: type(x) = "datetime" and str(x) < "1969.12.31T23:59:59", n:3000, v:0)["ok"], qc.recheck(new_year, lambda x: False, [-1, 86399999], v:0)["args"][0] = datetime("1969.12.31T23:59:58.999")])
+def climbs(t):
+    was : ""
+    for x in t["a"]:
+        if type(x) != "datetime" or str(x) < was:
+            return False
+        was : str(x)
+    return True
+over : qc.tables({"a": qc.ascending(new_year, qc.ints(0, 700))}, 0, 50)
+T("a column goes up to 1970, and past it by small steps too", [qc.check(over, climbs, n:500, v:0)["ok"], qc.check(over, lambda t: len(t) = 0 or str(t["a"][-1]) < "1970", n:500, v:0)["why"] = "falsified"])
 h.done()
