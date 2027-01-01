@@ -152,6 +152,15 @@ T("source: empty things keep their types", [qc.same(eval(qc.source([])), []), qc
 T("source: the least int", eval(qc.source(-9223372036854775807 - 1)) = -9223372036854775807 - 1)
 T("source: strs with quotes, newlines, backslashes", eval(qc.source("a\"b\\n\n'")) = "a\"b\\n\n'")
 T("source: a str longer than a literal can be", [h.ok(lambda: eval(qc.source("a\"\n" * 2730)) = "a\"\n" * 2730), h.ok(lambda: eval(qc.source(["a\"\n" * 9000, "b"])) = ["a\"\n" * 9000, "b"])])
+def plain(a, b):
+    r : []                              # as append leaves it, where a literal of the two would be packed
+    r.append(a)
+    r.append(b)
+    return r
+for v in [plain(1, 2), plain(1, 0.5), plain(9007199254740993, 0.5), plain(1, char(65)), plain(True, False), plain([1, 2], [3, 4]), plain([1], [0.5]), plain(plain(1, 2), plain(3, 4)),
+        plain(plain(1, 2), "a"), {"a": plain(1, 2)}, plain(True, 1), plain("a", "b"), plain(range(0), range(0))]:
+    T("source: a list that is not packed, " + qc.show(v), h.ok(lambda: qc.same(eval(qc.source(v)), v)))
+T("source: lists of ints beside floats, as drawn", h.every(3, lambda s: qc.check(qc.lists([qc.ints(), qc.floats()], 0, 4), lambda x: qc.eq(eval(qc.source(x)), x), seed:s)["ok"]))
 T("source: a function has none", h.says(lambda: qc.source(lambda x: x), "qc: source"))
 
 # specials are there

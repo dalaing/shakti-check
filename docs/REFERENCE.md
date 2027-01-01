@@ -239,7 +239,7 @@ Each shrinks towards the value given last.
 | `bulk(lo, hi, least, most)` | a long `list[int]` as a single choice, for large data; quick to draw and to shrink. Up to 1000 times the size if `most` is left out. When thousands of its items matter, shrinking may reach the setting `shrinks` first, and the report says so |
 | `dicts(keys, vals, lo, hi)` | a dict of `lo` to `hi` distinct keys |
 | `tables(cols, lo, hi, key)` | a table from a dict of generators, one for each column; `key` names columns whose combinations are distinct, whatever kinds of column they are |
-| `ascending(first, step)` | a column that starts at a value of `first` and grows by values of `step`, from 0. A number, or a date (a step is an int of days), time or datetime (of milliseconds); past the last there is, it stays at the last. Anything else is refused |
+| `ascending(first, step)` | a column that starts at a value of `first` and grows by values of `step`, from 0. A number, or a date (a step is an int of days), time or datetime (of milliseconds); past the last there is, it stays at the last. A datetime goes over the last second of 1969, which the language refuses. Anything else is refused |
 | `distinct(g)` | a column of distinct values |
 | `dependent(f)` | a column whose value is drawn from `f(row)`, the row a dict of the columns before it. Write `row.at`, which is an error when no column before it has that name; `row["at"]` is then `None`, and `ints(None, 200)` means "no least" |
 | `trees(leaf, node, lo:2, hi)` | a tree of up to `size` nodes, its leaves not counted; `node(kids)` builds one from the list of its children, of which each has from `lo` to `hi`: just `lo` if `hi` is left out, so two. With a `lo` of 0 a node may be without any. Towards a leaf |
@@ -347,7 +347,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `label(s)`, `classify(s, ok)`, `collect(x)` | count the example under `s`; if `ok`; under its value |
 | `cover(s, pct, ok)` | the same, and ask for at least `pct` percent, from 0 to 100. That is 30 for three in ten, and not 0.3 |
 | `show(v)` | a value as reports write it, with every digit of a float; an instance as `instance({"x": 1})`, by its fields, since the language does not tell the name of its class, and `<cycle>` for a dict or instance inside itself. `same` and `eq` cannot compare two of those: "recursion limit exceeded" |
-| `source(v)` | text that evaluates to `v`. Only a list that is not packed, though its items could be, comes back packed, as the language has no literal for it: `[1, 2]` put together with `append` is a `list`, and its text a `list[int]` |
+| `source(v)` | text that evaluates to `v` |
 
 `how` is `"same"`: the same types and values, nan the same as nan, `0.0` not the same as `-0.0`, dicts in the same
 order, empty matrices as wide as each other, errors by their messages (in `eq`, those inside a list, dict or table), instances of one class by their fields, functions if the language says so (two built-in ones, even one and itself, count as different, since it cannot compare them); `"loose"`: numbers and lists by value whatever their types, dicts in any order; or

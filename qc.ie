@@ -1875,9 +1875,13 @@ def source(v):
             return {"list": "[]", "list[int]": "range(0)", "list[float]": "[1.0][:0]",
                     "list[bool]": "[True][:0]", "list[char]": "0x4141[:0]"}[t]
         p : []
+        xs : []
         for x in v:
             _push(p, source(x))
-        return "[" + ", ".join(p) + "]"
+            _push(xs, x)
+        if t != "list" or type(_norm(xs)) = "list":
+            return "[" + ", ".join(p) + "]"
+        return "(lambda l: [l.append(" + "), l.append(".join(p) + "), l][-1])([])"     # a literal would be packed, and its ints beside floats be floats
     if t = "dict":
         p : []
         for k, x in v:
@@ -4994,7 +4998,7 @@ def _reportfailure(r, c, after, sd):
 
 def rerun(choices):
     """Choices as the rerun line writes them."""
-    return "[]" if len(choices) = 0 else source(choices)
+    return "[]" if len(choices) = 0 else source(choices[:])       # a slice is packed
 
 def _rerunof(r):
     """The call that runs the failure r once more."""
