@@ -2858,13 +2858,14 @@ def _example(gen, app):
         return {"st": "disc", "why": _E["sig"][3:]}
     if ok:
         return {"st": "pass"}
-    if ph = "gen" and _failure(t):
-        ph : "machine"
     s : _E
+    told : not _none(s["T"]) and s["T"][1] = t      # by a machine; an earlier one, that was caught, is no part of this
+    if ph = "gen" and told and _failure(t):
+        ph : "machine"
     if ph = "gen":
         x : None
     r : {"st": "fail", "err": t, "ph": ph, "C": s["C"], "N": s["N"], "T": None, "D": None, "drawn": s["dr"]}
-    if not _none(s["T"]) and s["T"][1] = t:         # an earlier one, that was caught, is no part of this
+    if told:
         r["T"] : s["T"][0]
     if t.endswith("qc.eq"):
         r["D"] : s["D"]

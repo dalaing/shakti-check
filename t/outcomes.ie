@@ -150,5 +150,8 @@ for m in ["qc.discard", "qc.overrun", "qc.toodeep", "qc.toolarge", "qc.misaligne
     T("a machine's report names the part: " + m, [r["why"] = "falsified", r["err"] = "qc.run " + m])
     T("and with errors:True it is for post to judge: " + m, qc.check(qc.machine({"c": {"run": lambda _: words(50), "errors": True, "post": lambda m, a, r: True}}), None, seed:1, v:0, db:None)["ok"])
     T("sample and minimal pass it on: " + m, [h.err(lambda: qc.sample(own, 60)) = m, h.err(lambda: qc.minimal(qc.mapped(qc.ints(50, 99), words))) = m])
+for m in ["qc.post x", "qc.runner is lost", "qc.eq", "qc.inv", "qc.stop"]:
+    r : qc.suite({"a": [qc.mapped(qc.ints(50, 99), words), None, {"xfail": "F1"}]}, v:0, db:None)
+    T("a generator's own error is no failure of the property, and not the known one: " + m, [not r[0]["ok"], qc.check(qc.mapped(qc.ints(50, 99), words), None, v:0, db:None)["why"] = "error"])
 T("too few distinct values in a property still discard it", "discard" in qc.check(1, lambda x: len(qc.draw(qc.lists(qc.filtered(qc.ints(1, 9), lambda y: y < 3), 2, 3, unique:True))) > 1, seed:1, v:0, db:None, n:30)["disc"])
 h.done()
