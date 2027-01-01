@@ -87,4 +87,8 @@ r : qc.check(qc.bulk(0, 9), lambda x: 7 not in x, v:0)
 line : qc.report(r)[-1]
 o : h.child("import qc\ngen : qc.bulk(0, 9)\nprop : lambda x: 7 not in x\n" + line[line.find("qc.recheck"):] + "\n")
 T("with a block among the choices too", o["out"].startswith("FAIL falsified\nx: [7]"))
+# and with each setting that it can have; `choices` is the name of an argument too
+for st in ["choices:10000", "depth:7", "tries:60", "choices:10000, depth:7, tries:60"]:
+    o : h.child("import qc\ngen : qc.ints(0, 99)\nprop : lambda x: x < 50\nr : qc.check(gen, prop, v:0, " + st + ")\nl : qc.report(r)[-1]\nprint(l)\neval(l[l.find(\"qc.recheck\"):])\n")
+    T("the rerun line with " + st, [st in o["out"].split("\n")[0], "\nFAIL falsified\nx: 50\n" in o["out"], o["code"] = 0])
 h.done()

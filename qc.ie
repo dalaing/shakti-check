@@ -76,6 +76,7 @@ _E : {
     "D": None,           # the difference `eq` found
     "dr": [],            # the values that `draw` gave, whose strs a message may quote
     "M": [],             # for each sequence of a machine, its commands, those that ran, and whether none could
+    "dry": False,        # no distinct value is left
     "sig": None,         # why the example must be discarded; it stands even if the error was caught
     "V": {},             # place -> choices that mean nothing there (a command that cannot run)
     "run": False,        # inside a run or a top-level draw
@@ -112,6 +113,7 @@ def _reset(p, size, mode):
     s["M"] : []
     s["V"] : {}
     s["sig"] : None
+    s["dry"] : False
 
 def _ramp(size, k, n):
     """The size of example k of n: it grows evenly, and the last quarter of them are at the full size. A run counts those
@@ -596,7 +598,7 @@ def sample(g, n:10):
             try:
                 x : _top(range(0), sz, 0, g)
             except as e:
-                if sz >= cfg["size"] or _msg(e) not in _ENG:
+                if sz >= cfg["size"] or _none(_E["sig"]):
                     raise e
                 ok : False
             if ok:
@@ -610,7 +612,7 @@ def minimal(g):
     try:
         x : _top(range(0), cfg["size"], 1, g)
     except as e:
-        if _msg(e) = "qc.discard":
+        if _E["sig"] = "qc.discard":
             raise "qc: minimal: there is no such example: the simplest choices repeat a value where all must differ, or a filter or an assume refuses them"
         raise e
     return x
@@ -917,7 +919,7 @@ def _span_of(lo, hi, what):
         raise "qc: " + what + ": from " + str(lo) + " to " + str(hi) + " is no length"
 
 def _many(f, lo, hi, few:False):
-    """Items by f. few: f may run out of distinct ones (qc.nomore), which ends the list if it is long enough."""
+    """Items by f. few: f may run out of distinct ones (see _dry), which ends the list if it is long enough."""
     s : _E
     sz : s["sz"]
     m : _cap(lo, hi)
@@ -935,8 +937,9 @@ def _many(f, lo, hi, few:False):
             try:
                 x : f()
             except as e:
-                if _msg(e) != "qc.nomore":
+                if not s["dry"]:
                     raise e
+                s["dry"] : False
                 s["sz"] : sz
                 s["dp"] : dp
                 _end(b, "item")
@@ -1048,13 +1051,18 @@ def _text(x):
     """A text of x that no value has with which it is not one, strictly, but for functions and what holds them, or instances: see _named."""
     return type(x) + show(x)
 
+def _dry():
+    """No distinct value is left. _many goes by the note, as an error of the user's own may have any words."""
+    _E["dry"] : True
+    raise "qc.nomore"
+
 def _udraw(u):
     """A value that is not taken."""
     if _none(u["at"]):
         return _another(u, lambda: _draw(u["g"]), lambda x: x)
     r : u["left"]
     if len(r) = 0:
-        raise "qc.nomore"
+        _dry()
     k : _ch([0, len(r) - 1, 0], "u")
     u["new"] : k
     f : u["nth"]
@@ -1073,7 +1081,7 @@ def _another(u, f, of):
             _end(b, "try")
             return x
         _end(b, "try", 1)
-    raise "qc.nomore"
+    _dry()
 
 def _taken(u):
     """The value drawn last does not come again, nor one that is equal."""
@@ -1375,6 +1383,8 @@ def datetimes(lo:"1970-01-01", hi:"2069-12-31"):
     return Gen(lambda: _dt(_ch(r, None), _ch([0, 86399999, 0], None)), "datetime")
 
 def _dt(d, ms):
+    if d = -1 and ms > 86398999:                     # the language refuses the last second of 1969: the last that it has before it
+        ms : 86398999
     s : ms // 1000
     return datetime(_ymd(d, ".") + "T" + _p0(s // 3600, 2) + ":" + _p0(s // 60 % 60, 2) + ":" + _p0(s % 60, 2) + "." + _p3(ms % 1000))
 
@@ -1570,6 +1580,8 @@ def _plus(x, d):
         z : day * 86400000 + _millis(s[-12:]) + d
         top : ((1 if t = "time" else _LASTDAY + 1) * 86400000) - 1
         z : z if type(z) = "int" and z < top else top
+        if z < 0 and z >= -1000:                     # (see _dt) and here the first after it, or small steps would stay before it
+            z : 0
         return time_ms(z) if t = "time" else _dt(z // 86400000, z % 86400000)
     try:
         r : x + d
@@ -1871,9 +1883,13 @@ def source(v):
             return {"list": "[]", "list[int]": "range(0)", "list[float]": "[1.0][:0]",
                     "list[bool]": "[True][:0]", "list[char]": "0x4141[:0]"}[t]
         p : []
+        xs : []
         for x in v:
             _push(p, source(x))
-        return "[" + ", ".join(p) + "]"
+            _push(xs, x)
+        if t != "list" or type(_norm(xs)) = "list":
+            return "[" + ", ".join(p) + "]"
+        return "(lambda l: [l.append(" + "), l.append(".join(p) + "), l][-1])([])"     # a literal would be packed, and its ints beside floats be floats
     if t = "dict":
         p : []
         for k, x in v:
@@ -1896,6 +1912,11 @@ def source(v):
         if m = "modulo by zero":
             return "(1 % 0)"
         raise "qc: source: this error has no source: " + m
+    if t = "str" and len(v) > 8000:     # a literal has 8191 bytes at most
+        p : []
+        for i in range(0, len(v), 8000):
+            _push(p, repr(v[i:i + 8000]))
+        return "(" + " + ".join(p) + ")"
     if t = "NoneType" or t = "bool" or t = "str" or t = "date":
         return repr(v)
     raise "qc: source: a " + t + " has no source"
@@ -2623,7 +2644,7 @@ def _part(f, what, name, rows, *args):
         x : e
     if type(x) = "error":
         t : _msg(x)
-        if not _ENG.get(t):
+        if _none(_E["sig"]):
             t : what + " of " + repr(name) + ": " + t
             _broken(rows, t)
         raise t
@@ -2713,8 +2734,9 @@ def _answer(run, c, a, rows):
         bad : type(c.get("errors")) != "bool" or not c.get("errors")
         if not bad and _none(c.get("post")) and _none(c.get("next")):
             bad : _mistaken(t)          # nothing will look at it: it must not hide a name that is misspelt
-        if _ENG.get(t) or bad:
-            _broken(rows, t if _ENG.get(t) else "qc.run " + t)
+        gone : not _none(_E["sig"])
+        if gone or bad:
+            _broken(rows, t if gone else "qc.run " + t)
     return o
 
 def _verdict(f, what, rows, *args):
@@ -2725,7 +2747,7 @@ def _verdict(f, what, rows, *args):
         ok : _holds(ok, what)
     except as e:
         t : _msg(e)
-        _broken(rows, t if _ENG.get(t) else "qc." + what + " " + t)
+        _broken(rows, "qc." + what + " " + t if _none(_E["sig"]) else t)
     if not ok:
         _broken(rows, "qc." + what)
     return None
@@ -2802,8 +2824,6 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
 
 # ---- one example ---------------------------------------------------------------------------------------
 
-_ENG : {"qc.discard": True, "qc.overrun": True, "qc.toodeep": True, "qc.toolarge": True, "qc.misaligned": True, "qc.nomore": True}
-
 def _failure(t):
     """A failure of the property, wherever it was raised: a machine fails while it draws."""
     return t.startswith("qc.eq") or t.startswith("qc.post") or t.startswith("qc.run") or t.startswith("qc.stop") or t.startswith("qc.inv")
@@ -2838,15 +2858,14 @@ def _example(gen, app):
         return {"st": "disc", "why": _E["sig"][3:]}
     if ok:
         return {"st": "pass"}
-    if t in _ENG:
-        return {"st": "disc", "why": t[3:]}
-    if ph = "gen" and _failure(t):
-        ph : "machine"
     s : _E
+    told : not _none(s["T"]) and s["T"][1][:2000] = t[:2000]       # by a machine (raise cuts a long text); an earlier one, that was caught, is no part of this
+    if ph = "gen" and told and _failure(t):
+        ph : "machine"
     if ph = "gen":
         x : None
     r : {"st": "fail", "err": t, "ph": ph, "C": s["C"], "N": s["N"], "T": None, "D": None, "drawn": s["dr"]}
-    if not _none(s["T"]) and s["T"][1] = t:         # an earlier one, that was caught, is no part of this
+    if told:
         r["T"] : s["T"][0]
     if t.endswith("qc.eq"):
         r["D"] : s["D"]
@@ -3501,7 +3520,13 @@ def last_failure():
 def recheck(*a, **kw):
     """recheck(gen, prop, choices, **settings): run prop on the one example that these choices give; any that are
     missing are at their origins."""
+    s : {}
+    if len(a) = 3 and "choices" in kw:               # the setting has the name of the argument, which was given by its place
+        s["choices"] : kw["choices"]
+        del kw["choices"]
     v : _bind("recheck(gen, prop, choices, and settings by name)", ["gen", "prop", "choices"], 3, a, kw)
+    for k in s:
+        v["kw"][k] : s[k]
     return _recheck(v["gen"], v["prop"], v["choices"], v["kw"])
 
 def _recheck(gen, prop, choices, kw):
@@ -4981,7 +5006,7 @@ def _reportfailure(r, c, after, sd):
 
 def rerun(choices):
     """Choices as the rerun line writes them."""
-    return "[]" if len(choices) = 0 else source(choices)
+    return "[]" if len(choices) = 0 else source(choices[:])       # a slice is packed
 
 def _rerunof(r):
     """The call that runs the failure r once more."""
@@ -5391,11 +5416,17 @@ def _recall(tests, x):
             _LF["settings"] : x["settings"]
     return None
 
+def _suitenames(tests):
+    l : []
+    for n in tests.keys():
+        _push(l, str(n))
+    return json_dumps(l)                # one str, since != goes item by item
+
 def _child(tests, kw, over, v, j):
     """Do what the parent asks, in its process, and end."""
     c : _C
     names : tests.keys()
-    if j["i"] >= len(names) or len(names) != j["count"] or str(names[j["i"]]) != j["name"]:
+    if _suitenames(tests) != j["names"]:
         raise "qc: crash: the script has other properties when it is run again"
     if j["do"] = "run":
         print("\n" + j["mark"] + " go")
@@ -5652,7 +5683,7 @@ def _guarded(tests, kw, over, v, args):
         raise "qc: crash runs the script again, and argv[0] is not its path: " + show(args[0])
     exe : _open_()
     p : {"dir": _C["dir"], "at": 0, "last": None, "exe": exe, "argv": args, "names": tests.keys(), "tests": tests, "kw": kw, "over": over,
-         "base": {"argv": args, "count": len(tests.keys()), "past": _C["past"], "mark": "qc" + str(int(clock() * 1000000)), "step": 1.0}}
+         "base": {"argv": args, "names": _suitenames(tests), "past": _C["past"], "mark": "qc" + str(int(clock() * 1000000)), "step": 1.0}}
     try:
         out : _parent(p, v)
         if v > 0:

@@ -133,4 +133,31 @@ def extra(a, **kw):
 T("or once more, with **kw and nothing else to tell by", [times({"a": 1, "b": 7, "c": 8}, extra) = 2, times({}, any) <= 2])
 r : qc.check({"a": qc.ints(), "b": 7, "c": 8}, extra)
 T("and **kw gets the rest by name", [r["ok"], r["n"] = 100])
+# an example is discarded by what happened, and not by the words of an error
+def fails(g):
+    return not qc.check(g, lambda x: True, seed:1, v:0, db:None)["ok"]
+for m in ["qc.discard", "qc.overrun", "qc.toodeep", "qc.toolarge", "qc.misaligned", "qc.nomore", "discard", "qc.eq"]:
+    def words(x):
+        if x > 20:
+            raise m
+        return True
+    T("an error of the property's own that says " + m + " is a failure", h.every(3, lambda s: not qc.check(qc.ints(0, 99), words, seed:s, v:0, db:None)["ok"]))
+    T("and one of a generator's, or a machine's, that says " + m, [not qc.check(qc.mapped(qc.ints(0, 99), words), None, seed:1, v:0, db:None)["ok"],
+        not qc.check(qc.machine({"c": {"run": lambda _: words(50)}}), None, seed:1, v:0, db:None)["ok"]])
+    own : qc.mapped(qc.ints(0, 99), words)
+    T("nor does it end a list of distinct values, or dict, or table, quietly: " + m, [fails(qc.lists(own, 0, 5, unique:True)), fails(qc.dicts(own, 1, 0, 5)), fails(qc.tables({"a": own}, 0, 5, ["a"])), fails(qc.tables({"a": qc.distinct(own)}, 0, 5))])
+    r : qc.check(qc.machine({"c": {"run": lambda _: words(50)}}), None, seed:1, v:0, db:None)
+    T("a machine's report names the part: " + m, [r["why"] = "falsified", r["err"] = "qc.run " + m])
+    T("and with errors:True it is for post to judge: " + m, qc.check(qc.machine({"c": {"run": lambda _: words(50), "errors": True, "post": lambda m, a, r: True}}), None, seed:1, v:0, db:None)["ok"])
+    T("sample and minimal pass it on: " + m, [h.err(lambda: qc.sample(own, 60)) = m, h.err(lambda: qc.minimal(qc.mapped(qc.ints(50, 99), words))) = m])
+for m in ["qc.post x", "qc.runner is lost", "qc.eq", "qc.inv", "qc.stop"]:
+    r : qc.suite({"a": [qc.mapped(qc.ints(50, 99), words), None, {"xfail": "F1"}]}, v:0, db:None)
+    T("a generator's own error is no failure of the property, and not the known one: " + m, [not r[0]["ok"], qc.check(qc.mapped(qc.ints(50, 99), words), None, v:0, db:None)["why"] = "error"])
+for w in ["run", "post"]:               # the language cuts a message at 2047 bytes
+    def long(a):
+        raise "x" * 3000
+    c : {"run": long} if w = "run" else {"run": lambda _: 1, "post": lambda m, a, r: long(1)}
+    r : qc.check(qc.machine({"c": c}), None, v:0, db:None)
+    T("a machine's failure with a long message is one, " + w, [r["why"] = "falsified", type(r["trace"]) = "list", qc.suite({"a": [qc.machine({"c": c}), None, {"xfail": "F1"}]}, v:0, db:None)[0]["ok"]])
+T("too few distinct values in a property still discard it", "discard" in qc.check(1, lambda x: len(qc.draw(qc.lists(qc.filtered(qc.ints(1, 9), lambda y: y < 3), 2, 3, unique:True))) > 1, seed:1, v:0, db:None, n:30)["disc"])
 h.done()

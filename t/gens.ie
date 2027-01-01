@@ -151,6 +151,16 @@ T("source: floats with every digit, nan, infinity, -0.0", [eval(qc.source(0.1 + 
 T("source: empty things keep their types", [qc.same(eval(qc.source([])), []), qc.same(eval(qc.source({})), {}), qc.same(eval(qc.source([1.0][:0])), [1.0][:0]), qc.same(eval(qc.source("")), "")])
 T("source: the least int", eval(qc.source(-9223372036854775807 - 1)) = -9223372036854775807 - 1)
 T("source: strs with quotes, newlines, backslashes", eval(qc.source("a\"b\\n\n'")) = "a\"b\\n\n'")
+T("source: a str longer than a literal can be", [h.ok(lambda: eval(qc.source("a\"\n" * 2730)) = "a\"\n" * 2730), h.ok(lambda: eval(qc.source(["a\"\n" * 9000, "b"])) = ["a\"\n" * 9000, "b"])])
+def plain(a, b):
+    r : []                              # as append leaves it, where a literal of the two would be packed
+    r.append(a)
+    r.append(b)
+    return r
+for v in [plain(1, 2), plain(1, 0.5), plain(9007199254740993, 0.5), plain(1, char(65)), plain(True, False), plain([1, 2], [3, 4]), plain([1], [0.5]), plain(plain(1, 2), plain(3, 4)),
+        plain(plain(1, 2), "a"), {"a": plain(1, 2)}, plain(True, 1), plain("a", "b"), plain(range(0), range(0))]:
+    T("source: a list that is not packed, " + qc.show(v), h.ok(lambda: qc.same(eval(qc.source(v)), v)))
+T("source: lists of ints beside floats, as drawn", h.every(3, lambda s: qc.check(qc.lists([qc.ints(), qc.floats()], 0, 4), lambda x: qc.eq(eval(qc.source(x)), x), seed:s)["ok"]))
 T("source: a function has none", h.says(lambda: qc.source(lambda x: x), "qc: source"))
 
 # specials are there
@@ -253,4 +263,17 @@ for f in [lambda: qc.ints().filter(Pair), lambda: qc.ints().bind(Pair), lambda: 
           lambda: qc.machine({"a": {"pre": Pair}}), lambda: qc.machine({"a": {}}, inv:Pair), lambda: qc.given("a", 1)(Pair)]:
     bad.append("not a class" in h.err(f))
 T("not where the answer is a verdict or a generator", qc._norm(bad))
+
+# the language refuses the last second of 1969, and no generator gives that error as a value
+new_year : qc.datetimes("1969-12-31", "1969-12-31")
+T("datetimes before 1970 are datetimes", [qc.check(new_year, lambda x: type(x) = "datetime" and str(x) < "1969.12.31T23:59:59", n:3000, v:0)["ok"], qc.recheck(new_year, lambda x: False, [-1, 86399999], v:0)["args"][0] = datetime("1969.12.31T23:59:58.999")])
+def climbs(t):
+    was : ""
+    for x in t["a"]:
+        if type(x) != "datetime" or str(x) < was:
+            return False
+        was : str(x)
+    return True
+over : qc.tables({"a": qc.ascending(new_year, qc.ints(0, 700))}, 0, 50)
+T("a column goes up to 1970, and past it by small steps too", [qc.check(over, climbs, n:500, v:0)["ok"], qc.check(over, lambda t: len(t) = 0 or str(t["a"][-1]) < "1970", n:500, v:0)["why"] = "falsified"])
 h.done()
