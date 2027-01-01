@@ -2859,7 +2859,7 @@ def _example(gen, app):
     if ok:
         return {"st": "pass"}
     s : _E
-    told : not _none(s["T"]) and s["T"][1] = t      # by a machine; an earlier one, that was caught, is no part of this
+    told : not _none(s["T"]) and s["T"][1][:2000] = t[:2000]       # by a machine (raise cuts a long text); an earlier one, that was caught, is no part of this
     if ph = "gen" and told and _failure(t):
         ph : "machine"
     if ph = "gen":

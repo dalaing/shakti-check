@@ -153,5 +153,11 @@ for m in ["qc.discard", "qc.overrun", "qc.toodeep", "qc.toolarge", "qc.misaligne
 for m in ["qc.post x", "qc.runner is lost", "qc.eq", "qc.inv", "qc.stop"]:
     r : qc.suite({"a": [qc.mapped(qc.ints(50, 99), words), None, {"xfail": "F1"}]}, v:0, db:None)
     T("a generator's own error is no failure of the property, and not the known one: " + m, [not r[0]["ok"], qc.check(qc.mapped(qc.ints(50, 99), words), None, v:0, db:None)["why"] = "error"])
+for w in ["run", "post"]:               # the language cuts a message at 2047 bytes
+    def long(a):
+        raise "x" * 3000
+    c : {"run": long} if w = "run" else {"run": lambda _: 1, "post": lambda m, a, r: long(1)}
+    r : qc.check(qc.machine({"c": c}), None, v:0, db:None)
+    T("a machine's failure with a long message is one, " + w, [r["why"] = "falsified", type(r["trace"]) = "list", qc.suite({"a": [qc.machine({"c": c}), None, {"xfail": "F1"}]}, v:0, db:None)[0]["ok"]])
 T("too few distinct values in a property still discard it", "discard" in qc.check(1, lambda x: len(qc.draw(qc.lists(qc.filtered(qc.ints(1, 9), lambda y: y < 3), 2, 3, unique:True))) > 1, seed:1, v:0, db:None, n:30)["disc"])
 h.done()
