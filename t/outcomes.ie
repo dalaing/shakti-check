@@ -134,7 +134,9 @@ T("or once more, with **kw and nothing else to tell by", [times({"a": 1, "b": 7,
 r : qc.check({"a": qc.ints(), "b": 7, "c": 8}, extra)
 T("and **kw gets the rest by name", [r["ok"], r["n"] = 100])
 # an example is discarded by what happened, and not by the words of an error
-for m in qc._ENG.keys() + ["discard", "qc.eq"]:
+def fails(g):
+    return not qc.check(g, lambda x: True, seed:1, v:0, db:None)["ok"]
+for m in ["qc.discard", "qc.overrun", "qc.toodeep", "qc.toolarge", "qc.misaligned", "qc.nomore", "discard", "qc.eq"]:
     def words(x):
         if x > 20:
             raise m
@@ -142,5 +144,11 @@ for m in qc._ENG.keys() + ["discard", "qc.eq"]:
     T("an error of the property's own that says " + m + " is a failure", h.every(3, lambda s: not qc.check(qc.ints(0, 99), words, seed:s, v:0, db:None)["ok"]))
     T("and one of a generator's, or a machine's, that says " + m, [not qc.check(qc.mapped(qc.ints(0, 99), words), None, seed:1, v:0, db:None)["ok"],
         not qc.check(qc.machine({"c": {"run": lambda _: words(50)}}), None, seed:1, v:0, db:None)["ok"]])
+    own : qc.mapped(qc.ints(0, 99), words)
+    T("nor does it end a list of distinct values, or dict, or table, quietly: " + m, [fails(qc.lists(own, 0, 5, unique:True)), fails(qc.dicts(own, 1, 0, 5)), fails(qc.tables({"a": own}, 0, 5, ["a"])), fails(qc.tables({"a": qc.distinct(own)}, 0, 5))])
+    r : qc.check(qc.machine({"c": {"run": lambda _: words(50)}}), None, seed:1, v:0, db:None)
+    T("a machine's report names the part: " + m, [r["why"] = "falsified", r["err"] = "qc.run " + m])
+    T("and with errors:True it is for post to judge: " + m, qc.check(qc.machine({"c": {"run": lambda _: words(50), "errors": True, "post": lambda m, a, r: True}}), None, seed:1, v:0, db:None)["ok"])
+    T("sample and minimal pass it on: " + m, [h.err(lambda: qc.sample(own, 60)) = m, h.err(lambda: qc.minimal(qc.mapped(qc.ints(50, 99), words))) = m])
 T("too few distinct values in a property still discard it", "discard" in qc.check(1, lambda x: len(qc.draw(qc.lists(qc.filtered(qc.ints(1, 9), lambda y: y < 3), 2, 3, unique:True))) > 1, seed:1, v:0, db:None, n:30)["disc"])
 h.done()

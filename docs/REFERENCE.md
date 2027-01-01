@@ -347,7 +347,7 @@ rerun: qc.again()  or  qc.recheck(gen, prop, [1, 0, 0, 0, 1, 0, 4, 4, 1, 0, 5, 9
 | `label(s)`, `classify(s, ok)`, `collect(x)` | count the example under `s`; if `ok`; under its value |
 | `cover(s, pct, ok)` | the same, and ask for at least `pct` percent, from 0 to 100. That is 30 for three in ten, and not 0.3 |
 | `show(v)` | a value as reports write it, with every digit of a float; an instance as `instance({"x": 1})`, by its fields, since the language does not tell the name of its class, and `<cycle>` for a dict or instance inside itself. `same` and `eq` cannot compare two of those: "recursion limit exceeded" |
-| `source(v)` | text that evaluates to `v` |
+| `source(v)` | text that evaluates to `v`, unless there is an error among the items of a list: that makes an error of it all |
 
 `how` is `"same"`: the same types and values, nan the same as nan, `0.0` not the same as `-0.0`, dicts in the same
 order, empty matrices as wide as each other, errors by their messages (in `eq`, those inside a list, dict or table), instances of one class by their fields, functions if the language says so (two built-in ones, even one and itself, count as different, since it cannot compare them); `"loose"`: numbers and lists by value whatever their types, dicts in any order; or

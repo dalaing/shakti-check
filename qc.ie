@@ -76,6 +76,7 @@ _E : {
     "D": None,           # the difference `eq` found
     "dr": [],            # the values that `draw` gave, whose strs a message may quote
     "M": [],             # for each sequence of a machine, its commands, those that ran, and whether none could
+    "dry": False,        # no distinct value is left
     "sig": None,         # why the example must be discarded; it stands even if the error was caught
     "V": {},             # place -> choices that mean nothing there (a command that cannot run)
     "run": False,        # inside a run or a top-level draw
@@ -112,6 +113,7 @@ def _reset(p, size, mode):
     s["M"] : []
     s["V"] : {}
     s["sig"] : None
+    s["dry"] : False
 
 def _ramp(size, k, n):
     """The size of example k of n: it grows evenly, and the last quarter of them are at the full size. A run counts those
@@ -596,7 +598,7 @@ def sample(g, n:10):
             try:
                 x : _top(range(0), sz, 0, g)
             except as e:
-                if sz >= cfg["size"] or _msg(e) not in _ENG:
+                if sz >= cfg["size"] or _none(_E["sig"]):
                     raise e
                 ok : False
             if ok:
@@ -610,7 +612,7 @@ def minimal(g):
     try:
         x : _top(range(0), cfg["size"], 1, g)
     except as e:
-        if _msg(e) = "qc.discard":
+        if _E["sig"] = "qc.discard":
             raise "qc: minimal: there is no such example: the simplest choices repeat a value where all must differ, or a filter or an assume refuses them"
         raise e
     return x
@@ -917,7 +919,7 @@ def _span_of(lo, hi, what):
         raise "qc: " + what + ": from " + str(lo) + " to " + str(hi) + " is no length"
 
 def _many(f, lo, hi, few:False):
-    """Items by f. few: f may run out of distinct ones (qc.nomore), which ends the list if it is long enough."""
+    """Items by f. few: f may run out of distinct ones (see _dry), which ends the list if it is long enough."""
     s : _E
     sz : s["sz"]
     m : _cap(lo, hi)
@@ -935,8 +937,9 @@ def _many(f, lo, hi, few:False):
             try:
                 x : f()
             except as e:
-                if _msg(e) != "qc.nomore":
+                if not s["dry"]:
                     raise e
+                s["dry"] : False
                 s["sz"] : sz
                 s["dp"] : dp
                 _end(b, "item")
@@ -1048,13 +1051,18 @@ def _text(x):
     """A text of x that no value has with which it is not one, strictly, but for functions and what holds them, or instances: see _named."""
     return type(x) + show(x)
 
+def _dry():
+    """No distinct value is left. _many goes by the note, as an error of the user's own may have any words."""
+    _E["dry"] : True
+    raise "qc.nomore"
+
 def _udraw(u):
     """A value that is not taken."""
     if _none(u["at"]):
         return _another(u, lambda: _draw(u["g"]), lambda x: x)
     r : u["left"]
     if len(r) = 0:
-        raise "qc.nomore"
+        _dry()
     k : _ch([0, len(r) - 1, 0], "u")
     u["new"] : k
     f : u["nth"]
@@ -1073,7 +1081,7 @@ def _another(u, f, of):
             _end(b, "try")
             return x
         _end(b, "try", 1)
-    raise "qc.nomore"
+    _dry()
 
 def _taken(u):
     """The value drawn last does not come again, nor one that is equal."""
@@ -2636,7 +2644,7 @@ def _part(f, what, name, rows, *args):
         x : e
     if type(x) = "error":
         t : _msg(x)
-        if not _ENG.get(t):
+        if _none(_E["sig"]):
             t : what + " of " + repr(name) + ": " + t
             _broken(rows, t)
         raise t
@@ -2726,8 +2734,9 @@ def _answer(run, c, a, rows):
         bad : type(c.get("errors")) != "bool" or not c.get("errors")
         if not bad and _none(c.get("post")) and _none(c.get("next")):
             bad : _mistaken(t)          # nothing will look at it: it must not hide a name that is misspelt
-        if _ENG.get(t) or bad:
-            _broken(rows, t if _ENG.get(t) else "qc.run " + t)
+        gone : not _none(_E["sig"])
+        if gone or bad:
+            _broken(rows, t if gone else "qc.run " + t)
     return o
 
 def _verdict(f, what, rows, *args):
@@ -2738,7 +2747,7 @@ def _verdict(f, what, rows, *args):
         ok : _holds(ok, what)
     except as e:
         t : _msg(e)
-        _broken(rows, t if _ENG.get(t) else "qc." + what + " " + t)
+        _broken(rows, "qc." + what + " " + t if _none(_E["sig"]) else t)
     if not ok:
         _broken(rows, "qc." + what)
     return None
@@ -2814,8 +2823,6 @@ def _steps(names, cs, w, m, inv, lo, cap, hi):
         n : n + 1
 
 # ---- one example ---------------------------------------------------------------------------------------
-
-_ENG : {"qc.discard": True, "qc.overrun": True, "qc.toodeep": True, "qc.toolarge": True, "qc.misaligned": True, "qc.nomore": True}
 
 def _failure(t):
     """A failure of the property, wherever it was raised: a machine fails while it draws."""
