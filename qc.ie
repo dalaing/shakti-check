@@ -1900,6 +1900,11 @@ def source(v):
         if m = "modulo by zero":
             return "(1 % 0)"
         raise "qc: source: this error has no source: " + m
+    if t = "str" and len(v) > 8000:     # a literal has 8191 bytes at most
+        p : []
+        for i in range(0, len(v), 8000):
+            _push(p, repr(v[i:i + 8000]))
+        return "(" + " + ".join(p) + ")"
     if t = "NoneType" or t = "bool" or t = "str" or t = "date":
         return repr(v)
     raise "qc: source: a " + t + " has no source"
@@ -5401,7 +5406,7 @@ def _recall(tests, x):
             _LF["settings"] : x["settings"]
     return None
 
-def _names(tests):
+def _suitenames(tests):
     l : []
     for n in tests.keys():
         _push(l, str(n))
@@ -5411,7 +5416,7 @@ def _child(tests, kw, over, v, j):
     """Do what the parent asks, in its process, and end."""
     c : _C
     names : tests.keys()
-    if _names(tests) != j["names"]:
+    if _suitenames(tests) != j["names"]:
         raise "qc: crash: the script has other properties when it is run again"
     if j["do"] = "run":
         print("\n" + j["mark"] + " go")
@@ -5668,7 +5673,7 @@ def _guarded(tests, kw, over, v, args):
         raise "qc: crash runs the script again, and argv[0] is not its path: " + show(args[0])
     exe : _open_()
     p : {"dir": _C["dir"], "at": 0, "last": None, "exe": exe, "argv": args, "names": tests.keys(), "tests": tests, "kw": kw, "over": over,
-         "base": {"argv": args, "names": _names(tests), "past": _C["past"], "mark": "qc" + str(int(clock() * 1000000)), "step": 1.0}}
+         "base": {"argv": args, "names": _suitenames(tests), "past": _C["past"], "mark": "qc" + str(int(clock() * 1000000)), "step": 1.0}}
     try:
         out : _parent(p, v)
         if v > 0:

@@ -62,6 +62,16 @@ for d in ["README.md", path_join("docs", "REFERENCE.md"), path_join("docs", "COO
 
 # every public name is in the reference, and nothing there is made up
 src : read("qc.ie").split("\n")
+# a second function of one name takes the place of the first without a word
+seen : {}
+twice : []
+for l in src:
+    if l.startswith("def ") or l.startswith("class "):
+        n : l.split(" ")[1].split("(")[0].split(":")[0]
+        if n in seen:
+            twice.append(n)
+        seen[n] : True
+T("qc.ie: no name is defined twice" + (": " + ", ".join(twice) if len(twice) > 0 else ""), [len(twice) = 0, len(seen.keys()) > 300])
 ref : read(path_join("docs", "REFERENCE.md"))
 missing : []
 for l in src:
