@@ -41,6 +41,7 @@ cfg : {
 _SETTINGS : cfg.keys()
 
 _MAX : 9223372036854775807
+_TOP : 9223372036854775808.0             # as a float, one more
 _MIN : -9223372036854775807 - 1
 _BIT : [0, 1, 0]
 _ON : [1, 1, 1]
@@ -1657,6 +1658,7 @@ def _probe(f):
         s[k] : v
     _reset(range(0), s["sz"], 1)
     _E["sp"] : False
+    _E["tr"] : False                    # nor written down by a child
     x : None
     try:
         x : f()
@@ -2141,7 +2143,7 @@ def _whole(x, t):
     if t = "int":
         return x
     if t = "float":
-        return int(x) if x = floor(x) and abs(x) < 9.2e18 else None
+        return int(x) if x = floor(x) and x >= 0.0 - _TOP and x < _TOP else None
     return int(x) if t = "bool" or t = "char" else None
 
 def _fields(x):
@@ -2174,7 +2176,17 @@ def _near2(a, b, how):
         return True
     if type(how) = "str" or type(a) = "bool" or type(b) = "bool" or abs(a) = _INF or abs(b) = _INF:
         return False
-    return abs(a - b) <= max(how[1], how[0] * max(abs(a), abs(b)))
+    m : max(how[1], how[0] * max(abs(a), abs(b)))
+    if type(a) != type(b):              # an int less a float is a float, to which large ints are the same as their neighbours
+        i : _whole(a, type(a))
+        j : _whole(b, type(b))
+        if not _none(i) and not _none(j):
+            return abs(i - j) <= m
+        if max(a, b) >= _TOP:           # a float past the ints: how far, and how far the int is from there
+            return max(a, b) - _TOP + 1.0 + (_MAX - min(a, b)) <= m
+        if min(a, b) < 0.0 - _TOP:
+            return 0.0 - _TOP - min(a, b) + (max(a, b) - _MIN) <= m
+    return abs(a - b) <= m
 
 def _floats(x):
     """x as floats, when it is a vector of numbers that are the same ones as floats; else None."""
@@ -3282,6 +3294,9 @@ def _run(gen, prop, app, c):
     res : _result({"stop": w["stop"], "n": w["tests"], "seed": sd, "cover": _covered(w["drawn"]), "unran": _unran(w["ms"]) if _none(bad) else [],
                    "choices": e["C"], "size": size, "disc": w["disc"], "known": w["hits"], "saved": saved})
     if not _none(bad):
+        if _C["do"] = "run":
+            res["secs"] : clock() - t0
+            _asfound(c, bad, res, f)
         _shrink(gen, call, c, bad, res)
         _rest()
         _LF["gen"] : gen
@@ -3306,6 +3321,23 @@ def _run(gen, prop, app, c):
         res["ok"] : True
     res["secs"] : clock() - t0
     return res
+
+def _asfound(c, bad, res, f):
+    """Save a failure as it was found, and tell the parent of it: to shrink it, or to show anything of it, may end the process. So no value of the user's is looked at here."""
+    r : _result(res)
+    _outcome_of(bad, r)
+    r["size"] : bad["size"]
+    r["settings"] : _kept(c, r["size"])
+    r["unfinished"] : "not shrunk: the process ended before that was done"
+    if not _none(f):
+        r["unsaved"] : _dbwrite(c, f, r)
+    r["notes"] : []
+    r["trace"] : None
+    keep : {}
+    for k in _KEEP:
+        keep[k] : c[k]
+    _put_("bad" + str(_C["i"]), json_dumps({"r": r, "keep": keep}))
+    return None
 
 def _oldfailure(gen, call, c, f):
     """What an earlier run saved in the file f, when it fails still: with the settings it was run with, "cf". One that is mended is forgotten."""
@@ -3801,6 +3833,21 @@ def _stopped(why, x):
             "secs": f"shrinking stopped when it had taken {x}, the setting secs; a larger one may find a simpler input",
             "time": f"shrinking stopped when it had taken {x}; the setting secs says how long it may"}[why]
 
+def _shrunk(res):
+    """Put into res what the shrinker has come to."""
+    s : _S
+    _outcome_of(s["o"], res)
+    res["size"] : s["size"]
+    res["shrinks"] : s["ns"]
+    res["attempts"] : s["na"]
+    res["first"] : "" if _alikefault(s["o"], s["kind"], True) else s["kind"]["err"]
+    a : s["alt"]
+    res["hint"] : ""
+    if not _none(a):
+        if _less(a["C"], a["R"], s["c"], s["r"]):
+            res["hint"] : a["err"]
+    return res
+
 def _shrink(gen, call, c, bad, res):
     s : _shrinker(gen, call, c, c["secs"], 0)
     s["kind"] : _fault(bad)
@@ -3829,7 +3876,7 @@ def _shrink(gen, call, c, bad, res):
                 if s["ns"] > n:
                     going : True
     _E["sp"] : False
-    _outcome_of(s["o"], res)
+    _shrunk(res)
     # once more, as recheck will run it
     o : _attempt(s["c"], 1)
     res["flaky"] : o["st"] != "fail" or not _alikefault(o, _fault(s["o"]))
@@ -3840,16 +3887,8 @@ def _shrink(gen, call, c, bad, res):
             res["unfinished"] : _stopped("shrinks", s["max"])
         elif _late():
             res["unfinished"] : _stopped("secs", _seconds(s["secs"]))
-    res["shrinks"] : s["ns"]
     res["attempts"] : s["na"]
     res["hist"] : s["hist"]
-    if not _alikefault(s["o"], s["kind"], True):
-        res["first"] : bad["err"]
-    a : s["alt"]
-    if not _none(a):
-        if _less(a["C"], a["R"], s["c"], s["r"]):
-            res["hint"] : a["err"]
-    res["size"] : s["size"]
     s["o"] : None
     s["gen"] : None
     s["call"] : None
@@ -3922,6 +3961,14 @@ def _test(c):
             s["ns"] : s["ns"] + 1
             s["idle"] : 0
             s["hist"].append({"attempt": s["na"], "pass": s["pass"], "choices": len(e["C"])})
+            if _C["do"] = "run" and _C["less"]:     # for the parent, should the process end: in a file of its own, as it may do so while that is written
+                d : _shrunk({})
+                d["notes"] : []
+                d["trace"] : None
+                try:
+                    _put_("less" + str(_C["i"]), json_dumps(d))
+                except as e_:
+                    d : None            # the one before it will do
     return ok
 
 def _try(c):
@@ -4717,7 +4764,7 @@ def _p_lengths():
         if _isint(i):
             v : s["c"][i]
             o : s["r"][i][2]
-            c : _set1(s["c"], i, v - 1 if v > o else v + 1)
+            c : s["c"] if v = o else _set1(s["c"], i, v - 1 if v > o else v + 1)     # from its origin there may be no way on
             if v != o and len(s["r"][i]) = 3 and _gos()[i] = 0 and not _fatal(c):
                 n : len(s["c"])
                 # not one of the shrinker's questions (it knows this fails to fail), but how many it takes
@@ -4900,6 +4947,8 @@ def _reportfailure(r, c, after, sd):
         for k, v in r["x"]:
             for l in _lines(str(k), v, c["rows"]):
                 out.append(l)
+    for l in r.get("told", []):         # by another process, of an example that is not to be drawn in this one
+        out.append(l)
     if r["err"] != "false":
         out.append(r["err"])
     if not _none(r["trace"]) and (len(r["trace"]) > 0 or _failure(r["err"])):
@@ -4967,6 +5016,7 @@ _C : {
     "k": 0,              # the examples begun, of this property
     "n": 0,              # those that count as tests
     "from": 0,           # in find: the example to begin at with writing them down
+    "less": False,       # does the parent want each simpler input: for a property with xcrash
     "told": 0,           # the example that the parent was last told of,
     "t": 0.0,            # and when
     "per": 1.0,          # how often it is told, in a run
@@ -5130,9 +5180,7 @@ def _began():
         keep : {}
         for x in _KEEP:
             keep[x] : s["cf"][x]
-        r : {"k": k, "n": c["n"], "g": g, "p": s["P"], "mode": s["m"], "size": s["rs"], "keep": keep, "sp": s["sp"], "err": ""}
-        if s["sp"]:
-            r["err"] : _S["kind"]["err"]
+        r : {"k": k, "n": c["n"], "g": g, "p": s["P"], "mode": s["m"], "size": s["rs"], "keep": keep}
         _put_("rec", json_dumps(r))
     c["slow"] : 0.0
     _beat("run")
@@ -5373,6 +5421,7 @@ def _child(tests, kw, over, v, j):
             except as e:
                 sd : None
             _paced("run", lim, j["step"])
+            c["less"] : not _none(q["y"])
             c["i"] : i
             _put_("at", json_dumps({"i": i, "seed": sd}))
             q : _entry(n, tests[n], kw, o, v)
@@ -5679,14 +5728,25 @@ def _parent(p, v):
             rows.append(_said("(between properties)", _nothing(t), v))
             continue
         x : _plan(p, i)
+        bad : _got("bad" + str(i))
         if h[0] = "time":
             h[1] : x["c"]["limit"]
-        r : _autopsy(p, i, at["seed"], h, x["c"])
+        if not _none(bad) and not _none(x["q"]["y"]):   # known to die, but it failed before that: this is what there is to tell
+            r : _result(bad["r"])
+            for a, b in bad["keep"]:
+                x["c"][a] : b
+            for a, b in r["known"]:
+                _K["hits"][a] : _K["hits"].get(a, 0) + b
+            _asfar(i, r, x["c"])
+            _showing(p, i, r, bad["keep"], x["c"]["limit"])
+        else:
+            r : _autopsy(p, i, at["seed"], h, x["c"])
+            r["hint"] : "" if _none(bad) else bad["r"]["err"]
+        x["q"]["lines"] : _report(r, x["c"])
         if not _none(r["choices"]):
             c : x["c"]
             p["last"] : _lastly(p["names"][i], r["choices"], {"size": r["size"], "choices": c["choices"], "depth": c["depth"], "tries": c["tries"]})
         x["q"]["r"] : r
-        x["q"]["lines"] : _report(r, x["c"])
         rows.append(_said(p["names"][i], x["q"], v))
         i : i + 1
     return rows
@@ -5724,8 +5784,6 @@ def _autopsy(p, i, sd, h, c):
     res["n"] : rec["n"]
     if not _none(p0):
         res["saved"] : rec["k"] = 1 and rec["mode"] = 1 and show(_prefix(p0["choices"])) = show(_prefix(rec["p"]))
-    if rec["sp"]:
-        res["hint"] : rec["err"]
     keep : rec["keep"]
     for k, x in keep:
         c[k] : x
@@ -5752,24 +5810,47 @@ def _autopsy(p, i, sd, h, c):
         else:
             res["size"] : size
             res["died"] : _how(_whittle(p, i, sd, h, h1, c, keep, _traced(), res))
-    j : {"seed": sd, "keep": keep, "p": res["choices"], "size": res["size"], "mode": 1}
-    h1 : _start(p, "last", i, j, lim)
+    h1 : _showing(p, i, res, keep, lim)
     if _alikedeath(h, h1, c["same"]):
         res["died"] : _how(h1)          # with same:False it may not be how the first one ended
     elif not res["flaky"]:
         res["flaky"] : True
         res["odd"] : "flaky: the same choices do not do it every time"
-    for f in ["args", "steps", "notes"]:
-        x : _got(f)
-        if not _none(x):
-            for l in x["t"].split("\n"):
-                res["told"].append(l)
     res["settings"] : _kept(c, res["size"])
     f : _dbfile(c)
     if not _none(f):
         res["unsaved"] : _dbwrite(c, f, res)
     res["secs"] : clock() - t0
     return res
+
+def _asfar(i, r, c):
+    """Put the simplest input that the shrinker had found, before the process ended, in the place of the first one, and save it."""
+    less : None
+    try:
+        less : _got("less" + str(i))
+    except as e:
+        less : None                     # it ended as this was written
+    if _none(less):
+        return None
+    for k, x in less:
+        r[k] : x
+    r["settings"] : _kept(c, r["size"])
+    r["unfinished"] : "the simplest input that was found before the process ended"
+    f : _dbfile(c)
+    if not _none(f):
+        r["unsaved"] : _dbwrite(c, f, r)
+    return None
+
+def _showing(p, i, res, keep, lim):
+    """Run the example of res once more in a process of its own, which writes down what there is to show of it, as far as it gets; gives how that ended."""
+    h : _start(p, "last", i, {"seed": res["seed"], "keep": keep, "p": res["choices"], "size": res["size"], "mode": 1}, lim)
+    res["told"] : []
+    for f in ["args", "steps", "notes"]:
+        x : _got(f)
+        if not _none(x):
+            for l in x["t"].split("\n"):
+                res["told"].append(l)
+    return h
 
 def _whittle(p, i, sd, h, now, c, keep, best, res):
     """Shrink a death, that is to be like h; gives how the smallest ended, now for the first. That a candidate also dies alone is seen at the end, and only if it does not is it asked of each: what an
@@ -5880,7 +5961,7 @@ def _obituary(r, c, after, sd):
     if r["odd"] != "":
         out.append(r["odd"])
     if r["hint"] != "":
-        out.append("it died while another failure was being shrunk, which shrinks:0 shows: " + _cut_to(r["hint"], 80))
+        out.append("it died after another failure was found, as that was shrunk or shown (shrinks:0 may show it): " + _cut_to(r["hint"], 80))
     if r["unfinished"] != "":
         out.append(r["unfinished"])
     if r["unsaved"] != "":

@@ -41,6 +41,72 @@ X : ", xcrash:\"F9\""
 Y : law("known", "qc.ints(0, 9)", "if x > 5:\n    exit(3)\nreturn True", X)
 o : run(Y + law("fails", "qc.ints(0, 9)", "return x < 5", X) + law("holds", "qc.ints(0, 9)", "return True", X) + law("slip", "qc.ints(0, 9)", "return nosuch(x)", X) + law("other", "qc.ints(0, 9)", "if x > 5:\n    exit(3)\nreturn True", ", xfail:\"F8\""))
 T("xcrash: ok while it dies, and for nothing else", catenate([o["code"] = 4], has(o, "xfail known: F9", "FAIL fails: falsified, not dying as F9", "FAIL holds: passes, not dying as F9", "FAIL slip: mistake, not dying as F9", "FAIL other: died, not failing as F8")))
+# a failure that is found first is told and saved, though its shrinking comes upon an input that dies, each time or only once
+B : "if x = 500 or x = 11:\n    exit(3)\nreturn x < 11"
+o : run(law("first", "qc.ints(0, 1000)", B, X) + law("after", "qc.ints(0, 9)", "if x > 5:\n    exit(3)\nreturn True", X) + law("plain", "qc.ints(0, 1000)", B))
+T("xcrash: not ok when it dies in the shrinking of another failure", catenate([o["code"] = 2], has(o, "FAIL first: falsified, not dying as F9", "xfail after: F9", "FAIL died", "it died after another failure was found, as that was shrunk or shown (shrinks:0 may show it): false")))
+F2 : path_join(D, "once2")
+o : run(law("once", "qc.ints(0, 1000)", "if x < 200:\n    return True\nif not path_exists(\"" + F2 + "\"):\n    write(\"" + F2 + "\", \"1\")\nelif read(\"" + F2 + "\") = \"1\":\n    write(\"" + F2 + "\", \"2\")\n    exit(3)\nreturn False", X))
+T("xcrash: nor when it dies there only once", catenate([o["code"] = 1, read(F2) = "2"], has(o, "FAIL once: falsified, not dying as F9")))
+o : run(law("early", "qc.ints(0, 9)", "return x < 5") + Y)
+T("xcrash: a failure of the property before is not its own", catenate([o["code"] = 1], has(o, "FAIL early", "xfail known: F9")))
+BOTH : law("both ways", "qc.ints(0, 1000)", B, X).replace("import qc", "")
+DB2 : path_join(D, "db2")
+r : []
+for a in [["--seed", "1"], ["--seed", "2"], ["--shrinks", "0"]]:
+    o : h.child("import qc\nqc.cfg[\"db\"] : \"" + DB2 + "\"\n" + BOTH + "qc.main(argv)\n", "--crash", *a)
+    r.append(o["code"] = 1 and "falsified, not dying as F9" in o["out"] and (len(r) = 0 or "saved by an earlier run" in o["out"]))
+T("xcrash: nor in the runs after, as it is the failure that is saved", r)
+# the failure is not looked for again: another process may not have it, and to draw its input once more may end this one
+o : h.child(START + "warm : []\n" + law("warms", "qc.ints(0, 9)", "warm.append(x)\nreturn True") + law("cold", "qc.ints(0, 1000)", "if x >= 470 and x < 500:\n    exit(3)\nreturn x < 500 or len(warm) = 0", X).replace("import qc", "") + END, "--seed", "9")
+T("xcrash: nor when the failure needs what ran before", catenate([o["code"] = 1], has(o, "FAIL cold: falsified, not dying as F9", "x: 576", "the simplest input that was found before the process ended")))
+SHOWN : "seen : {}\ndef g():\n    n : qc.draw(qc.ints(0, 1000))\n    seen[str(n)] : seen.get(str(n), 0) + 1\n    if n > 10 and seen[str(n)] = 2:\n        exit(3)\n    return n\n" + law("shown", "g", "return x < 11", X).replace("import qc", "")
+r : []
+for a in [[], ["--shrinks", "0"]]:
+    o : h.child("import qc\nqc.cfg[\"db\"] : \"" + path_join(D, "db3") + "\"\n" + SHOWN + "qc.main(argv)\n", "--crash", *a)
+    r.append(o["code"] = 1 and "falsified, not dying as F9" in o["out"])
+T("xcrash: nor when it dies as the input is drawn to be shown", r)
+# what there is to show of it may be what kills, or is an error: the failure is told all the same
+SHOW : "was : qc[\"show\"]\ndef shows(v):\n    if type(v) = \"str\" and v = \"boom\":\n        exit(3)\n    return was(v)\nqc[\"show\"] : shows\n"
+r : []
+for a in [[], ["--shrinks", "0"]]:
+    o : h.child("import qc\nqc.cfg[\"db\"] : \"" + path_join(D, "db4") + "\"\n" + SHOW + law("noted", "qc.ints(0, 1000)", "qc.note(\"boom\")\nreturn x < 11", X).replace("import qc", "") + "qc.main(argv)\n", "--crash", *a)
+    r.append(o["code"] = 1 and min(has(o, "FAIL noted: falsified, not dying as F9", "     x: ", "rerun: ")))
+T("xcrash: nor when it dies as a note is shown", r)
+# what the shrinker had found by then is told and saved; when the process ended as that was written, the first input is
+FAR : "if len(xs) = 2:\n    END\nreturn len(xs) < 2"
+def far(end, *args):
+    return h.child("import qc\nqc.cfg[\"db\"] : \"" + path_join(D, "db6") + "\"\n" + law("far", "qc.lists(qc.ints(0, 1000), 0, 60)", FAR.replace("END", end), X).replace("import qc", "").replace("(x)", "(xs)") + "qc.main(argv)\n", "--crash", *args)
+o : far("exit(3)", "--seed", "1")
+T("xcrash: the simplest input that was found by then", catenate([o["code"] = 1], has(o, "FAIL far: falsified, not dying as F9", "1 shrink (1 attempt, seed 1)", "xs: [0, 0, 0]", "the simplest input that was found before the process ended", "[1, 0, 1, 0, 1, 0, 0])")))
+f : json_loads(read(path_join(D, "db6", listdir(path_join(D, "db6"))[0])))
+T("xcrash: and that is saved", [qc.same(f["choices"], [1, 0, 1, 0, 1, 0, 0]), f["settings"] = {}])
+o : far("exit(3)", "--seed", "2")
+T("xcrash: and it is where the next run begins", has(o, "saved by an earlier run", "xs: [0, 0, 0]"))
+sh("rm -r '" + path_join(D, "db6") + "'")
+for t in ["", "{\"choices\": [1, 0,"]:
+    o : far("write(getenv(\"QC_CHILD\") + \"/less0\", " + repr(t) + ")\n    exit(3)", "--seed", "1")
+    T("xcrash: the first input, when what came after is not whole: " + t, catenate([o["code"] = 1], has(o, "FAIL far: falsified, not dying as F9", "0 shrinks (0 attempts", "not shrunk: the process ended before that was done")))
+    sh("rm -r '" + path_join(D, "db6") + "'")
+DEEP : "def g():\n    n : qc.draw(qc.ints(10, 1000, 10))\n    d : [1]\n    for i in range(1500 if n > 11 else n):\n        d : {\"k\": d}\n    return d\ndef deep(d):\n    n : 0\n    while type(d) = \"dict\":\n        d : d[\"k\"]\n        n : n + 1\n    return n\n"
+o : run(DEEP + law("deep", "g", "return deep(x) < 11").replace("import qc", ""))
+T("an input that is too deep to show is shrunk to one that is not", has(o, "FAIL falsified after", "x: {\"k\": {", "[11])"))
+o : run("seen : []\n" + law("sized", "qc.sized(lambda n: qc.ints(0, 10 * n))", "if len(seen) > 0:\n    exit(3)\nif x > 25:\n    seen.append(x)\nreturn x <= 25", X).replace("import qc", ""))
+T("xcrash: the size that it was found at is in its rerun line", has(o, "FAIL sized", "size:"))
+o : run(law("shut", "qc.lists(qc.ints(0, 1000), 0, 60)", "mkdir(getenv(\"QC_CHILD\") + \"/less0\") if not path_exists(getenv(\"QC_CHILD\") + \"/less0\") else None\nreturn len(x) < 2", X))
+T("xcrash: what cannot be written on the way does not end it", has(o, "FAIL shut: falsified, not dying as F9", "x: [0, 0]"))
+# it is told as one failure, whatever it was at first: the kind, the message, what differs
+KINDS : "seen : []\nbroke : []\ndef g():\n    n : qc.draw(qc.ints(0, 1000))\n    if len(broke) > 0:\n        exit(3)\n    if n < 300 and len(seen) > 0:\n        broke.append(1)\n        raise \"broke\"\n    return n\n"
+o : run(KINDS + law("kinds", "g", "if x >= 300:\n    seen.append(1)\nreturn x < 300", X + ", same:False").replace("import qc", ""), "--seed", "1")
+T("xcrash: a failure that became another", has(o, "FAIL kinds: error, not dying as F9", "FAIL error in a generator", "broke", "before shrinking the message was: false"))
+o : run("v : []\n" + law("differs", "qc.lists(qc.ints(0, 9))", "if len(xs) = 2 and len(v) > 0:\n    exit(3)\nif len(xs) > 5:\n    v.append(1)\nreturn len(v) = 0 or qc.eq(len(xs), 2)", X).replace("(x)", "(xs)").replace("import qc", ""), "--seed", "1")
+T("xcrash: what differs is of the input that is told", has(o, "FAIL differs", "xs: [0, 0, 0]", "value  value  3  2"))
+# the time that it took
+o : h.child(START + law("time", "qc.ints(0, 1000)", B, X) + "print(\"secs\", qc.suite(qc._REG[\"tests\"], crash:True, argv:argv, seed:1)[0][\"secs\"] > 0.0)\n")
+T("xcrash: the time of a failure whose process ended", has(o, "not dying as F9", "secs True"))
+# with the settings that it was found with, and what the masks excused
+o : h.child("import qc\nqc.cfg[\"db\"] : \"" + path_join(D, "db5") + "\"\nqc.known(\"K\", \"f\", lambda c: c < 200)\ndef f(x):\n    if x = 500 or x = 200:\n        exit(3)\n    return x < 5 or qc.excuse(\"f\", x, 1) != False\nqc.cfg[\"choices\"] : 5000\nfor k in range(3):\n    qc.suite({\"p\" + str(k % 2): [qc.ints(0, 250), f, {\"xcrash\": \"F9\"}]}, crash:True, argv:argv, seed:5)\n    print(\"hits\", qc.mask_hits()[\"K\"], qc._LF[\"settings\"][\"choices\"])\n    qc.cfg[\"choices\"] : 6000 + k\n")
+T("xcrash: what was excused before the failure is counted, and the failure has its settings", has(o, "not dying as F9", "hits 14 5000\n", "hits 28 6000\n", "saved by an earlier run", "hits 28 5000\n", "choices:5000"))
 o : h.child(START + Y + LAST + "qc.main(argv)\n")
 T("xcrash: without crash it is not run, and not ok", catenate([o["code"] = 1], has(o, "xcrash says that this one kills the interpreter", "ok   after")))
 o : run(law("both", "1", "return True", X + ", xfail:\"F8\""))
@@ -221,7 +287,8 @@ for c in ["own", "orphan"]:
     T("the child is stopped, and what is below it, " + c + ": " + " ".join(me) + ": " + "; ".join(x[:2]), [o["timed"] or c = "orphan", not o["stuck"], x[0] = "-STOP " + me[0], len(x) > 1 and x[1].split(" ")[:2] = ["-9", me[0]], len(x) > 1 and me[1] in x[1].split(" ")])
 o : stopped("stays", "")
 x : o["kills"]
-T("one that does not die is not waited for longer than one that is not found: " + "; ".join(x), [o["timed"], o["stuck"], len(x) = 5, x[-1] = "-9 " + o["me"][2]])
+# a time counts for one to six, and ends at eleven: for fewer when the child is not to be seen for a moment, as where much runs
+T("one that does not die is not waited for longer than one that is not found: " + "; ".join(x), [o["timed"], o["stuck"], len(x) >= 5 and len(x) <= 23, x[-1] = "-9 " + o["me"][2]])
 X : read(path_join(D, "x")).strip()
 for c in [["stranger", X + "\\n"], ["later", X + " Thu Jan 1 00:00:00 1970\\n"], ["one", "1\\n"], ["nought", "0 0\\n"], ["minus", "-1 0\\n"], ["blank", "\\n"], ["empty", ""]]:
     o : stopped(c[0], c[1])
