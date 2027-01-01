@@ -2847,8 +2847,6 @@ def _example(gen, app):
         return {"st": "disc", "why": _E["sig"][3:]}
     if ok:
         return {"st": "pass"}
-    if t in _ENG:
-        return {"st": "disc", "why": t[3:]}
     if ph = "gen" and _failure(t):
         ph : "machine"
     s : _E
