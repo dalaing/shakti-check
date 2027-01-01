@@ -211,6 +211,10 @@ o : h.child(START + LAST + "if \"/./././\" in argv[0]:\n    exit(9)\nqc.main([\"
 T("nor does one whose script is another each time", catenate([o["code"] != 0], has(o, "the script gives its suite another argv when it is run again")))
 o : h.child(START + "import os\n" * 0 + law("n" , "1", "return True").replace("\"n\"", "str(clock())") + "qc.main(argv, crash:True)\n")
 T("nor do properties of other names", catenate([o["code"] != 0], has(o, "the script has other properties when it is run again")))
+for l in ["middle", "last"]:          # as many, and the one that is next has its name: the one that fails would never be run, and nobody be told
+    o : h.child(START + "n : \"new\" if type(getenv(\"QC_CHILD\")) = \"str\" else \"old\"\nt : {\"a\": [1, None]}\n"
+        + ("t : {\"c\": [1, None], n: [1, lambda x: n = \"new\"], \"a\": [1, None]}" if l = "middle" else "t[n] : [1, lambda x: n = \"new\"]") + "\nqc.main(argv, t, crash:True, db:None)\n")
+    T("nor one of them, the " + l, catenate([o["code"] != 0], has(o, "the script has other properties when it is run again")))
 o : h.child(START + LAST + "if type(getenv(\"QC_CHILD\")) = \"str\":\n    exit(3)\nqc.main(argv, crash:True)\n")
 T("a script that ends before its suite", catenate([o["code"] != 0], has(o, "the script did not come to its suite when it was run again (exit status 3)")))
 for c in ["qc.check(1, lambda x: True, crash:True)", "qc.given(\"a\", 1, crash:True)", "qc.recheck(1, lambda x: True, [], crash:True)"]:

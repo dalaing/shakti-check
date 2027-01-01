@@ -5401,11 +5401,17 @@ def _recall(tests, x):
             _LF["settings"] : x["settings"]
     return None
 
+def _names(tests):
+    l : []
+    for n in tests.keys():
+        _push(l, str(n))
+    return json_dumps(l)                # one str, since != goes item by item
+
 def _child(tests, kw, over, v, j):
     """Do what the parent asks, in its process, and end."""
     c : _C
     names : tests.keys()
-    if j["i"] >= len(names) or len(names) != j["count"] or str(names[j["i"]]) != j["name"]:
+    if _names(tests) != j["names"]:
         raise "qc: crash: the script has other properties when it is run again"
     if j["do"] = "run":
         print("\n" + j["mark"] + " go")
@@ -5662,7 +5668,7 @@ def _guarded(tests, kw, over, v, args):
         raise "qc: crash runs the script again, and argv[0] is not its path: " + show(args[0])
     exe : _open_()
     p : {"dir": _C["dir"], "at": 0, "last": None, "exe": exe, "argv": args, "names": tests.keys(), "tests": tests, "kw": kw, "over": over,
-         "base": {"argv": args, "count": len(tests.keys()), "past": _C["past"], "mark": "qc" + str(int(clock() * 1000000)), "step": 1.0}}
+         "base": {"argv": args, "names": _names(tests), "past": _C["past"], "mark": "qc" + str(int(clock() * 1000000)), "step": 1.0}}
     try:
         out : _parent(p, v)
         if v > 0:
